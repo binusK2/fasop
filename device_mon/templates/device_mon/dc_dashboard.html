@@ -316,7 +316,10 @@ function gaugeSvg(b, v) {
     };
     const ada = [b.batas_min, b.aman_min, b.aman_maks, b.batas_maks].some(x => x !== null);
     let zona;
-    if (!ada) {
+    if (b.polos) {
+        // Arus (IDC): hijau penuh, tanpa zona — permintaan pengguna.
+        zona = busur(min, max, ZONA.hijau);
+    } else if (!ada) {
         zona = busur(min, max, ZONA.abu);
     } else {
         const bmin = jepit(b.batas_min ?? min), amin = jepit(b.aman_min ?? bmin);

@@ -625,6 +625,10 @@ class AmbangDcmon(models.Model):
                                    help_text='Kosong = otomatis (V untuk VDC, A untuk IDC).')
     tampil_gauge = models.BooleanField('Tampil sebagai gauge', default=True,
                                        help_text='Matikan untuk menampilkannya sebagai angka kecil saja.')
+    gauge_polos = models.BooleanField('Gauge hijau polos', default=False,
+                                      help_text='Busur gauge hijau penuh tanpa zona merah/kuning '
+                                                '(dipakai untuk arus/IDC). Ambang yang diisi tetap '
+                                                'menentukan status rectifier.')
     urutan      = models.PositiveSmallIntegerField(default=0)
     skala_min   = models.FloatField('Skala gauge minimum', default=0)
     skala_maks  = models.FloatField('Skala gauge maksimum', default=60)
@@ -647,6 +651,10 @@ class AmbangDcmon(models.Model):
 
     def save(self, *args, **kwargs):
         self.besaran = (self.besaran or '').strip().upper()
+        if self._state.adding and self.besaran.startswith('IDC'):
+            # Arus selalu digambar hijau polos sejak didaftarkan; centangnya
+            # tetap bisa dilepas dari admin sesudahnya.
+            self.gauge_polos = True
         super().save(*args, **kwargs)
         AmbangDcmon._cache = None
 
@@ -697,6 +705,7 @@ class AmbangDcmon(models.Model):
     def sebagai_dict(self):
         return {'kode': self.besaran, 'label': self.label or self.besaran,
                 'satuan': self.satuan_efektif, 'gauge': self.tampil_gauge,
+                'polos': self.gauge_polos,
                 'skala_min': self.skala_min, 'skala_maks': self.skala_maks,
                 'batas_min': self.batas_min, 'aman_min': self.aman_min,
                 'aman_maks': self.aman_maks, 'batas_maks': self.batas_maks}

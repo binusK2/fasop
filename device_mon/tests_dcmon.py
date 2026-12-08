@@ -358,6 +358,19 @@ class AmbangDcmonTest(TestCase):
         self.assertEqual(a.status_nilai(-50)[0], 'normal')
         self.assertEqual(a.status_nilai(10)[0], 'gangguan')
 
+    def test_gauge_arus_hijau_polos(self):
+        a = AmbangDcmon.objects.create(besaran='idc2', batas_maks=10)
+        self.assertTrue(a.gauge_polos)                 # arus baru langsung polos
+        self.assertTrue(a.sebagai_dict()['polos'])
+        self.assertFalse(AmbangDcmon.objects.get(besaran='VDC1').sebagai_dict()['polos'])
+        a.gauge_polos = False                          # tetap bisa dilepas dari admin
+        a.save()
+        a.refresh_from_db()
+        self.assertFalse(a.gauge_polos)
+        self.assertTrue(dcmon.info_besaran('IDC3', {})['polos'])
+        # Status tetap dari ambang walau gaugenya polos.
+        self.assertEqual(a.status_nilai(12)[0], 'gangguan')
+
     def test_validasi_urutan(self):
         with self.assertRaises(ValidationError):
             AmbangDcmon(besaran='X', aman_min=55, aman_maks=50).clean()

@@ -216,6 +216,7 @@ def info_besaran(kode, peta=None):
         return a.sebagai_dict()
     return {'kode': kode, 'label': LABEL_BESARAN.get(kode, kode),
             'satuan': 'A' if kode.startswith('IDC') else 'V', 'gauge': False,
+            'polos': kode.startswith('IDC'),
             'skala_min': 0, 'skala_maks': 60, 'batas_min': None, 'aman_min': None,
             'aman_maks': None, 'batas_maks': None}
 
