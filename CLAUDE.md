@@ -2137,6 +2137,10 @@ Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
   modal grafik riwayat; garis ambang yang digambar milik besaran yang diklik.
   Tidak ada lagi kartu grafik di atas halaman (dihapus atas permintaan pengguna);
   grafik hanya dipoll selama modalnya terbuka.
+- **Gauge arus (IDC) hijau polos** atas permintaan pengguna: `AmbangDcmon.gauge_polos`
+  menggambar busur hijau penuh tanpa zona merah/kuning. Baris IDC baru otomatis
+  dicentang (`save()`), migrasi `0013` mencentang yang sudah ada. Ini hanya soal
+  gambar — ambang yang diisi tetap menentukan status rectifier.
 - **Kegagalan dikembalikan sebagai `error` di JSON**, bukan exception — halaman
   menampilkan pesan + sumber yang dicoba. Dijaga `device_mon/tests_dcmon.py`.
 - **Grafik riwayat per rectifier dari `device_mon.SnapDcmon`**, diisi cron
