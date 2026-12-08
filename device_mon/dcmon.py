@@ -21,14 +21,14 @@ rectifier). Arti yang dikonfirmasi pengguna: **VDC1 = tegangan baterai,
 VDC2 = tegangan beban**. VDC3 dan IDC1..3 belum dikonfirmasi, jadi labelnya
 dibiarkan netral (nama titiknya sendiri).
 
-Status rectifier dihitung di sini (Python), bukan di JavaScript:
-  gangguan — semua nilai 0 (rectifier tidak terbaca/mati), atau
-             V baterai < DCMON_VBAT_KRITIS (bawaan 46 V)
-  warning  — V baterai < DCMON_VBAT_WASPADA (bawaan 50 V) atau
-             > DCMON_VBAT_TINGGI (bawaan 58 V)
-  normal   — selain itu
-  unknown  — titik VDC1-nya tidak ada
-Ambang bawaan untuk sistem 48 VDC; ubah lewat .env kalau berbeda.
+Status rectifier dihitung di sini (Python), bukan di JavaScript, dari ambang
+batas per besaran yang diatur di site admin (`device_mon.AmbangDcmon`):
+  gangguan — semua nilai 0 (rectifier tidak terbaca/mati), atau ada besaran
+             yang mencapai batas minimum/maksimum (zona merah gauge)
+  warning  — ada besaran di luar rentang aman
+  normal   — semua besaran yang punya ambang berada di rentang aman
+  unknown  — tidak ada satu pun besaran ber-ambang yang terbaca
+Rectifier mengambil status TERBURUK dari besaran-besarannya.
 
 Lokasi tabel (`DCMON_SOURCE` di .env):
 
@@ -162,13 +162,6 @@ LABEL_BESARAN = {
 _KUNCI_NILAI = ('VALUE', 'NILAI', 'VAL')
 
 
-def _ambang(nama, bawaan):
-    try:
-        return float(getattr(settings, nama, bawaan))
-    except (TypeError, ValueError):
-        return bawaan
-
-
 def _angka(v):
     if v is None or isinstance(v, bool):
         return None
@@ -212,24 +205,49 @@ def kolom_titik_dan_nilai(kolom, baris):
     return i_titik, numerik[-1]
 
 
-def status_rectifier(nilai):
-    """(kelas, alasan) dari dict besaran -> angka satu rectifier."""
+BOBOT_STATUS = {'gangguan': 0, 'warning': 1, 'unknown': 2, 'normal': 3}
+
+
+def info_besaran(kode, peta=None):
+    """Label, satuan, skala gauge & ambang satu besaran — dari admin bila ada."""
+    peta = _peta_ambang() if peta is None else peta
+    a = peta.get(kode)
+    if a is not None:
+        return a.sebagai_dict()
+    return {'kode': kode, 'label': LABEL_BESARAN.get(kode, kode),
+            'satuan': 'A' if kode.startswith('IDC') else 'V', 'gauge': False,
+            'skala_min': 0, 'skala_maks': 60, 'batas_min': None, 'aman_min': None,
+            'aman_maks': None, 'batas_maks': None}
+
+
+def _peta_ambang():
+    from .models import AmbangDcmon
+    return AmbangDcmon.peta()
+
+
+def status_rectifier(nilai, peta=None):
+    """
+    (kelas, alasan) dari dict besaran -> angka satu rectifier.
+
+    Aturan per besaran ada di `AmbangDcmon.status_nilai()` — sama dengan zona
+    warna gauge. Yang terburuk menang; alasan menyebut semua besaran bermasalah.
+    """
     angka = [v for v in nilai.values() if v is not None]
     if angka and all(v == 0 for v in angka):
         return 'gangguan', 'Semua titik bernilai 0 (rectifier tidak terbaca / mati)'
-    vbat = nilai.get('VDC1')
-    if vbat is None:
-        return 'unknown', 'Titik VDC1 (tegangan baterai) tidak ada'
-    kritis = _ambang('DCMON_VBAT_KRITIS', 46.0)
-    waspada = _ambang('DCMON_VBAT_WASPADA', 50.0)
-    tinggi = _ambang('DCMON_VBAT_TINGGI', 58.0)
-    if vbat < kritis:
-        return 'gangguan', f'Tegangan baterai {vbat:.2f} V di bawah {kritis:g} V'
-    if vbat < waspada:
-        return 'warning', f'Tegangan baterai {vbat:.2f} V di bawah {waspada:g} V'
-    if vbat > tinggi:
-        return 'warning', f'Tegangan baterai {vbat:.2f} V di atas {tinggi:g} V'
-    return 'normal', ''
+    peta = _peta_ambang() if peta is None else peta
+    hasil = []
+    for kode, a in peta.items():
+        if kode not in nilai:
+            continue
+        kelas, alasan = a.status_nilai(nilai[kode])
+        if kelas:
+            hasil.append((kelas, alasan))
+    if not hasil:
+        return 'unknown', 'Belum ada ambang batas untuk titik rectifier ini (atur di site admin)'
+    terburuk = min(hasil, key=lambda x: BOBOT_STATUS[x[0]])[0]
+    alasan = '; '.join(a for k, a in hasil if k == terburuk and a)
+    return terburuk, alasan
 
 
 def kelompokkan_rectifier(kolom, baris):
@@ -259,16 +277,20 @@ def kelompokkan_rectifier(kolom, baris):
     def _urut_besaran(b):
         return (0 if b.startswith('VDC') else 1, int(re.sub(r'\D', '', b) or 0))
 
+    peta = _peta_ambang()
     daftar = []
     for (gi, rect), nilai in sorted(grup.items()):
-        kelas, alasan = status_rectifier(nilai)
+        kelas, alasan = status_rectifier(nilai, peta)
+        # Warna jarum tiap gauge — aturan yang sama dengan status rectifier.
+        per_besaran = {k: (peta[k].status_nilai(v)[0] if k in peta else None)
+                       for k, v in nilai.items()}
         daftar.append({'gi': gi, 'rectifier': rect, 'nilai': nilai,
-                       'kelas': kelas, 'alasan': alasan})
-    urut = sorted(besaran, key=_urut_besaran)
+                       'kelas': kelas, 'alasan': alasan, 'kelas_besaran': per_besaran})
+    urut = sorted(besaran, key=lambda b: (peta[b].urutan if b in peta else 999,
+                                          _urut_besaran(b)))
     return {
         'aktif': True,
-        'besaran': [{'kode': b, 'label': LABEL_BESARAN.get(b, b),
-                     'satuan': 'V' if b.startswith('VDC') else 'A'} for b in urut],
+        'besaran': [info_besaran(b, peta) for b in urut],
         'rectifier': daftar,
         'lain': lain,
         'kolom_titik': kolom[i_titik],
@@ -515,16 +537,14 @@ def riwayat_rectifier(gi, rectifier, jam, sekarang):
             sebelum = ts
         seri[bes] = titik
 
-    urut = sorted(kumpul, key=_urut_besaran)
+    peta = _peta_ambang()
+    urut = sorted(kumpul, key=lambda b: (peta[b].urutan if b in peta else 999,
+                                         _urut_besaran(b)))
     return {
         'gi': gi.upper(), 'rectifier': rectifier.upper(), 'jam': jam,
         'ember_menit': ember,
         'awal': int(awal.timestamp() * 1000), 'akhir': int(akhir.timestamp() * 1000),
-        'besaran': [{'kode': b, 'label': LABEL_BESARAN.get(b, b),
-                     'satuan': 'V' if b.startswith('VDC') else 'A'} for b in urut],
+        'besaran': [info_besaran(b, peta) for b in urut],
         'seri': seri,
         'retensi_hari': retensi_hari(),
-        'ambang': {'kritis': _ambang('DCMON_VBAT_KRITIS', 46.0),
-                   'waspada': _ambang('DCMON_VBAT_WASPADA', 50.0),
-                   'tinggi': _ambang('DCMON_VBAT_TINGGI', 58.0)},
     }

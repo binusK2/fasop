@@ -49,7 +49,7 @@
 .dc-error code { color:#fecaca; }
 
 /* ── Kartu per GI ── */
-.gi-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+.gi-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:10px; }
 .gi-card { background:var(--body-bg); border:1px solid var(--card-bd); border-radius:10px; padding:10px 12px; }
 .gi-card.gangguan { border-color:rgba(239,68,68,.45); }
 .gi-card.warning  { border-color:rgba(245,158,11,.45); }
@@ -63,27 +63,37 @@
 .rect.gangguan::before { background:#ef4444; }
 .rect-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
 .rect-nama { font-size:11px; font-weight:700; color:var(--muted); letter-spacing:.4px; }
-.rect-utama { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
-.rect-utama .lbl { font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
-.rect-utama .val { font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:700; color:var(--text); line-height:1.15; }
-.rect-utama .val small { font-size:11px; font-weight:400; color:var(--muted); margin-left:2px; }
-.rect-utama .val.gangguan { color:#f87171; }
-.rect-utama .val.warning  { color:#fbbf24; }
 .rect-lain { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:10.5px; color:var(--muted); font-family:'JetBrains Mono',monospace; }
 .rect-lain b { color:var(--text); font-weight:600; }
 .rect-alasan { font-size:10.5px; margin-top:5px; color:#fca5a5; }
 .rect.warning .rect-alasan { color:#fcd34d; }
-/* ── Grafik riwayat ── */
+/* ── Gauge ── */
 .rect.bisa-klik { cursor:pointer; }
 .rect.bisa-klik:hover { background:rgba(29,78,216,.06); border-radius:6px; }
-.rect.dipilih { background:rgba(29,78,216,.12); border-radius:6px; }
-.dc-select { background:var(--body-bg); border:1px solid var(--card-bd); border-radius:8px;
-    color:var(--text); font-size:12px; padding:5px 8px; outline:none; font-family:inherit; }
+.gauge-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:6px; margin-bottom:6px; }
+.gauge { background:rgba(15,23,42,.35); border:1px solid var(--card-bd); border-radius:8px; padding:6px 4px 4px; text-align:center; cursor:pointer; }
+.gauge:hover { border-color:#1d4ed8; }
+.gauge svg { width:100%; height:auto; display:block; }
+.gauge .g-lbl { font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); margin-top:-2px; }
+.gauge .g-val { font-family:'JetBrains Mono',monospace; font-size:17px; font-weight:700; color:var(--text); line-height:1.15; }
+.gauge .g-val small { font-size:10px; font-weight:400; color:var(--muted); margin-left:2px; }
+.gauge .g-val.gangguan { color:#f87171; }
+.gauge .g-val.warning  { color:#fbbf24; }
+.gauge .g-val.normal   { color:#34d399; }
+
+/* ── Modal grafik ── */
+.dc-modal { position:fixed; inset:0; z-index:1050; background:rgba(2,6,23,.72); display:flex; align-items:flex-start;
+    justify-content:center; padding:5vh 16px; overflow:auto; }
+.dc-modal[hidden] { display:none; }
+.dc-modal-box { background:var(--card-bg); border:1px solid var(--card-bd); border-radius:12px; width:min(1100px, 100%);
+    padding:16px 18px; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.dc-tutup { background:none; border:1px solid var(--card-bd); color:var(--muted); border-radius:6px; padding:3px 9px; cursor:pointer; font-size:14px; }
+.dc-tutup:hover { color:var(--text); border-color:#64748b; }
 .chip-seri { font-size:11px; border:1px solid var(--card-bd); border-radius:999px; padding:3px 10px;
     background:none; color:var(--text); cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px; }
 .chip-seri i { width:9px; height:9px; border-radius:50%; display:inline-block; }
 .chip-seri.mati { opacity:.4; text-decoration:line-through; }
-.grafik-wrap { position:relative; height:320px; }
+.grafik-wrap { position:relative; height:360px; }
 .grafik-kosong { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     text-align:center; color:var(--muted); font-size:12px; line-height:1.7; padding:20px; }
 details.dc-mentah summary { cursor:pointer; font-size:12px; font-weight:700; color:var(--text); text-transform:uppercase; letter-spacing:.4px; }
@@ -128,29 +138,6 @@ details.dc-mentah[open] summary { margin-bottom:12px; }
     </div>
 </div>
 
-<div class="chart-card" id="sec-grafik" style="display:none;">
-    <div class="chart-head">
-        <div class="chart-title">
-            <i class="bi bi-graph-up me-1" style="color:#10b981;"></i>Riwayat Rectifier
-            <span id="grafik-judul" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
-        </div>
-        <div class="dc-toolbar">
-            <select class="dc-select" id="pilih-gi" aria-label="GI"></select>
-            <select class="dc-select" id="pilih-rect" aria-label="Rectifier"></select>
-            <button class="dc-filter" data-jam="6">6 jam</button>
-            <button class="dc-filter active" data-jam="24">24 jam</button>
-            <button class="dc-filter" data-jam="72">3 hari</button>
-            <button class="dc-filter" data-jam="168">7 hari</button>
-        </div>
-    </div>
-    <div class="dc-toolbar" id="chip-seri" style="margin-bottom:10px;"></div>
-    <div class="grafik-wrap">
-        <canvas id="grafik"></canvas>
-        <div class="grafik-kosong" id="grafik-kosong" style="display:none;"></div>
-    </div>
-    <div class="dc-info" id="grafik-info"></div>
-</div>
-
 <div class="chart-card" id="sec-rect" style="display:none;">
     <div class="chart-head">
         <div class="chart-title">
@@ -189,6 +176,28 @@ details.dc-mentah[open] summary { margin-bottom:12px; }
     </div>
     <div class="dc-info" id="dc-info"></div>
     </details>
+</div>
+<div class="dc-modal" id="modal-grafik" hidden role="dialog" aria-modal="true" aria-labelledby="grafik-judul">
+  <div class="dc-modal-box">
+    <div class="chart-head">
+        <div class="chart-title" id="grafik-judul">
+            <i class="bi bi-graph-up me-1" style="color:#10b981;"></i>Riwayat Rectifier
+        </div>
+        <div class="dc-toolbar">
+            <button class="dc-filter" data-jam="6">6 jam</button>
+            <button class="dc-filter active" data-jam="24">24 jam</button>
+            <button class="dc-filter" data-jam="72">3 hari</button>
+            <button class="dc-filter" data-jam="168">7 hari</button>
+            <button class="dc-tutup" id="tutup-grafik" aria-label="Tutup"><i class="bi bi-x-lg"></i></button>
+        </div>
+    </div>
+    <div class="dc-toolbar" id="chip-seri" style="margin-bottom:10px;"></div>
+    <div class="grafik-wrap">
+        <canvas id="grafik"></canvas>
+        <div class="grafik-kosong" id="grafik-kosong" style="display:none;"></div>
+    </div>
+    <div class="dc-info" id="grafik-info"></div>
+  </div>
 </div>
 {% endblock %}
 
@@ -289,11 +298,50 @@ function fmtAngka(v) {
     return (v === null || v === undefined) ? '—' : v.toFixed(2);
 }
 
+// Gauge setengah lingkaran. Zona warna dari ambang di site admin (AmbangDcmon);
+// warna angka dari kelas_besaran yang dihitung server — aturan yang sama.
+const ZONA = {merah:'#ef4444', kuning:'#f59e0b', hijau:'#10b981', abu:'#475569'};
+
+function gaugeSvg(b, v) {
+    const min = b.skala_min, max = b.skala_maks, cx = 60, cy = 58, r = 46;
+    const jepit = x => Math.min(max, Math.max(min, x));
+    const titik = x => {
+        const t = (jepit(x) - min) / (max - min || 1), a = Math.PI * (1 - t);
+        return [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+    };
+    const busur = (x1, x2, warna) => {
+        if (!(x2 > x1)) return '';
+        const [ax, ay] = titik(x1), [bx, by] = titik(x2);
+        return `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)} A${r} ${r} 0 0 1 ${bx.toFixed(1)} ${by.toFixed(1)}" stroke="${warna}" stroke-width="9" fill="none"/>`;
+    };
+    const ada = [b.batas_min, b.aman_min, b.aman_maks, b.batas_maks].some(x => x !== null);
+    let zona;
+    if (!ada) {
+        zona = busur(min, max, ZONA.abu);
+    } else {
+        const bmin = jepit(b.batas_min ?? min), amin = jepit(b.aman_min ?? bmin);
+        const bmaks = jepit(b.batas_maks ?? max), amaks = jepit(b.aman_maks ?? bmaks);
+        zona = busur(min, bmin, ZONA.merah) + busur(bmin, amin, ZONA.kuning) +
+               busur(amin, amaks, ZONA.hijau) + busur(amaks, bmaks, ZONA.kuning) +
+               busur(bmaks, max, ZONA.merah);
+    }
+    let jarum = '';
+    if (v !== null && v !== undefined) {
+        const t = (jepit(v) - min) / (max - min || 1), a = Math.PI * (1 - t);
+        const nx = cx + (r - 6) * Math.cos(a), ny = cy - (r - 6) * Math.sin(a);
+        jarum = `<line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#e2e8f0" stroke-width="2.5" stroke-linecap="round"/>`;
+    }
+    return `<svg viewBox="0 0 120 66" aria-hidden="true"><g opacity=".85">${zona}</g>${jarum}` +
+        `<circle cx="${cx}" cy="${cy}" r="4" fill="#e2e8f0"/>` +
+        `<text x="10" y="65" fill="#64748b" font-size="8">${min}</text>` +
+        `<text x="110" y="65" fill="#64748b" font-size="8" text-anchor="end">${max}</text></svg>`;
+}
+
 function renderRect() {
     const R = DATA.rect;
     const q = document.getElementById('rect-search').value.trim().toLowerCase();
-    const label = {}; R.besaran.forEach(b => label[b.kode] = b);
-    const lain = R.besaran.map(b => b.kode).filter(k => k !== 'VDC1' && k !== 'VDC2');
+    const gauges = R.besaran.filter(b => b.gauge);
+    const lain = R.besaran.filter(b => !b.gauge);
     const bobot = {gangguan:0, warning:1, unknown:2, normal:3};
 
     const perGi = new Map();
@@ -323,30 +371,35 @@ function renderRect() {
             <div class="gi-head"><span class="gi-nama"><i class="bi bi-geo-alt me-1" style="color:#22d3ee;"></i>${esc(g.gi)}</span>
             <span style="font-size:10px;color:var(--muted);">${g.rs.length} rectifier</span></div>
             ${g.rs.map(x => {
-                const n = x.nilai;
-                const kelasV = x.kelas === 'gangguan' || x.kelas === 'warning' ? x.kelas : '';
-                const dipilih = PILIH.gi === x.gi && PILIH.rect === x.rectifier ? ' dipilih' : '';
-                return `<div class="rect bisa-klik ${x.kelas}${dipilih}" data-gi="${esc(x.gi)}" data-rect="${esc(x.rectifier)}" title="Klik untuk melihat grafik riwayat">
+                const n = x.nilai, kb = x.kelas_besaran || {};
+                const isiGauge = gauges.filter(b => b.kode in n).map(b =>
+                    `<div class="gauge" data-kode="${esc(b.kode)}" title="Klik untuk melihat grafik ${esc(b.label)}">
+                        ${gaugeSvg(b, n[b.kode])}
+                        <div class="g-val ${kb[b.kode] || ''}">${fmtAngka(n[b.kode])}<small>${esc(b.satuan)}</small></div>
+                        <div class="g-lbl">${esc(b.label)}</div>
+                    </div>`).join('');
+                const isiLain = lain.filter(b => b.kode in n).map(b =>
+                    `<span>${esc(b.label)} <b>${fmtAngka(n[b.kode])}</b> ${esc(b.satuan)}</span>`).join('');
+                return `<div class="rect bisa-klik ${x.kelas}" data-gi="${esc(x.gi)}" data-rect="${esc(x.rectifier)}" title="Klik untuk melihat grafik riwayat">
                     <div class="rect-head"><span class="rect-nama">${esc(x.rectifier)}</span>
                         <span class="${tag[x.kelas]}">${teks[x.kelas]}</span></div>
-                    <div class="rect-utama">
-                        <div><div class="lbl">V Baterai</div><div class="val ${kelasV}">${fmtAngka(n.VDC1)}<small>V</small></div></div>
-                        <div><div class="lbl">V Beban</div><div class="val">${fmtAngka(n.VDC2)}<small>V</small></div></div>
-                    </div>
-                    <div class="rect-lain">${lain.map(k => `<span>${esc(k)} <b>${fmtAngka(n[k])}</b> ${label[k].satuan}</span>`).join('')}</div>
+                    ${isiGauge ? `<div class="gauge-row">${isiGauge}</div>` : ''}
+                    ${isiLain ? `<div class="rect-lain">${isiLain}</div>` : ''}
                     ${x.alasan ? `<div class="rect-alasan"><i class="bi bi-info-circle me-1"></i>${esc(x.alasan)}</div>` : ''}
                 </div>`;
             }).join('')}
         </div>`;
     }).join('');
 
-    grid.querySelectorAll('.rect[data-gi]').forEach(el => el.addEventListener('click', () => {
-        pilihRect(el.dataset.gi, el.dataset.rect);
-        document.getElementById('sec-grafik').scrollIntoView({behavior:'smooth', block:'start'});
+    grid.querySelectorAll('.rect[data-gi]').forEach(el => el.addEventListener('click', e => {
+        const g = e.target.closest('.gauge');
+        bukaGrafik(el.dataset.gi, el.dataset.rect, g ? g.dataset.kode : null);
     }));
 
     const info = [`Titik dibaca dari kolom <code>${esc(R.kolom_titik)}</code>, nilai dari <code>${esc(R.kolom_nilai)}</code>. ` +
-        `VDC1 = tegangan baterai, VDC2 = tegangan beban.`];
+        `Zona gauge: <span style="color:#34d399">hijau</span> = aman, <span style="color:#fbbf24">kuning</span> = di luar batas aman, ` +
+        `<span style="color:#f87171">merah</span> = mencapai batas minimum/maksimum. Ambang dan skala diatur di ` +
+        `site admin → Device Mon → Ambang Batas DC Monitoring. Klik gauge untuk melihat grafik riwayatnya.`];
     if (R.lain) info.push(`${R.lain} baris tidak berpola GI_RECTIFn_VDC/IDC dan hanya tampil di Data Mentah.`);
     document.getElementById('rect-info').innerHTML = info.join('<br>');
 }
@@ -385,8 +438,7 @@ function render() {
     document.querySelectorAll('[data-status-card]').forEach(el => el.style.display = adaStatus ? '' : 'none');
     document.getElementById('stat-update').textContent = s.update_terakhir || '—';
 
-    document.getElementById('sec-grafik').style.display = adaRect ? '' : 'none';
-    if (adaRect) { isiPilihan(); renderRect(); }
+    if (adaRect) renderRect();
     renderHead(); renderBody(); renderInfo();
 }
 
@@ -410,40 +462,39 @@ document.querySelectorAll('.dc-filter[data-filter]').forEach(b => b.addEventList
     if (DATA && DATA.rect && DATA.rect.aktif) renderRect();
 }));
 
-// ── Grafik riwayat (SnapDcmon, cron collect_dcmon) ────────────────────
+// ── Grafik riwayat (modal; SnapDcmon, cron collect_dcmon) ─────────────
 const API_RIWAYAT = "{% url 'dm_api_dcmon_riwayat' %}";
 const INTERVAL_GRAFIK_MS = 60000;   // SnapDcmon bertambah satu titik per menit
 const WARNA_SERI = {VDC1:'#10b981', VDC2:'#60a5fa', VDC3:'#a78bfa', IDC1:'#f97316', IDC2:'#f472b6', IDC3:'#22d3ee'};
 const PALET_CADANGAN = ['#facc15', '#fb7185', '#34d399', '#93c5fd', '#c4b5fd', '#fdba74'];
 const KUNCI_MATI = 'dcmon_seri_mati';
-const PILIH = { gi: null, rect: null, jam: 24 };
+const PILIH = { gi: null, rect: null, fokus: null, jam: 24 };
 let GRAFIK = null, RIWAYAT = null;
 let seriMati = new Set();
 try { seriMati = new Set(JSON.parse(localStorage.getItem(KUNCI_MATI) || '[]')); } catch (e) {}
+const MODAL = document.getElementById('modal-grafik');
 
 function warnaSeri(kode, i) { return WARNA_SERI[kode] || PALET_CADANGAN[i % PALET_CADANGAN.length]; }
 
-function isiPilihan() {
-    const R = DATA.rect;
-    const gis = [...new Set(R.rectifier.map(x => x.gi))].sort();
-    if (!PILIH.gi || !gis.includes(PILIH.gi)) {
-        // Bawaan: rectifier terburuk (urutan yang sama dengan kartu GI).
-        const bobot = {gangguan:0, warning:1, unknown:2, normal:3};
-        const awal = R.rectifier.slice().sort((a, b) => bobot[a.kelas] - bobot[b.kelas] || a.gi.localeCompare(b.gi))[0];
-        if (!awal) return;
-        PILIH.gi = awal.gi; PILIH.rect = awal.rectifier;
-        setTimeout(muatGrafik, 0);
-    }
-    const selGi = document.getElementById('pilih-gi');
-    selGi.innerHTML = gis.map(g => `<option ${g === PILIH.gi ? 'selected' : ''}>${esc(g)}</option>`).join('');
-    const rects = R.rectifier.filter(x => x.gi === PILIH.gi).map(x => x.rectifier);
-    document.getElementById('pilih-rect').innerHTML =
-        rects.map(r => `<option ${r === PILIH.rect ? 'selected' : ''}>${esc(r)}</option>`).join('');
+function bukaGrafik(gi, rect, fokus) {
+    PILIH.gi = gi; PILIH.rect = rect; PILIH.fokus = fokus || 'VDC1';
+    // Gauge yang diklik selalu tampil, walau serinya pernah dimatikan.
+    if (fokus) seriMati.delete(fokus);
+    RIWAYAT = null;
+    if (GRAFIK) { GRAFIK.destroy(); GRAFIK = null; }
+    document.getElementById('chip-seri').innerHTML = '';
+    document.getElementById('grafik-info').innerHTML = '';
+    const k = document.getElementById('grafik-kosong'); k.style.display = ''; k.textContent = 'Memuat riwayat…';
+    document.getElementById('grafik-judul').innerHTML =
+        `<i class="bi bi-graph-up me-1" style="color:#10b981;"></i>Riwayat ${esc(gi)} ${esc(rect)}`;
+    MODAL.hidden = false;
+    document.body.style.overflow = 'hidden';
+    muatGrafik();
 }
 
-function pilihRect(gi, rect) {
-    PILIH.gi = gi; PILIH.rect = rect;
-    isiPilihan(); renderRect(); muatGrafik();
+function tutupGrafik() {
+    MODAL.hidden = true;
+    document.body.style.overflow = '';
 }
 
 function fmtWaktu(ms) {
@@ -484,19 +535,22 @@ function renderGrafik() {
         label: `${b.label} (${b.satuan})`,
         data: (R.seri[b.kode] || []).map(t => ({x: t[0], y: t[1]})),
         borderColor: warnaSeri(b.kode, i), backgroundColor: warnaSeri(b.kode, i),
-        borderWidth: b.kode === 'VDC1' ? 2.2 : 1.5, pointRadius: 0, tension: .2,
+        borderWidth: b.kode === PILIH.fokus ? 2.4 : 1.4, pointRadius: 0, tension: .2,
         spanGaps: false, hidden: seriMati.has(b.kode),
         yAxisID: b.satuan === 'A' ? 'yA' : 'yV',
     }));
-    // Garis ambang tegangan baterai — sama dengan aturan status di kartu.
-    if (adaData && !seriMati.has('VDC1') && R.seri.VDC1) {
-        const garis = (nilai, warna, label) => ({
-            label, data: [{x: R.awal, y: nilai}, {x: R.akhir, y: nilai}], borderColor: warna,
-            borderWidth: 1, borderDash: [5, 4], pointRadius: 0, yAxisID: 'yV', ambang: true,
+    // Garis ambang besaran yang diklik — angka yang sama dengan zona gauge-nya.
+    const f = R.besaran.find(b => b.kode === PILIH.fokus);
+    if (adaData && f && !seriMati.has(f.kode)) {
+        const sumbu = f.satuan === 'A' ? 'yA' : 'yV';
+        const garis = (nilai, warna, label) => nilai === null ? null : ({
+            label: `${label} ${nilai} ${f.satuan}`, data: [{x: R.awal, y: nilai}, {x: R.akhir, y: nilai}],
+            borderColor: warna, borderWidth: 1, borderDash: [5, 4], pointRadius: 0, yAxisID: sumbu, ambang: true,
         });
-        datasets.push(garis(R.ambang.kritis, 'rgba(239,68,68,.7)', `Ambang kritis ${R.ambang.kritis} V`));
-        datasets.push(garis(R.ambang.waspada, 'rgba(245,158,11,.7)', `Ambang waspada ${R.ambang.waspada} V`));
-        datasets.push(garis(R.ambang.tinggi, 'rgba(245,158,11,.7)', `Ambang tinggi ${R.ambang.tinggi} V`));
+        [garis(f.batas_maks, 'rgba(239,68,68,.8)', 'Batas maksimum'),
+         garis(f.aman_maks, 'rgba(16,185,129,.7)', 'Batas aman atas'),
+         garis(f.aman_min, 'rgba(16,185,129,.7)', 'Batas aman bawah'),
+         garis(f.batas_min, 'rgba(239,68,68,.8)', 'Batas minimum')].forEach(g => g && datasets.push(g));
     }
 
     const opsi = {
@@ -531,20 +585,23 @@ function renderGrafik() {
     }
 
     const label = {6:'6 jam', 24:'24 jam', 72:'3 hari', 168:'7 hari'}[R.jam] || `${R.jam} jam`;
-    document.getElementById('grafik-judul').textContent = `— ${R.gi} ${R.rectifier}, ${label} terakhir`;
+    document.getElementById('grafik-judul').innerHTML =
+        `<i class="bi bi-graph-up me-1" style="color:#10b981;"></i>Riwayat ${esc(R.gi)} ${esc(R.rectifier)} ` +
+        `<span style="font-weight:400;color:var(--muted);text-transform:none;">— ${label} terakhir</span>`;
     const info = [`Sumber: riwayat FASOP (PostgreSQL), disalin dari sys_dcmon tiap menit oleh cron <code>collect_dcmon</code>; disimpan ${R.retensi_hari} hari.`];
-    if (R.ember_menit > 1) info.push(`Rentang ini dirata-rata per ${R.ember_menit} menit. Garis putus = menit yang tidak tercatat.`);
+    if (f) info.push(`Garis putus-putus = ambang ${esc(f.label)} dari site admin.`);
+    if (R.ember_menit > 1) info.push(`Rentang ini dirata-rata per ${R.ember_menit} menit. Garis terputus = menit yang tidak tercatat.`);
     document.getElementById('grafik-info').innerHTML = info.join('<br>');
 }
 
 async function muatGrafik() {
-    if (!PILIH.gi || !PILIH.rect) return;
+    if (MODAL.hidden || !PILIH.gi || !PILIH.rect) return;
     const url = `${API_RIWAYAT}?gi=${encodeURIComponent(PILIH.gi)}&rectifier=${encodeURIComponent(PILIH.rect)}&jam=${PILIH.jam}`;
     try {
         const r = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
         const d = await r.json();
         if (!d.ok) throw new Error(d.error || 'Gagal');
-        // Jawaban basi (pengguna sudah memilih rectifier lain) dibuang.
+        // Jawaban basi (pengguna sudah membuka rectifier lain) dibuang.
         if (d.gi !== PILIH.gi || d.rectifier !== PILIH.rect || d.jam !== PILIH.jam) return;
         RIWAYAT = d;
         renderGrafik();
@@ -554,12 +611,9 @@ async function muatGrafik() {
     }
 }
 
-document.getElementById('pilih-gi').addEventListener('change', e => {
-    const gi = e.target.value;
-    const r = DATA.rect.rectifier.find(x => x.gi === gi);
-    pilihRect(gi, r ? r.rectifier : null);
-});
-document.getElementById('pilih-rect').addEventListener('change', e => pilihRect(PILIH.gi, e.target.value));
+document.getElementById('tutup-grafik').addEventListener('click', tutupGrafik);
+MODAL.addEventListener('click', e => { if (e.target === MODAL) tutupGrafik(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MODAL.hidden) tutupGrafik(); });
 document.querySelectorAll('.dc-filter[data-jam]').forEach(b => b.addEventListener('click', () => {
     PILIH.jam = +b.dataset.jam;
     document.querySelectorAll('.dc-filter[data-jam]').forEach(x => x.classList.toggle('active', x === b));

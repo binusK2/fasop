@@ -597,3 +597,120 @@ class SnapDcmon(models.Model):
 
     def __str__(self):
         return f"{self.titik} @ {self.waktu:%Y-%m-%d %H:%M} = {self.nilai}"
+
+
+class AmbangDcmon(models.Model):
+    """
+    Ambang batas & tampilan gauge satu besaran DC Monitoring (VDC1, VDC2,
+    IDC1, …), diatur dari site admin — bukan .env — supaya batasnya bisa
+    disesuaikan tanpa SSH maupun restart.
+
+    Zona gauge dan status rectifier dihitung dari angka yang SAMA
+    (`status_nilai()`), jadi warna gauge tidak bisa berbeda pendapat dengan
+    label NORMAL/WARNING/GANGGUAN di kartunya:
+
+        < batas_min / > batas_maks  → gangguan (merah)
+        di luar aman_min..aman_maks → warning  (kuning)
+        di dalam rentang aman       → normal   (hijau)
+
+    Kolom yang dikosongkan berarti sisi itu tidak dibatasi. Besaran tanpa satu
+    pun ambang tetap tampil, tapi tidak ikut menentukan status rectifier.
+    """
+    besaran     = models.CharField('Kode besaran', max_length=10, unique=True,
+                                   help_text='Akhiran nama titik, mis. VDC1 / VDC2 / IDC1 '
+                                             '(dari TELLO5_RECTIF1_VDC1).')
+    label       = models.CharField(max_length=50, blank=True,
+                                   help_text='Nama tampilan, mis. "V Baterai". Kosong = kode besaran.')
+    satuan      = models.CharField(max_length=5, blank=True,
+                                   help_text='Kosong = otomatis (V untuk VDC, A untuk IDC).')
+    tampil_gauge = models.BooleanField('Tampil sebagai gauge', default=True,
+                                       help_text='Matikan untuk menampilkannya sebagai angka kecil saja.')
+    urutan      = models.PositiveSmallIntegerField(default=0)
+    skala_min   = models.FloatField('Skala gauge minimum', default=0)
+    skala_maks  = models.FloatField('Skala gauge maksimum', default=60)
+    batas_min   = models.FloatField('Batas minimum (merah)', null=True, blank=True)
+    aman_min    = models.FloatField('Batas aman bawah', null=True, blank=True)
+    aman_maks   = models.FloatField('Batas aman atas', null=True, blank=True)
+    batas_maks  = models.FloatField('Batas maksimum (merah)', null=True, blank=True)
+    diubah_pada = models.DateTimeField(auto_now=True)
+
+    TTL_CACHE = 10
+    _cache = None      # (waktu monotonic, {kode: AmbangDcmon})
+
+    class Meta:
+        ordering = ['urutan', 'besaran']
+        verbose_name = 'Ambang Batas DC Monitoring'
+        verbose_name_plural = 'Ambang Batas DC Monitoring'
+
+    def __str__(self):
+        return f'{self.besaran} — {self.label or self.besaran}'
+
+    def save(self, *args, **kwargs):
+        self.besaran = (self.besaran or '').strip().upper()
+        super().save(*args, **kwargs)
+        AmbangDcmon._cache = None
+
+    def delete(self, *args, **kwargs):
+        hasil = super().delete(*args, **kwargs)
+        AmbangDcmon._cache = None
+        return hasil
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.skala_min is not None and self.skala_maks is not None \
+                and self.skala_min >= self.skala_maks:
+            raise ValidationError({'skala_maks': 'Skala maksimum harus lebih besar dari minimum.'})
+        urut = [('batas_min', self.batas_min), ('aman_min', self.aman_min),
+                ('aman_maks', self.aman_maks), ('batas_maks', self.batas_maks)]
+        terisi = [(n, v) for n, v in urut if v is not None]
+        for (n1, v1), (n2, v2) in zip(terisi, terisi[1:]):
+            if v1 > v2:
+                raise ValidationError({n2: 'Urutan ambang harus: batas minimum ≤ aman bawah '
+                                           '≤ aman atas ≤ batas maksimum.'})
+
+    @property
+    def satuan_efektif(self):
+        return self.satuan or ('A' if self.besaran.startswith('IDC') else 'V')
+
+    @property
+    def punya_ambang(self):
+        return any(v is not None for v in
+                   (self.batas_min, self.aman_min, self.aman_maks, self.batas_maks))
+
+    def status_nilai(self, v):
+        """(kelas, alasan) satu nilai; kelas None bila besaran ini tak punya ambang."""
+        if not self.punya_ambang:
+            return None, ''
+        if v is None:
+            return 'unknown', f'{self.label or self.besaran} tidak terbaca'
+        nama, s = self.label or self.besaran, self.satuan_efektif
+        if self.batas_maks is not None and v >= self.batas_maks:
+            return 'gangguan', f'{nama} {v:.2f} {s} mencapai batas maksimum {self.batas_maks:g} {s}'
+        if self.batas_min is not None and v <= self.batas_min:
+            return 'gangguan', f'{nama} {v:.2f} {s} mencapai batas minimum {self.batas_min:g} {s}'
+        if self.aman_maks is not None and v > self.aman_maks:
+            return 'warning', f'{nama} {v:.2f} {s} di atas batas aman {self.aman_maks:g} {s}'
+        if self.aman_min is not None and v < self.aman_min:
+            return 'warning', f'{nama} {v:.2f} {s} di bawah batas aman {self.aman_min:g} {s}'
+        return 'normal', ''
+
+    def sebagai_dict(self):
+        return {'kode': self.besaran, 'label': self.label or self.besaran,
+                'satuan': self.satuan_efektif, 'gauge': self.tampil_gauge,
+                'skala_min': self.skala_min, 'skala_maks': self.skala_maks,
+                'batas_min': self.batas_min, 'aman_min': self.aman_min,
+                'aman_maks': self.aman_maks, 'batas_maks': self.batas_maks}
+
+    @classmethod
+    def peta(cls):
+        """{kode: AmbangDcmon} — di-cache TTL_CACHE detik per proses (dibaca tiap poll)."""
+        import time
+        c = cls._cache
+        if c and time.monotonic() - c[0] < cls.TTL_CACHE:
+            return c[1]
+        try:
+            data = {a.besaran: a for a in cls.objects.all()}
+        except Exception:      # tabel belum ada (sebelum migrate)
+            data = {}
+        cls._cache = (time.monotonic(), data)
+        return data

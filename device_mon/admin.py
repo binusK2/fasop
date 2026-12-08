@@ -1,5 +1,5 @@
 from django.contrib import admin, messages
-from .models import (SnapDcmon, RTU, RTULog, RTUAlertLog, ZabbixInstance, ZabbixHost,
+from .models import (AmbangDcmon, SnapDcmon, RTU, RTULog, RTUAlertLog, ZabbixInstance, ZabbixHost,
                      ZabbixEventLog, ZabbixWebhookLog, ZabbixGroup, ZabbixAlertLog)
 
 
@@ -288,3 +288,30 @@ class SnapDcmonAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(AmbangDcmon)
+class AmbangDcmonAdmin(admin.ModelAdmin):
+    """
+    Ambang batas gauge DC Monitoring. Perubahan terlihat di halaman paling
+    lambat AmbangDcmon.TTL_CACHE detik + satu poll (30 detik), tanpa restart.
+    """
+    list_display = ('besaran', 'label', 'satuan_efektif', 'tampil_gauge', 'batas_min',
+                    'aman_min', 'aman_maks', 'batas_maks', 'skala_min', 'skala_maks', 'urutan')
+    list_editable = ('tampil_gauge', 'batas_min', 'aman_min', 'aman_maks', 'batas_maks',
+                     'skala_min', 'skala_maks', 'urutan')
+    list_display_links = ('besaran', 'label')
+    fieldsets = (
+        (None, {'fields': ('besaran', 'label', 'satuan', 'tampil_gauge', 'urutan')}),
+        ('Ambang batas', {
+            'fields': ('batas_min', 'aman_min', 'aman_maks', 'batas_maks'),
+            'description': 'Mencapai batas minimum/maksimum = GANGGUAN (zona merah). '
+                           'Di luar rentang aman = WARNING (kuning). Di dalamnya = NORMAL (hijau). '
+                           'Kosongkan sisi yang tidak dibatasi.',
+        }),
+        ('Skala gauge', {'fields': ('skala_min', 'skala_maks')}),
+    )
+
+    @admin.display(description='Satuan')
+    def satuan_efektif(self, obj):
+        return obj.satuan_efektif
