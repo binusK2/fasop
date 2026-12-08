@@ -326,6 +326,11 @@ body {
             <i class="bi bi-bar-chart-fill sb-icon" style="color:#60a5fa;"></i>
             <span class="sb-label">Availability</span>
         </a>
+        <div class="sb-section-label" style="margin-top:8px;">DC Monitoring</div>
+        <a href="{% url 'dm_dc_dashboard' %}" class="sb-link {% if request.resolver_match.url_name == 'dm_dc_dashboard' %}active{% endif %}">
+            <i class="bi bi-battery-charging sb-icon" style="color:#facc15;"></i>
+            <span class="sb-label">DC Monitoring</span>
+        </a>
         {% for item in zbx_instansi_list %}
         <div class="sb-section-label" style="margin-top:8px;">{{ item.instansi.nama }}</div>
         <a href="{% url 'dm_zbx_dashboard' kode=item.instansi.kode %}"

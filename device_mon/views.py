@@ -80,6 +80,19 @@ def rtu_dashboard(request):
     return render(request, 'device_mon/rtu_dashboard.html')
 
 
+@login_required
+def dc_dashboard(request):
+    """/device-mon/dc/ — DC Monitoring. Isinya dari api_dcmon (dipoll)."""
+    return render(request, 'device_mon/dc_dashboard.html')
+
+
+@login_required
+def api_dcmon(request):
+    """Isi tabel sys_dcmon + tebakan peran kolom — lihat device_mon/dcmon.py."""
+    from .dcmon import baca_dcmon
+    return JsonResponse(baca_dcmon())
+
+
 def _statistik_rtu(now, today_start, month_start):
     """
     Status + availability semua RTU aktif — dipakai api_status (dashboard RTU)

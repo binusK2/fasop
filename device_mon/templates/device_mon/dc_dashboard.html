@@ -1,0 +1,256 @@
+{% extends "device_mon/base.html" %}
+{% load static %}
+
+{% block title %}DC Monitoring{% endblock %}
+
+{% block extra_head %}
+<style>
+.stat-bar { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px; }
+.stat-card { padding:12px 16px; }
+.stat-lbl  { font-size:10px; }
+.stat-val  { font-size:24px; }
+.stat-val.muted { color:#94a3b8; }
+.stat-val.small { font-size:14px; line-height:1.6; }
+
+.dc-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.dc-search {
+    background:var(--body-bg); border:1px solid var(--card-bd); border-radius:8px;
+    color:var(--text); font-size:12px; padding:6px 10px; min-width:220px; outline:none;
+}
+.dc-search:focus { border-color:#1d4ed8; }
+.dc-filter { font-size:11px; color:var(--muted); background:none; border:1px solid var(--card-bd);
+    border-radius:6px; padding:4px 10px; cursor:pointer; font-family:inherit; }
+.dc-filter.active { border-color:#1d4ed8; color:#93c5fd; background:rgba(29,78,216,.12); }
+
+.dc-table { width:100%; border-collapse:collapse; font-size:12px; }
+.dc-table th {
+    text-align:left; padding:8px 10px; font-size:10px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.5px; color:var(--muted); border-bottom:1px solid var(--card-bd);
+    white-space:nowrap; cursor:pointer; user-select:none; position:sticky; top:0; background:var(--card-bg);
+}
+.dc-table th .bi { font-size:9px; margin-left:3px; }
+.dc-table td { padding:7px 10px; border-bottom:1px solid rgba(17,34,64,.6); white-space:nowrap; }
+.dc-table tr:hover td { background:rgba(29,78,216,.05); }
+.dc-table td.angka { font-family:'JetBrains Mono',monospace; text-align:right; }
+.dc-table td.nama  { font-family:'JetBrains Mono',monospace; font-weight:700; color:var(--text); }
+.dc-table td.waktu { color:var(--muted); font-size:11px; }
+.dc-table tr.gangguan td:first-child { box-shadow: inset 3px 0 0 #ef4444; }
+.dc-table tr.warning  td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.dc-table tr.normal   td:first-child { box-shadow: inset 3px 0 0 #10b981; }
+.dc-scroll { overflow:auto; max-height:calc(100vh - 330px); min-height:200px; }
+
+.dc-info { font-size:11px; color:var(--muted); margin-top:10px; line-height:1.6; }
+.dc-info code { color:#93c5fd; }
+.dc-error {
+    border:1px solid rgba(239,68,68,.3); background:rgba(239,68,68,.06); color:#fca5a5;
+    border-radius:10px; padding:14px 16px; font-size:12px; line-height:1.6; margin-bottom:14px;
+}
+.dc-error code { color:#fecaca; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+    <div style="font-size:15px; font-weight:800; color:#fff;">
+        <span class="live-dot"></span>DC Monitoring
+    </div>
+    <div style="font-size:11px; color:var(--muted);" id="last-updated">—</div>
+</div>
+
+<div id="dc-error" class="dc-error" style="display:none;"></div>
+
+<div class="stat-bar">
+    <div class="stat-card avail">
+        <div class="stat-lbl"><i class="bi bi-battery-charging me-1" style="color:#facc15;"></i>Total Titik</div>
+        <div class="stat-val avail" id="stat-total">—</div>
+    </div>
+    <div class="stat-card up" data-status-card>
+        <div class="stat-lbl"><i class="bi bi-check-circle-fill me-1" style="color:#10b981;"></i>Normal</div>
+        <div class="stat-val up" id="stat-normal">—</div>
+    </div>
+    <div class="stat-card warning" data-status-card>
+        <div class="stat-lbl"><i class="bi bi-exclamation-circle-fill me-1" style="color:#f59e0b;"></i>Warning</div>
+        <div class="stat-val warning" id="stat-warning">—</div>
+    </div>
+    <div class="stat-card down" data-status-card>
+        <div class="stat-lbl"><i class="bi bi-x-circle-fill me-1" style="color:#ef4444;"></i>Gangguan</div>
+        <div class="stat-val down" id="stat-gangguan">—</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-lbl"><i class="bi bi-clock-history me-1" style="color:#a78bfa;"></i>Data Terakhir</div>
+        <div class="stat-val small muted" id="stat-update">—</div>
+    </div>
+</div>
+
+<div class="chart-card">
+    <div class="chart-head">
+        <div class="chart-title">
+            <i class="bi bi-table me-1" style="color:#60a5fa;"></i>Data DC Monitoring
+            <span id="jumlah-tampil" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
+        </div>
+        <div class="dc-toolbar">
+            <span id="filter-status" style="display:none;">
+                <button class="dc-filter active" data-filter="">Semua</button>
+                <button class="dc-filter" data-filter="gangguan">Gangguan</button>
+                <button class="dc-filter" data-filter="warning">Warning</button>
+                <button class="dc-filter" data-filter="normal">Normal</button>
+            </span>
+            <input type="search" class="dc-search" id="dc-search" placeholder="Cari…">
+        </div>
+    </div>
+    <div class="dc-scroll">
+        <table class="dc-table">
+            <thead id="dc-head"></thead>
+            <tbody id="dc-body">
+                <tr><td style="text-align:center; color:var(--muted); padding:24px;">Memuat…</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="dc-info" id="dc-info"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const API_DCMON = "{% url 'dm_api_dcmon' %}";
+const INTERVAL_MS = 30000;
+
+let DATA = null;
+let urut = { kolom: null, arah: 1 };
+let filterStatus = '';
+
+function esc(v) {
+    return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function fmtSel(v, jenis) {
+    if (v === null || v === undefined || v === '') return '<span style="color:#475569;">—</span>';
+    if (jenis === 'angka' && typeof v === 'number') {
+        return Number.isInteger(v) ? String(v) : v.toFixed(2);
+    }
+    if (typeof v === 'boolean') return v ? 'Ya' : 'Tidak';
+    return esc(v);
+}
+
+function tagStatus(v, kelas) {
+    if (v === null || v === undefined || v === '') return '<span style="color:#475569;">—</span>';
+    const cls = {normal:'tag-up', gangguan:'tag-down', warning:'tag-warning'}[kelas] || 'tag-unknown';
+    return `<span class="${cls}">${esc(v)}</span>`;
+}
+
+function renderHead() {
+    const head = document.getElementById('dc-head');
+    head.innerHTML = '<tr>' + DATA.kolom.map((k, i) => {
+        const ikon = urut.kolom === i ? (urut.arah > 0 ? 'bi-caret-up-fill' : 'bi-caret-down-fill') : '';
+        return `<th data-i="${i}">${esc(k)}${ikon ? `<i class="bi ${ikon}"></i>` : ''}</th>`;
+    }).join('') + '</tr>';
+    head.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+        const i = +th.dataset.i;
+        urut = { kolom: i, arah: urut.kolom === i ? -urut.arah : 1 };
+        renderHead(); renderBody();
+    }));
+}
+
+function renderBody() {
+    const body = document.getElementById('dc-body');
+    const kolom = DATA.kolom, peran = DATA.peran || {}, jenis = DATA.jenis || {};
+    const q = document.getElementById('dc-search').value.trim().toLowerCase();
+
+    let baris = DATA.baris.filter(r =>
+        (!filterStatus || r.kelas === filterStatus) &&
+        (!q || r.sel.some(v => v !== null && String(v).toLowerCase().includes(q)))
+    );
+    if (urut.kolom !== null) {
+        const i = urut.kolom;
+        baris = baris.slice().sort((a, b) => {
+            const x = a.sel[i], y = b.sel[i];
+            if (x === null) return 1;
+            if (y === null) return -1;
+            return (x > y ? 1 : x < y ? -1 : 0) * urut.arah;
+        });
+    } else if (peran.status) {
+        // Bawaan: gangguan paling atas, supaya yang perlu perhatian terlihat dulu.
+        const bobot = {gangguan:0, warning:1, unknown:2, normal:3};
+        baris = baris.slice().sort((a, b) => bobot[a.kelas] - bobot[b.kelas]);
+    }
+
+    document.getElementById('jumlah-tampil').textContent =
+        `(${baris.length} dari ${DATA.baris.length} baris)`;
+
+    if (!baris.length) {
+        body.innerHTML = `<tr><td colspan="${kolom.length || 1}" style="text-align:center; color:var(--muted); padding:24px;">` +
+            (DATA.baris.length ? 'Tidak ada baris yang cocok dengan pencarian/filter.' : 'Tabel kosong.') + '</td></tr>';
+        return;
+    }
+    body.innerHTML = baris.map(r => '<tr class="' + r.kelas + '">' + r.sel.map((v, i) => {
+        const k = kolom[i];
+        if (k === peran.status) return `<td>${tagStatus(v, r.kelas)}</td>`;
+        const cls = k === peran.nama ? 'nama' : k === peran.waktu ? 'waktu' : (jenis[k] === 'angka' ? 'angka' : '');
+        return `<td class="${cls}">${fmtSel(v, jenis[k])}</td>`;
+    }).join('') + '</tr>').join('');
+}
+
+function renderInfo() {
+    const p = DATA.peran || {};
+    const bagian = [`Sumber: <b>${esc(DATA.sumber || '—')}</b> · tabel <code>${esc(DATA.tabel || '—')}</code>`];
+    const peta = [];
+    if (p.nama)   peta.push(`nama = <code>${esc(p.nama)}</code>`);
+    if (p.status) peta.push(`status = <code>${esc(p.status)}</code>`);
+    if (p.waktu)  peta.push(`waktu = <code>${esc(p.waktu)}</code>`);
+    if (peta.length) bagian.push('Kolom terbaca sebagai ' + peta.join(', '));
+    if (!p.status) bagian.push('Tidak ada kolom status teks (STATE/STATUS/ALARM), jadi kartu Normal/Warning/Gangguan disembunyikan.');
+    if (DATA.terpotong) bagian.push(`Hanya ${DATA.baris.length} baris pertama yang ditampilkan.`);
+    document.getElementById('dc-info').innerHTML = bagian.join('<br>');
+}
+
+function render() {
+    const err = document.getElementById('dc-error');
+    if (!DATA.ok) {
+        err.style.display = '';
+        err.innerHTML = `<b><i class="bi bi-exclamation-triangle-fill me-1"></i>Tabel DC Monitoring tidak bisa dibaca.</b><br>` +
+            `${esc(DATA.error || 'Kesalahan tidak diketahui')}<br>` +
+            `<span style="color:var(--muted);">Sumber yang dicoba: ${esc(DATA.sumber || '—')} · ${esc(DATA.tabel || '—')}. ` +
+            `Lokasi tabel diatur lewat <code>DCMON_SOURCE</code> / <code>DCMON_TABLE</code> / <code>DCMON_MSSQL_TABLE</code> di .env.</span>`;
+        document.getElementById('dc-head').innerHTML = '';
+        document.getElementById('dc-body').innerHTML = '';
+        document.getElementById('dc-info').innerHTML = '';
+        return;
+    }
+    err.style.display = 'none';
+
+    const s = DATA.ringkasan;
+    const adaStatus = !!(DATA.peran && DATA.peran.status);
+    document.getElementById('stat-total').textContent = s.total;
+    document.getElementById('stat-normal').textContent = s.normal;
+    document.getElementById('stat-warning').textContent = s.warning;
+    document.getElementById('stat-gangguan').textContent = s.gangguan;
+    document.querySelectorAll('[data-status-card]').forEach(el => el.style.display = adaStatus ? '' : 'none');
+    document.getElementById('filter-status').style.display = adaStatus ? '' : 'none';
+    document.getElementById('stat-update').textContent = s.update_terakhir || '—';
+
+    renderHead(); renderBody(); renderInfo();
+}
+
+async function muat() {
+    try {
+        const r = await fetch(API_DCMON, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+        DATA = await r.json();
+        render();
+        document.getElementById('last-updated').textContent =
+            'Diperbarui ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    } catch (e) {
+        document.getElementById('last-updated').textContent = 'Gagal memuat data';
+    }
+}
+
+document.getElementById('dc-search').addEventListener('input', () => DATA && DATA.ok && renderBody());
+document.querySelectorAll('.dc-filter').forEach(b => b.addEventListener('click', () => {
+    filterStatus = b.dataset.filter;
+    document.querySelectorAll('.dc-filter').forEach(x => x.classList.toggle('active', x === b));
+    if (DATA && DATA.ok) renderBody();
+}));
+
+muat();
+setInterval(muat, INTERVAL_MS);
+</script>
+{% endblock %}
