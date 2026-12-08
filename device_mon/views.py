@@ -93,6 +93,29 @@ def api_dcmon(request):
     return JsonResponse(baca_dcmon())
 
 
+@login_required
+def api_dcmon_riwayat(request):
+    """
+    Riwayat satu rectifier untuk grafik DC Monitoring, dari SnapDcmon
+    (cron collect_dcmon). ?gi=TELLO5&rectifier=RECTIF1&jam=24 (maks 168).
+    """
+    from .dcmon import riwayat_rectifier, POLA_TITIK, MAKS_JAM_RIWAYAT
+    gi = (request.GET.get('gi') or '').strip()
+    rect = (request.GET.get('rectifier') or '').strip()
+    if not POLA_TITIK.match(f'{gi}_{rect}_VDC1'):
+        return JsonResponse({'ok': False, 'error': 'Parameter gi/rectifier tidak sah.'}, status=400)
+    try:
+        jam = int(request.GET.get('jam') or 24)
+    except ValueError:
+        return JsonResponse({'ok': False, 'error': 'Parameter jam harus angka.'}, status=400)
+    if not 1 <= jam <= MAKS_JAM_RIWAYAT:
+        return JsonResponse({'ok': False,
+                             'error': f'Rentang jam harus 1–{MAKS_JAM_RIWAYAT}.'}, status=400)
+    data = riwayat_rectifier(gi, rect, jam, timezone.now())
+    data['ok'] = True
+    return JsonResponse(data)
+
+
 def _statistik_rtu(now, today_start, month_start):
     """
     Status + availability semua RTU aktif — dipakai api_status (dashboard RTU)

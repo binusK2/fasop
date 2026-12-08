@@ -196,6 +196,7 @@ seluruh FASOP.
 | `daftar_station` | up2bmakassar | Daftar station (PATH1) di data kinerja + status aktif/nonaktifnya, untuk dicocokkan dengan daftar station UP2B |
 | `cek_kinerja_ofdb` | up2bmakassar | Diagnosa read-only — koneksi OFDB, induk point type yang ketemu, jumlah titik per jenis, lama query harian, dan jumlah baris tersimpan |
 | `export_inspeksi_harian` | inspection | Cron, harian 12.00 — tulis laporan Excel hasil inspeksi hari itu ke `INSPEKSI_EXPORT_DIR` (`<dir>/<YYYY-MM>/Inspeksi_Harian_<tgl>.xlsx`); `--tanggal`, `--days` (tulis ulang N hari terakhir), `--dir`, `--dry-run` |
+| `collect_dcmon` | device_mon | Cron, every minute — isi `sys_dcmon` (MSSQL) → riwayat `SnapDcmon` di PostgreSQL untuk grafik DC Monitoring; purge > `DCMON_RETENSI_HARI` (30); supports `--dry-run` |
 | `sync_zabbix` | device_mon | Cron, every 2-5 min — pull host/problem status via Zabbix API (JSON-RPC) → `ZabbixHost`/`ZabbixEventLog`; complements the `/device-mon/zabbix/webhook/` push path; supports `--dry-run` |
 | `collect_freq_rt` | opsis | Cron tiap menit — Hz dari MSSQL `SYS_FREQ_RT` → `SnapFreqRT`; pakai `--loop --interval 1 --durasi 55` (1 sampel/detik) lewat `deploy/setup_freq_rt_cron.sh`, lihat "Riwayat Frekuensi (dua sumber)" |
 | `cek_armada_kit` | opsis | Diagnosa read-only — bandingkan armada KIT di `KIT_REALTIME`, `HIS_MEAS_KIT`, `Pembangkit`, dan `RESPON_PLANTS`; jalankan sebelum menyimpulkan selisih MW |
@@ -2125,6 +2126,24 @@ Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
   ikut menentukan status (ada nilai 403 V di data contoh — artinya belum jelas).
 - **Kegagalan dikembalikan sebagai `error` di JSON**, bukan exception — halaman
   menampilkan pesan + sumber yang dicoba. Dijaga `device_mon/tests_dcmon.py`.
+- **Grafik riwayat per rectifier dari `device_mon.SnapDcmon`**, diisi cron
+  `collect_dcmon` tiap menit (satu baris per titik per menit). `sys_dcmon`
+  hanya menyimpan nilai terkini, jadi tabel ini satu-satunya sumber histori —
+  pola yang sama dengan `SnapTrafo`/`collect_trafo`. Command-nya membaca lewat
+  `dcmon.baca_mentah()`, aturan lokasi tabel yang SAMA dengan halaman, jadi
+  halaman dan riwayat tidak bisa membaca tabel berbeda. Sumber tak terjangkau =
+  tidak menulis apa pun (nol akan tergambar sebagai "semua rectifier mati").
+  Retensi `DCMON_RETENSI_HARI` (bawaan 30; ~ratusan titik × 1440/hari, jadi
+  jangan dinaikkan sembarangan). `gi`/`rectifier`/`besaran` disimpan terurai
+  supaya grafik satu rectifier cukup satu query berindeks.
+- `/device-mon/dc/api/riwayat/?gi=&rectifier=&jam=` (maks 168): rentang di atas
+  720 menit dirata-rata per ember, celah > 3 ember jadi titik `null` (garis
+  putus, bukan angka karangan). Garis ambang V baterai di grafik memakai
+  `DCMON_VBAT_*` yang sama dengan status kartu. Grafik dipoll 60 detik.
+
+```
+* * * * * cd /path/to/fasop && python manage.py collect_dcmon >> /var/log/fasop/collect_dcmon.log 2>&1
+```
 
 ---
 

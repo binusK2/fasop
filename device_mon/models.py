@@ -562,3 +562,38 @@ class ZabbixAlertLog(models.Model):
     def __str__(self):
         status = 'OK' if self.terkirim else 'GAGAL'
         return f'{self.host.nama} {self.jenis} [{status}] @ {self.created_at:%Y-%m-%d %H:%M}'
+
+
+class SnapDcmon(models.Model):
+    """
+    Riwayat isi `sys_dcmon` (DC Monitoring) — satu baris per titik ukur per
+    menit, diisi cron `collect_dcmon` dari historian MSSQL.
+
+    `sys_dcmon` sendiri hanya menyimpan nilai terkini (ditimpa di tempat, tanpa
+    kolom waktu), jadi tabel inilah satu-satunya sumber grafik riwayat
+    tegangan/arus rectifier — pola yang sama dengan `opsis.SnapTrafo`.
+
+    `gi`/`rectifier`/`besaran` adalah hasil urai nama titik
+    (`<GI>_RECTIF<n>_<VDC|IDC><k>`) yang disimpan terpisah supaya grafik satu
+    rectifier cukup satu query berindeks, bukan `LIKE` atas nama titik.
+    Titik yang tidak berpola tetap disimpan dengan ketiga kolom itu kosong.
+    """
+    titik     = models.CharField(max_length=100)
+    gi        = models.CharField(max_length=50, blank=True, default='')
+    rectifier = models.CharField(max_length=20, blank=True, default='')
+    besaran   = models.CharField(max_length=10, blank=True, default='')
+    waktu     = models.DateTimeField()        # floor ke menit (timezone-aware)
+    nilai     = models.FloatField(null=True)
+
+    class Meta:
+        unique_together = ('titik', 'waktu')
+        indexes = [
+            models.Index(fields=['gi', 'rectifier', 'waktu'], name='dm_snapdc_rect_waktu'),
+            models.Index(fields=['waktu'], name='dm_snapdc_waktu'),
+        ]
+        ordering = ['-waktu']
+        verbose_name = 'Riwayat DC Monitoring'
+        verbose_name_plural = 'Riwayat DC Monitoring'
+
+    def __str__(self):
+        return f"{self.titik} @ {self.waktu:%Y-%m-%d %H:%M} = {self.nilai}"

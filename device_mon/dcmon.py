@@ -315,6 +315,33 @@ def _baca_mssql(tabel):
     return kolom, baris
 
 
+def baca_mentah(info=None):
+    """
+    (kolom, baris) isi tabel sys_dcmon menurut `DCMON_SOURCE`.
+
+    Satu-satunya tempat aturan lokasi tabel — dipakai halaman (`baca_dcmon`)
+    DAN cron riwayat (`collect_dcmon`), supaya keduanya tidak pernah membaca
+    tabel yang berbeda. `info` (dict) diisi 'sumber' & 'tabel' yang dipakai.
+    Melempar exception bila gagal.
+    """
+    info = {} if info is None else info
+    mode = mode_sumber()
+    if mode in ('auto', 'postgres'):
+        tabel = _tabel_pg_ada(nama_tabel_pg())
+        if tabel:
+            info['sumber'], info['tabel'] = 'PostgreSQL FASOP', tabel
+            return _baca_pg(tabel)
+        if mode == 'postgres':
+            raise LookupError(
+                f'Tabel "{nama_tabel_pg()}" tidak ditemukan di database FASOP.')
+
+    tabel = nama_tabel_mssql()
+    if not _TABLE_RE.match(tabel or ''):
+        raise ValueError(f'Nama tabel DCMON_MSSQL_TABLE tidak sah: {tabel!r}')
+    info['sumber'], info['tabel'] = 'Historian MSSQL', tabel
+    return _baca_mssql(tabel)
+
+
 def baca_dcmon():
     """
     Baca seluruh isi tabel DC Monitoring.
@@ -330,25 +357,8 @@ def baca_dcmon():
         'terpotong': False,
         'rect': {'aktif': False, 'besaran': [], 'rectifier': [], 'lain': 0},
     }
-    mode = mode_sumber()
-    kolom, baris = None, None
-
     try:
-        if mode in ('auto', 'postgres'):
-            tabel = _tabel_pg_ada(nama_tabel_pg())
-            if tabel:
-                kolom, baris = _baca_pg(tabel)
-                hasil['sumber'], hasil['tabel'] = 'PostgreSQL FASOP', tabel
-            elif mode == 'postgres':
-                raise LookupError(
-                    f'Tabel "{nama_tabel_pg()}" tidak ditemukan di database FASOP.')
-
-        if kolom is None:
-            tabel = nama_tabel_mssql()
-            if not _TABLE_RE.match(tabel or ''):
-                raise ValueError(f'Nama tabel DCMON_MSSQL_TABLE tidak sah: {tabel!r}')
-            hasil['sumber'], hasil['tabel'] = 'Historian MSSQL', tabel
-            kolom, baris = _baca_mssql(tabel)
+        kolom, baris = baca_mentah(hasil)
     except Exception as e:
         logger.error('dcmon: gagal membaca %s: %s', hasil['tabel'] or nama_tabel_pg(), e)
         hasil['error'] = str(e) or e.__class__.__name__
@@ -386,3 +396,135 @@ def baca_dcmon():
         'baris': data, 'terpotong': len(data) >= BATAS_BARIS, 'rect': rect,
     })
     return hasil
+
+
+# ── Riwayat (SnapDcmon) ────────────────────────────────────────────────
+RETENSI_HARI_BAWAAN = 30
+MAKS_JAM_RIWAYAT = 24 * 7
+MAKS_TITIK_GRAFIK = 720     # titik per seri; rentang panjang dirata-rata per ember
+
+
+def urai_titik(nama):
+    """(gi, rectifier, besaran) dari nama titik, atau ('', '', '') bila tak berpola."""
+    m = POLA_TITIK.match(nama) if isinstance(nama, str) else None
+    if not m:
+        return '', '', ''
+    return m.group(1).upper(), m.group(2).upper(), m.group(3).upper()
+
+
+def retensi_hari():
+    try:
+        return max(1, int(getattr(settings, 'DCMON_RETENSI_HARI', RETENSI_HARI_BAWAAN)))
+    except (TypeError, ValueError):
+        return RETENSI_HARI_BAWAAN
+
+
+def titik_dan_nilai(kolom, baris):
+    """
+    [(nama titik, nilai float|None), ...] dari isi mentah sys_dcmon.
+
+    Melempar LookupError bila kolom titik/nilai tidak bisa ditentukan —
+    lebih baik cron gagal bersuara daripada diam-diam menyimpan nol baris.
+    """
+    i_titik, i_nilai = kolom_titik_dan_nilai(kolom, baris)
+    if i_titik is None or i_nilai is None:
+        raise LookupError(
+            'Kolom nama titik (pola GI_RECTIFn_VDC/IDC) atau kolom nilai tidak '
+            f'ditemukan di sys_dcmon. Kolom yang ada: {", ".join(map(str, kolom))}')
+    hasil, sudah = [], set()
+    for r in baris:
+        nama = r[i_titik]
+        if not isinstance(nama, str) or not nama.strip():
+            continue
+        nama = nama.strip().upper()
+        if nama in sudah:           # titik kembar: pakai yang pertama
+            continue
+        sudah.add(nama)
+        hasil.append((nama, _angka(r[i_nilai])))
+    return hasil
+
+
+def simpan_riwayat(pasangan, waktu):
+    """
+    Tulis satu putaran snapshot. `waktu` di-floor ke menit; titik yang sudah
+    tercatat di menit yang sama dilewati (cron yang terpanggil dua kali dalam
+    semenit tidak menggandakan baris). Return jumlah baris yang dikirim.
+    """
+    from .models import SnapDcmon
+    waktu = waktu.replace(second=0, microsecond=0)
+    objek = []
+    for nama, nilai in pasangan:
+        gi, rect, bes = urai_titik(nama)
+        objek.append(SnapDcmon(titik=nama[:100], gi=gi, rectifier=rect, besaran=bes,
+                               waktu=waktu, nilai=nilai))
+    SnapDcmon.objects.bulk_create(objek, batch_size=1000, ignore_conflicts=True)
+    return len(objek)
+
+
+def hapus_riwayat_lama(sekarang):
+    from .models import SnapDcmon
+    batas = sekarang - datetime.timedelta(days=retensi_hari())
+    jumlah, _ = SnapDcmon.objects.filter(waktu__lt=batas).delete()
+    return jumlah
+
+
+def _urut_besaran(b):
+    return (0 if b.startswith('VDC') else 1, int(re.sub(r'\D', '', b) or 0))
+
+
+def riwayat_rectifier(gi, rectifier, jam, sekarang):
+    """
+    Deret riwayat satu rectifier untuk grafik.
+
+    Rentang lebih dari MAKS_TITIK_GRAFIK menit dirata-rata per ember
+    (`ember_menit`) supaya grafik 7 hari tidak mengirim 10 ribu titik per seri.
+    Celah lebih dari 3 ember diberi titik `None` sehingga garisnya putus —
+    tidak mengarang angka di menit yang tidak pernah tercatat.
+    """
+    from .models import SnapDcmon
+    jam = max(1, min(int(jam), MAKS_JAM_RIWAYAT))
+    akhir = sekarang
+    awal = akhir - datetime.timedelta(hours=jam)
+    ember = max(1, -(-jam * 60 // MAKS_TITIK_GRAFIK))
+    ember_detik = ember * 60
+
+    baris = (SnapDcmon.objects
+             .filter(gi=gi.upper(), rectifier=rectifier.upper(),
+                     waktu__gte=awal, waktu__lt=akhir)
+             .order_by('waktu')
+             .values_list('besaran', 'waktu', 'nilai'))
+
+    kumpul = {}      # besaran -> {ember_ts: [jumlah, n]}
+    for bes, waktu, nilai in baris:
+        d = kumpul.setdefault(bes, {})
+        if nilai is None:
+            continue
+        ts = int(waktu.timestamp()) // ember_detik * ember_detik
+        e = d.setdefault(ts, [0.0, 0])
+        e[0] += nilai
+        e[1] += 1
+
+    seri = {}
+    for bes, d in kumpul.items():
+        titik, sebelum = [], None
+        for ts in sorted(d):
+            if sebelum is not None and ts - sebelum > 3 * ember_detik:
+                titik.append([(sebelum + ember_detik) * 1000, None])
+            jumlah, n = d[ts]
+            titik.append([ts * 1000, round(jumlah / n, 3)])
+            sebelum = ts
+        seri[bes] = titik
+
+    urut = sorted(kumpul, key=_urut_besaran)
+    return {
+        'gi': gi.upper(), 'rectifier': rectifier.upper(), 'jam': jam,
+        'ember_menit': ember,
+        'awal': int(awal.timestamp() * 1000), 'akhir': int(akhir.timestamp() * 1000),
+        'besaran': [{'kode': b, 'label': LABEL_BESARAN.get(b, b),
+                     'satuan': 'V' if b.startswith('VDC') else 'A'} for b in urut],
+        'seri': seri,
+        'retensi_hari': retensi_hari(),
+        'ambang': {'kritis': _ambang('DCMON_VBAT_KRITIS', 46.0),
+                   'waspada': _ambang('DCMON_VBAT_WASPADA', 50.0),
+                   'tinggi': _ambang('DCMON_VBAT_TINGGI', 58.0)},
+    }
