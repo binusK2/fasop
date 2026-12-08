@@ -14,6 +14,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from device_mon import dcmon
+from device_mon.models import AmbangDcmon
 
 
 class TebakPeranTest(TestCase):
@@ -141,6 +142,8 @@ CONTOH = [
 
 
 class RectifierTest(TestCase):
+    def setUp(self):
+        AmbangDcmon._cache = None
     def _kelompok(self, baris=CONTOH):
         return dcmon.kelompokkan_rectifier(['ID', 'POINT', 'VALUE'], [list(r) for r in baris])
 
@@ -181,9 +184,16 @@ class RectifierTest(TestCase):
         # VDC3 aneh (403 V) tidak ikut menentukan status — artinya belum diketahui.
         self.assertEqual(self._cari(h, 'MLILI5', 'RECTIF1')['kelas'], 'normal')
 
-    @override_settings(DCMON_VBAT_WASPADA=48)
-    def test_ambang_bisa_diatur(self):
+    def test_ambang_bisa_diatur_dari_admin(self):
+        a = AmbangDcmon.objects.get(besaran='VDC1')
+        a.aman_min = 48
+        a.save()                         # save() mengosongkan cache per proses
         self.assertEqual(self._cari(self._kelompok(), 'PWATU4', 'RECTIF1')['kelas'], 'normal')
+
+    def test_warna_gauge_per_besaran(self):
+        x = self._cari(self._kelompok(), 'PWATU4', 'RECTIF1')
+        self.assertEqual(x['kelas_besaran']['VDC1'], 'warning')
+        self.assertIsNone(x['kelas_besaran']['VDC2'])        # V Beban belum ber-ambang
 
     def test_tabel_tanpa_pola_tidak_aktif(self):
         h = dcmon.kelompokkan_rectifier(['GI', 'V'], [['GI A', 1.0]])
@@ -314,3 +324,72 @@ class RiwayatGrafikTest(TestCase):
         self.assertContains(page, url)
         self.client.logout()
         self.assertEqual(self.client.get(url, {'gi': 'TELLO5', 'rectifier': 'RECTIF1'}).status_code, 302)
+
+
+
+# ── Ambang batas dari site admin (AmbangDcmon) ─────────────────────────
+from django.core.exceptions import ValidationError
+
+
+class AmbangDcmonTest(TestCase):
+    def setUp(self):
+        AmbangDcmon._cache = None
+
+    def test_isi_awal_dari_migrasi(self):
+        a = AmbangDcmon.objects.get(besaran='VDC1')
+        self.assertEqual((a.label, a.batas_min, a.aman_min, a.aman_maks, a.batas_maks),
+                         ('V Baterai', 46.0, 50.0, 58.0, 60.0))
+        b = AmbangDcmon.objects.get(besaran='VDC2')
+        self.assertFalse(b.punya_ambang)
+        self.assertTrue(b.tampil_gauge)
+
+    def test_zona_status(self):
+        a = AmbangDcmon(besaran='VDC1', batas_min=46, aman_min=50, aman_maks=58, batas_maks=60)
+        self.assertEqual(a.status_nilai(53)[0], 'normal')
+        self.assertEqual(a.status_nilai(49)[0], 'warning')
+        self.assertEqual(a.status_nilai(59)[0], 'warning')
+        self.assertEqual(a.status_nilai(60)[0], 'gangguan')      # mencapai batas maks = merah
+        self.assertEqual(a.status_nilai(45)[0], 'gangguan')
+        self.assertEqual(a.status_nilai(None)[0], 'unknown')
+        self.assertIsNone(AmbangDcmon(besaran='IDC1').status_nilai(5)[0])
+
+    def test_sisi_kosong_tidak_dibatasi(self):
+        a = AmbangDcmon(besaran='IDC1', batas_maks=10)
+        self.assertEqual(a.status_nilai(-50)[0], 'normal')
+        self.assertEqual(a.status_nilai(10)[0], 'gangguan')
+
+    def test_validasi_urutan(self):
+        with self.assertRaises(ValidationError):
+            AmbangDcmon(besaran='X', aman_min=55, aman_maks=50).clean()
+        with self.assertRaises(ValidationError):
+            AmbangDcmon(besaran='X', skala_min=10, skala_maks=5).clean()
+        AmbangDcmon(besaran='X', batas_min=1, aman_maks=5).clean()     # celah boleh
+
+    def test_besaran_dinormalkan_dan_dipakai(self):
+        AmbangDcmon.objects.create(besaran=' idc1 ', label='Arus Beban', batas_maks=0.3)
+        h = dcmon.kelompokkan_rectifier(KOLOM_CONTOH, [list(r) for r in CONTOH])
+        info = {b['kode']: b for b in h['besaran']}
+        self.assertEqual(info['IDC1']['label'], 'Arus Beban')
+        self.assertEqual(info['IDC1']['satuan'], 'A')
+        # IDC1 TELLO5 RECTIF1 = 0,40 A ≥ 0,3 → rectifier jadi gangguan.
+        x = next(r for r in h['rectifier'] if (r['gi'], r['rectifier']) == ('TELLO5', 'RECTIF1'))
+        self.assertEqual(x['kelas'], 'gangguan')
+        self.assertIn('Arus Beban', x['alasan'])
+
+    def test_riwayat_membawa_ambang(self):
+        dcmon.simpan_riwayat([('TELLO5_RECTIF1_VDC1', 53.0)],
+                             timezone.now() - datetime.timedelta(minutes=5))
+        d = dcmon.riwayat_rectifier('TELLO5', 'RECTIF1', 1, timezone.now())
+        self.assertEqual(d['besaran'][0]['batas_maks'], 60.0)
+
+    def test_halaman_admin(self):
+        u = User.objects.create_superuser('admin', 'a@a.id', 'pw-uji-123')
+        u.profile.force_password_change = False
+        u.profile.save(update_fields=['force_password_change'])
+        self.client.force_login(u)
+        r = self.client.get(reverse('admin:device_mon_ambangdcmon_changelist'))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'VDC1')
+        r = self.client.get(reverse('dm_dc_dashboard'))
+        self.assertContains(r, 'modal-grafik')
+        self.assertNotContains(r, 'id="sec-grafik"')

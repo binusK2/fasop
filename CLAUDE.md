@@ -2119,11 +2119,24 @@ Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
   baris yang tidak berpola tetap ada di "Data Mentah". Dikonfirmasi pengguna:
   **VDC1 = tegangan baterai, VDC2 = tegangan beban**. VDC3 & IDC1..3 belum,
   jadi labelnya tetap nama titiknya — jangan menebak artinya di label.
-- **Status rectifier dihitung di Python** (`status_rectifier()`): semua titik 0 →
-  gangguan (rectifier tak terbaca/mati); V baterai < `DCMON_VBAT_KRITIS` (46) →
-  gangguan, < `DCMON_VBAT_WASPADA` (50) atau > `DCMON_VBAT_TINGGI` (58) →
-  warning. Ambang bawaan untuk sistem 48 VDC, bisa diubah di `.env`. VDC3 tidak
-  ikut menentukan status (ada nilai 403 V di data contoh — artinya belum jelas).
+- **Ambang batas diatur di site admin, bukan `.env`** (**Admin → Device Mon →
+  Ambang Batas DC Monitoring**, `device_mon.AmbangDcmon`, satu baris per besaran
+  VDC1/VDC2/IDC1…): batas minimum & maksimum (zona MERAH, status gangguan),
+  batas aman bawah & atas (di luar = kuning/warning, di dalam = hijau), skala
+  gauge, label, dan tampil-sebagai-gauge. `AmbangDcmon.status_nilai()` adalah
+  satu-satunya aturan — status rectifier (terburuk dari besarannya) dan warna
+  angka di gauge (`kelas_besaran`) sama-sama memakainya; zona warna busur gauge
+  digambar dari angka yang sama. Kolom kosong = sisi itu tidak dibatasi;
+  besaran tanpa satu pun ambang tidak ikut menentukan status. Semua titik 0 =
+  gangguan. Migrasi `0012` mengisi VDC1 dari `DCMON_VBAT_*` lama (46/50/58)
+  + batas maksimum 60 V, dan VDC2 tanpa ambang; setelah itu `DCMON_VBAT_*` tidak
+  dibaca lagi. `peta()` di-cache `TTL_CACHE` per proses (dibaca tiap poll),
+  `save()`/`delete()` mengosongkannya.
+- **Tampilan per rectifier berupa gauge** (SVG buatan sendiri, bukan Chart.js —
+  digambar ulang tiap poll untuk puluhan gauge). Klik gauge/rectifier membuka
+  modal grafik riwayat; garis ambang yang digambar milik besaran yang diklik.
+  Tidak ada lagi kartu grafik di atas halaman (dihapus atas permintaan pengguna);
+  grafik hanya dipoll selama modalnya terbuka.
 - **Kegagalan dikembalikan sebagai `error` di JSON**, bukan exception — halaman
   menampilkan pesan + sumber yang dicoba. Dijaga `device_mon/tests_dcmon.py`.
 - **Grafik riwayat per rectifier dari `device_mon.SnapDcmon`**, diisi cron
@@ -2138,8 +2151,8 @@ Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
   supaya grafik satu rectifier cukup satu query berindeks.
 - `/device-mon/dc/api/riwayat/?gi=&rectifier=&jam=` (maks 168): rentang di atas
   720 menit dirata-rata per ember, celah > 3 ember jadi titik `null` (garis
-  putus, bukan angka karangan). Garis ambang V baterai di grafik memakai
-  `DCMON_VBAT_*` yang sama dengan status kartu. Grafik dipoll 60 detik.
+  putus, bukan angka karangan). Tiap besaran di balasannya membawa ambang dari
+  `AmbangDcmon`. Grafik dipoll 60 detik.
 
 ```
 * * * * * cd /path/to/fasop && python manage.py collect_dcmon >> /var/log/fasop/collect_dcmon.log 2>&1
