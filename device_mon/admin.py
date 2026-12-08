@@ -294,7 +294,7 @@ class SnapDcmonAdmin(admin.ModelAdmin):
 class AmbangDcmonAdmin(admin.ModelAdmin):
     """
     Ambang batas gauge DC Monitoring. Perubahan terlihat di halaman paling
-    lambat AmbangDcmon.TTL_CACHE detik + satu poll (30 detik), tanpa restart.
+    lambat AmbangDcmon.TTL_CACHE detik + satu poll (DCMON_REFRESH_DETIK), tanpa restart.
     """
     list_display = ('besaran', 'label', 'satuan_efektif', 'tampil_gauge', 'gauge_polos', 'batas_min',
                     'aman_min', 'aman_maks', 'batas_maks', 'skala_min', 'skala_maks', 'urutan')

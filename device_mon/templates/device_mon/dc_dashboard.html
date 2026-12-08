@@ -204,7 +204,9 @@ details.dc-mentah[open] summary { margin-bottom:12px; }
 {% block extra_js %}
 <script>
 const API_DCMON = "{% url 'dm_api_dcmon' %}";
-const INTERVAL_MS = 30000;
+// DCMON_REFRESH_DETIK di .env (bawaan 5 detik); server men-cache bacaan
+// sys_dcmon sedikit di bawah interval ini, jadi banyak tab tidak menambah query.
+const INTERVAL_MS = {{ refresh_detik|default:5 }} * 1000;
 
 let DATA = null;
 let urut = { kolom: null, arah: 1 };
@@ -445,15 +447,23 @@ function render() {
     renderHead(); renderBody(); renderInfo();
 }
 
+let sedangMuat = false;
 async function muat() {
+    // Tab tersembunyi tidak memoll; begitu terlihat lagi langsung dimuat ulang.
+    // Poll tidak menumpuk kalau satu bacaan lebih lama dari intervalnya.
+    if (document.hidden || sedangMuat) return;
+    sedangMuat = true;
     try {
         const r = await fetch(API_DCMON, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
         DATA = await r.json();
         render();
         document.getElementById('last-updated').textContent =
-            'Diperbarui ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+            'Diperbarui ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) +
+            ` · otomatis tiap ${INTERVAL_MS / 1000} detik`;
     } catch (e) {
         document.getElementById('last-updated').textContent = 'Gagal memuat data';
+    } finally {
+        sedangMuat = false;
     }
 }
 
@@ -626,5 +636,6 @@ setInterval(muatGrafik, INTERVAL_GRAFIK_MS);
 
 muat();
 setInterval(muat, INTERVAL_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) muat(); });
 </script>
 {% endblock %}

@@ -635,3 +635,14 @@ ZABBIX_HOST_GROUPS  = config('ZABBIX_HOST_GROUPS', default='')
 # lain boleh menimpanya sendiri lewat kolom "Token Webhook" di Admin.
 ZABBIX_WEBHOOK_TOKEN = config('ZABBIX_WEBHOOK_TOKEN', default='')
 
+# -------------------------------------------------------------------
+# DC Monitoring (device_mon/dcmon.py) — tabel sys_dcmon.
+# Sebelum blok ini ada, DCMON_* di .env tidak pernah terbaca (dcmon.py membaca
+# lewat django.conf.settings), jadi yang berlaku selalu nilai bawaannya.
+# -------------------------------------------------------------------
+DCMON_SOURCE        = config('DCMON_SOURCE', default='auto')        # auto | postgres | mssql
+DCMON_TABLE         = config('DCMON_TABLE', default='sys_dcmon')    # tabel di PostgreSQL FASOP
+DCMON_MSSQL_TABLE   = config('DCMON_MSSQL_TABLE', default='dbo.SYS_DCMON')
+DCMON_RETENSI_HARI  = config('DCMON_RETENSI_HARI', default=30, cast=int)   # riwayat SnapDcmon
+DCMON_REFRESH_DETIK = config('DCMON_REFRESH_DETIK', default=5, cast=int)   # auto-refresh halaman
+

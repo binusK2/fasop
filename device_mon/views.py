@@ -83,14 +83,15 @@ def rtu_dashboard(request):
 @login_required
 def dc_dashboard(request):
     """/device-mon/dc/ — DC Monitoring. Isinya dari api_dcmon (dipoll)."""
-    return render(request, 'device_mon/dc_dashboard.html')
+    from .dcmon import refresh_detik
+    return render(request, 'device_mon/dc_dashboard.html', {'refresh_detik': refresh_detik()})
 
 
 @login_required
 def api_dcmon(request):
     """Isi tabel sys_dcmon + tebakan peran kolom — lihat device_mon/dcmon.py."""
-    from .dcmon import baca_dcmon
-    return JsonResponse(baca_dcmon())
+    from .dcmon import baca_dcmon_cached
+    return JsonResponse(baca_dcmon_cached())
 
 
 @login_required

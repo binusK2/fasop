@@ -365,6 +365,35 @@ def baca_mentah(info=None):
     return _baca_mssql(tabel)
 
 
+REFRESH_DETIK_BAWAAN = 5
+REFRESH_DETIK_MIN = 2
+
+
+def refresh_detik():
+    """Interval auto-refresh halaman DC Monitoring (DCMON_REFRESH_DETIK, min 2)."""
+    try:
+        n = int(getattr(settings, 'DCMON_REFRESH_DETIK', REFRESH_DETIK_BAWAAN))
+    except (TypeError, ValueError):
+        n = REFRESH_DETIK_BAWAAN
+    return max(REFRESH_DETIK_MIN, n)
+
+
+def baca_dcmon_cached():
+    """
+    `baca_dcmon()` lewat cache singkat per worker (`opsis.cache`).
+
+    Halaman dipoll tiap beberapa detik oleh setiap penonton; tanpa cache tiap
+    tab menembak MSSQL sendiri. TTL-nya sedikit di bawah interval refresh,
+    jadi satu worker paling banyak membaca tabel sekali per interval berapa
+    pun jumlah tab yang terbuka, dan angka di layar tetap baru tiap refresh.
+    """
+    from opsis.cache import nilai_cached
+    ttl = max(1.0, refresh_detik() - 1.0)
+    hasil = nilai_cached('dcmon', baca_dcmon, ttl=ttl)
+    # None = thread lain sedang membaca untuk pertama kalinya di worker ini.
+    return hasil if hasil is not None else baca_dcmon()
+
+
 def baca_dcmon():
     """
     Baca seluruh isi tabel DC Monitoring.
