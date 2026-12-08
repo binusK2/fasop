@@ -2112,6 +2112,17 @@ Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
   bila tabel `DCMON_TABLE`, bawaan `sys_dcmon`, ada di sana; selain itu historian
   MSSQL `DCMON_MSSQL_TABLE`, bawaan `dbo.SYS_DCMON`) | `postgres` | `mssql`.
   Nama tabel MSSQL divalidasi regex sebelum menyentuh SQL; MSSQL tetap read-only.
+- **Isi sebenarnya satu titik ukur per baris** (`id, nama titik, nilai`) dengan
+  nama berpola `<GI>_RECTIF<n>_<VDC|IDC><k>` (mis. `TELLO5_RECTIF1_VDC1`).
+  `kelompokkan_rectifier()` mengurainya jadi satu kartu per (GI, rectifier);
+  baris yang tidak berpola tetap ada di "Data Mentah". Dikonfirmasi pengguna:
+  **VDC1 = tegangan baterai, VDC2 = tegangan beban**. VDC3 & IDC1..3 belum,
+  jadi labelnya tetap nama titiknya — jangan menebak artinya di label.
+- **Status rectifier dihitung di Python** (`status_rectifier()`): semua titik 0 →
+  gangguan (rectifier tak terbaca/mati); V baterai < `DCMON_VBAT_KRITIS` (46) →
+  gangguan, < `DCMON_VBAT_WASPADA` (50) atau > `DCMON_VBAT_TINGGI` (58) →
+  warning. Ambang bawaan untuk sistem 48 VDC, bisa diubah di `.env`. VDC3 tidak
+  ikut menentukan status (ada nilai 403 V di data contoh — artinya belum jelas).
 - **Kegagalan dikembalikan sebagai `error` di JSON**, bukan exception — halaman
   menampilkan pesan + sumber yang dicoba. Dijaga `device_mon/tests_dcmon.py`.
 

@@ -46,6 +46,34 @@
     border-radius:10px; padding:14px 16px; font-size:12px; line-height:1.6; margin-bottom:14px;
 }
 .dc-error code { color:#fecaca; }
+
+/* ── Kartu per GI ── */
+.gi-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+.gi-card { background:var(--body-bg); border:1px solid var(--card-bd); border-radius:10px; padding:10px 12px; }
+.gi-card.gangguan { border-color:rgba(239,68,68,.45); }
+.gi-card.warning  { border-color:rgba(245,158,11,.45); }
+.gi-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.gi-nama { font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:800; color:var(--text); }
+.rect { border-top:1px solid var(--card-bd); padding-top:8px; margin-top:8px; position:relative; padding-left:10px; }
+.rect:first-of-type { border-top:none; margin-top:0; padding-top:0; }
+.rect::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; border-radius:2px; background:#475569; }
+.rect.normal::before   { background:#10b981; }
+.rect.warning::before  { background:#f59e0b; }
+.rect.gangguan::before { background:#ef4444; }
+.rect-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.rect-nama { font-size:11px; font-weight:700; color:var(--muted); letter-spacing:.4px; }
+.rect-utama { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+.rect-utama .lbl { font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
+.rect-utama .val { font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:700; color:var(--text); line-height:1.15; }
+.rect-utama .val small { font-size:11px; font-weight:400; color:var(--muted); margin-left:2px; }
+.rect-utama .val.gangguan { color:#f87171; }
+.rect-utama .val.warning  { color:#fbbf24; }
+.rect-lain { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:10.5px; color:var(--muted); font-family:'JetBrains Mono',monospace; }
+.rect-lain b { color:var(--text); font-weight:600; }
+.rect-alasan { font-size:10.5px; margin-top:5px; color:#fca5a5; }
+.rect.warning .rect-alasan { color:#fcd34d; }
+details.dc-mentah summary { cursor:pointer; font-size:12px; font-weight:700; color:var(--text); text-transform:uppercase; letter-spacing:.4px; }
+details.dc-mentah[open] summary { margin-bottom:12px; }
 </style>
 {% endblock %}
 
@@ -61,7 +89,7 @@
 
 <div class="stat-bar">
     <div class="stat-card avail">
-        <div class="stat-lbl"><i class="bi bi-battery-charging me-1" style="color:#facc15;"></i>Total Titik</div>
+        <div class="stat-lbl"><i class="bi bi-battery-charging me-1" style="color:#facc15;"></i><span id="lbl-total">Total Titik</span></div>
         <div class="stat-val avail" id="stat-total">—</div>
     </div>
     <div class="stat-card up" data-status-card>
@@ -76,25 +104,41 @@
         <div class="stat-lbl"><i class="bi bi-x-circle-fill me-1" style="color:#ef4444;"></i>Gangguan</div>
         <div class="stat-val down" id="stat-gangguan">—</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" id="card-gi" style="display:none;">
+        <div class="stat-lbl"><i class="bi bi-geo-alt-fill me-1" style="color:#22d3ee;"></i>Jumlah GI</div>
+        <div class="stat-val" style="color:#22d3ee;" id="stat-gi">—</div>
+    </div>
+    <div class="stat-card" id="card-update">
         <div class="stat-lbl"><i class="bi bi-clock-history me-1" style="color:#a78bfa;"></i>Data Terakhir</div>
         <div class="stat-val small muted" id="stat-update">—</div>
     </div>
 </div>
 
-<div class="chart-card">
+<div class="chart-card" id="sec-rect" style="display:none;">
     <div class="chart-head">
         <div class="chart-title">
-            <i class="bi bi-table me-1" style="color:#60a5fa;"></i>Data DC Monitoring
-            <span id="jumlah-tampil" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
+            <i class="bi bi-lightning-charge-fill me-1" style="color:#facc15;"></i>Rectifier per GI
+            <span id="jumlah-rect" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
         </div>
         <div class="dc-toolbar">
-            <span id="filter-status" style="display:none;">
-                <button class="dc-filter active" data-filter="">Semua</button>
-                <button class="dc-filter" data-filter="gangguan">Gangguan</button>
-                <button class="dc-filter" data-filter="warning">Warning</button>
-                <button class="dc-filter" data-filter="normal">Normal</button>
-            </span>
+            <button class="dc-filter active" data-filter="">Semua</button>
+            <button class="dc-filter" data-filter="gangguan">Gangguan</button>
+            <button class="dc-filter" data-filter="warning">Warning</button>
+            <button class="dc-filter" data-filter="normal">Normal</button>
+            <input type="search" class="dc-search" id="rect-search" placeholder="Cari GI…">
+        </div>
+    </div>
+    <div class="gi-grid" id="gi-grid"></div>
+    <div class="dc-info" id="rect-info"></div>
+</div>
+
+<div class="chart-card">
+    <details class="dc-mentah" id="sec-mentah" open>
+    <summary><i class="bi bi-table me-1" style="color:#60a5fa;"></i>Data Mentah sys_dcmon
+        <span id="jumlah-tampil" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
+    </summary>
+    <div class="chart-head" style="justify-content:flex-end;">
+        <div class="dc-toolbar">
             <input type="search" class="dc-search" id="dc-search" placeholder="Cari…">
         </div>
     </div>
@@ -107,6 +151,7 @@
         </table>
     </div>
     <div class="dc-info" id="dc-info"></div>
+    </details>
 </div>
 {% endblock %}
 
@@ -157,7 +202,6 @@ function renderBody() {
     const q = document.getElementById('dc-search').value.trim().toLowerCase();
 
     let baris = DATA.baris.filter(r =>
-        (!filterStatus || r.kelas === filterStatus) &&
         (!q || r.sel.some(v => v !== null && String(v).toLowerCase().includes(q)))
     );
     if (urut.kolom !== null) {
@@ -198,9 +242,70 @@ function renderInfo() {
     if (p.status) peta.push(`status = <code>${esc(p.status)}</code>`);
     if (p.waktu)  peta.push(`waktu = <code>${esc(p.waktu)}</code>`);
     if (peta.length) bagian.push('Kolom terbaca sebagai ' + peta.join(', '));
-    if (!p.status) bagian.push('Tidak ada kolom status teks (STATE/STATUS/ALARM), jadi kartu Normal/Warning/Gangguan disembunyikan.');
+    if (!p.status && !(DATA.rect && DATA.rect.aktif)) bagian.push('Tidak ada kolom status teks (STATE/STATUS/ALARM), jadi kartu Normal/Warning/Gangguan disembunyikan.');
     if (DATA.terpotong) bagian.push(`Hanya ${DATA.baris.length} baris pertama yang ditampilkan.`);
     document.getElementById('dc-info').innerHTML = bagian.join('<br>');
+}
+
+// ── Rectifier per GI ──────────────────────────────────────────────────
+function fmtAngka(v) {
+    return (v === null || v === undefined) ? '—' : v.toFixed(2);
+}
+
+function renderRect() {
+    const R = DATA.rect;
+    const q = document.getElementById('rect-search').value.trim().toLowerCase();
+    const label = {}; R.besaran.forEach(b => label[b.kode] = b);
+    const lain = R.besaran.map(b => b.kode).filter(k => k !== 'VDC1' && k !== 'VDC2');
+    const bobot = {gangguan:0, warning:1, unknown:2, normal:3};
+
+    const perGi = new Map();
+    R.rectifier.forEach(x => {
+        if (filterStatus && x.kelas !== filterStatus) return;
+        if (q && !x.gi.toLowerCase().includes(q)) return;
+        if (!perGi.has(x.gi)) perGi.set(x.gi, []);
+        perGi.get(x.gi).push(x);
+    });
+    // GI terburuk paling atas, lalu abjad.
+    const gis = [...perGi.entries()].map(([gi, rs]) => ({gi, rs, w: Math.min(...rs.map(x => bobot[x.kelas]))}))
+        .sort((a, b) => a.w - b.w || a.gi.localeCompare(b.gi));
+
+    document.getElementById('jumlah-rect').textContent =
+        `(${gis.reduce((n, g) => n + g.rs.length, 0)} rectifier di ${gis.length} GI)`;
+
+    const grid = document.getElementById('gi-grid');
+    if (!gis.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted);">Tidak ada rectifier yang cocok dengan pencarian/filter.</div>';
+        return;
+    }
+    const tag = {normal:'tag-up', gangguan:'tag-down', warning:'tag-warning', unknown:'tag-unknown'};
+    const teks = {normal:'NORMAL', gangguan:'GANGGUAN', warning:'WARNING', unknown:'—'};
+    grid.innerHTML = gis.map(g => {
+        const kelasGi = g.w === 0 ? 'gangguan' : g.w === 1 ? 'warning' : '';
+        return `<div class="gi-card ${kelasGi}">
+            <div class="gi-head"><span class="gi-nama"><i class="bi bi-geo-alt me-1" style="color:#22d3ee;"></i>${esc(g.gi)}</span>
+            <span style="font-size:10px;color:var(--muted);">${g.rs.length} rectifier</span></div>
+            ${g.rs.map(x => {
+                const n = x.nilai;
+                const kelasV = x.kelas === 'gangguan' || x.kelas === 'warning' ? x.kelas : '';
+                return `<div class="rect ${x.kelas}">
+                    <div class="rect-head"><span class="rect-nama">${esc(x.rectifier)}</span>
+                        <span class="${tag[x.kelas]}">${teks[x.kelas]}</span></div>
+                    <div class="rect-utama">
+                        <div><div class="lbl">V Baterai</div><div class="val ${kelasV}">${fmtAngka(n.VDC1)}<small>V</small></div></div>
+                        <div><div class="lbl">V Beban</div><div class="val">${fmtAngka(n.VDC2)}<small>V</small></div></div>
+                    </div>
+                    <div class="rect-lain">${lain.map(k => `<span>${esc(k)} <b>${fmtAngka(n[k])}</b> ${label[k].satuan}</span>`).join('')}</div>
+                    ${x.alasan ? `<div class="rect-alasan"><i class="bi bi-info-circle me-1"></i>${esc(x.alasan)}</div>` : ''}
+                </div>`;
+            }).join('')}
+        </div>`;
+    }).join('');
+
+    const info = [`Titik dibaca dari kolom <code>${esc(R.kolom_titik)}</code>, nilai dari <code>${esc(R.kolom_nilai)}</code>. ` +
+        `VDC1 = tegangan baterai, VDC2 = tegangan beban.`];
+    if (R.lain) info.push(`${R.lain} baris tidak berpola GI_RECTIFn_VDC/IDC dan hanya tampil di Data Mentah.`);
+    document.getElementById('rect-info').innerHTML = info.join('<br>');
 }
 
 function render() {
@@ -219,15 +324,25 @@ function render() {
     err.style.display = 'none';
 
     const s = DATA.ringkasan;
-    const adaStatus = !!(DATA.peran && DATA.peran.status);
+    const adaRect = !!(DATA.rect && DATA.rect.aktif);
+    const adaStatus = adaRect || !!(DATA.peran && DATA.peran.status);
+    document.getElementById('lbl-total').textContent = adaRect ? 'Total Rectifier' : 'Total Titik';
+    document.getElementById('sec-rect').style.display = adaRect ? '' : 'none';
+    document.getElementById('card-gi').style.display = adaRect ? '' : 'none';
+    document.getElementById('stat-gi').textContent = s.jumlah_gi ?? '—';
+    // Kolom waktu tidak ada di sys_dcmon versi sekarang — kartunya hanya muncul kalau ada.
+    document.getElementById('card-update').style.display = s.update_terakhir ? '' : 'none';
+    // Data mentah dilipat bila tampilan rectifier sudah tersedia (hanya saat muat pertama).
+    if (adaRect && !render.sudah) document.getElementById('sec-mentah').open = false;
+    render.sudah = true;
     document.getElementById('stat-total').textContent = s.total;
     document.getElementById('stat-normal').textContent = s.normal;
     document.getElementById('stat-warning').textContent = s.warning;
     document.getElementById('stat-gangguan').textContent = s.gangguan;
     document.querySelectorAll('[data-status-card]').forEach(el => el.style.display = adaStatus ? '' : 'none');
-    document.getElementById('filter-status').style.display = adaStatus ? '' : 'none';
     document.getElementById('stat-update').textContent = s.update_terakhir || '—';
 
+    if (adaRect) renderRect();
     renderHead(); renderBody(); renderInfo();
 }
 
@@ -244,10 +359,11 @@ async function muat() {
 }
 
 document.getElementById('dc-search').addEventListener('input', () => DATA && DATA.ok && renderBody());
+document.getElementById('rect-search').addEventListener('input', () => DATA && DATA.rect && DATA.rect.aktif && renderRect());
 document.querySelectorAll('.dc-filter').forEach(b => b.addEventListener('click', () => {
     filterStatus = b.dataset.filter;
     document.querySelectorAll('.dc-filter').forEach(x => x.classList.toggle('active', x === b));
-    if (DATA && DATA.ok) renderBody();
+    if (DATA && DATA.rect && DATA.rect.aktif) renderRect();
 }));
 
 muat();

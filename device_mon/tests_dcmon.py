@@ -124,3 +124,79 @@ class HalamanDcTest(TestCase):
         self.client.logout()
         r = self.client.get(reverse('dm_api_dcmon'))
         self.assertEqual(r.status_code, 302)
+
+
+# Bentuk isi sys_dcmon yang sebenarnya (contoh dari pengguna, Des 2026):
+# <id>, <nama titik GI_RECTIFn_VDC/IDCk>, <nilai>. VDC1 = baterai, VDC2 = beban.
+CONTOH = [
+    (2, 'SGMSA5_RECTIF1_IDC1 ', -1.60), (5, 'SGMSA5_RECTIF1_VDC1 ', 54.44),
+    (6, 'SGMSA5_RECTIF1_VDC2 ', 45.39), (7, 'SGMSA5_RECTIF1_VDC3 ', 0.00),
+    (14, 'TELLO5_RECTIF2_IDC3 ', 0.00), (17, 'TELLO5_RECTIF2_VDC1 ', 0.00),
+    (18, 'TELLO5_RECTIF2_VDC2 ', 0.00), (22, 'TELLO5_RECTIF1_VDC1 ', 53.77),
+    (21, 'TELLO5_RECTIF1_VDC2 ', 47.27), (23, 'TELLO5_RECTIF1_IDC1 ', 0.40),
+    (41, 'MLILI5_RECTIF1_VDC1 ', 56.00), (43, 'MLILI5_RECTIF1_VDC3 ', 403.10),
+    (61, 'PWATU4_RECTIF1_VDC1 ', 48.50), (62, 'PWATU4_RECTIF1_VDC2 ', 47.94),
+    (90, 'TITIK_LAIN', 1.0),
+]
+
+
+class RectifierTest(TestCase):
+    def _kelompok(self, baris=CONTOH):
+        return dcmon.kelompokkan_rectifier(['ID', 'POINT', 'VALUE'], [list(r) for r in baris])
+
+    def _cari(self, hasil, gi, rect):
+        return next(x for x in hasil['rectifier'] if x['gi'] == gi and x['rectifier'] == rect)
+
+    def test_kolom_titik_dan_nilai_ditemukan(self):
+        h = self._kelompok()
+        self.assertTrue(h['aktif'])
+        self.assertEqual((h['kolom_titik'], h['kolom_nilai']), ('POINT', 'VALUE'))
+        self.assertEqual(h['lain'], 1)
+
+    def test_kolom_nilai_tanpa_nama_value_pakai_numerik_paling_kanan(self):
+        h = dcmon.kelompokkan_rectifier(['NO', 'NAMA', 'X'], [list(r) for r in CONTOH])
+        self.assertEqual(h['kolom_nilai'], 'X')
+
+    def test_kelompok_per_gi_dan_rectifier(self):
+        h = self._kelompok()
+        kunci = [(x['gi'], x['rectifier']) for x in h['rectifier']]
+        self.assertEqual(kunci, sorted(kunci))
+        self.assertIn(('TELLO5', 'RECTIF1'), kunci)
+        self.assertIn(('TELLO5', 'RECTIF2'), kunci)
+        sgmsa = self._cari(h, 'SGMSA5', 'RECTIF1')
+        self.assertAlmostEqual(sgmsa['nilai']['VDC1'], 54.44)
+        self.assertAlmostEqual(sgmsa['nilai']['IDC1'], -1.60)
+
+    def test_label_baterai_dan_beban(self):
+        label = {b['kode']: b['label'] for b in self._kelompok()['besaran']}
+        self.assertEqual(label['VDC1'], 'V Baterai')
+        self.assertEqual(label['VDC2'], 'V Beban')
+        self.assertEqual(label['IDC1'], 'IDC1')   # belum dikonfirmasi — tetap netral
+
+    def test_status(self):
+        h = self._kelompok()
+        self.assertEqual(self._cari(h, 'TELLO5', 'RECTIF2')['kelas'], 'gangguan')   # semua 0
+        self.assertEqual(self._cari(h, 'TELLO5', 'RECTIF1')['kelas'], 'normal')
+        self.assertEqual(self._cari(h, 'PWATU4', 'RECTIF1')['kelas'], 'warning')    # 48,5 V
+        # VDC3 aneh (403 V) tidak ikut menentukan status — artinya belum diketahui.
+        self.assertEqual(self._cari(h, 'MLILI5', 'RECTIF1')['kelas'], 'normal')
+
+    @override_settings(DCMON_VBAT_WASPADA=48)
+    def test_ambang_bisa_diatur(self):
+        self.assertEqual(self._cari(self._kelompok(), 'PWATU4', 'RECTIF1')['kelas'], 'normal')
+
+    def test_tabel_tanpa_pola_tidak_aktif(self):
+        h = dcmon.kelompokkan_rectifier(['GI', 'V'], [['GI A', 1.0]])
+        self.assertFalse(h['aktif'])
+
+    @override_settings(DCMON_SOURCE='mssql', MSSQL_HOST='x')
+    def test_baca_dcmon_ringkasan_per_rectifier(self):
+        with patch.object(dcmon, '_baca_mssql',
+                          return_value=(['ID', 'POINT', 'VALUE'], [list(r) for r in CONTOH])):
+            h = dcmon.baca_dcmon()
+        self.assertTrue(h['rect']['aktif'])
+        r = h['ringkasan']
+        self.assertEqual(r['total'], len(h['rect']['rectifier']))
+        self.assertEqual(r['jumlah_gi'], 4)
+        self.assertEqual(r['gangguan'], 1)
+        self.assertEqual(r['warning'], 1)

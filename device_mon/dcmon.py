@@ -13,6 +13,23 @@ ditebak dari nama kolom & tipe nilainya (`tebak_peran()`):
 Dengan begitu kolom baru di `sys_dcmon` langsung ikut tampil tanpa ubah kode;
 yang ditebak hanya pewarnaan dan kartu ringkasan.
 
+Bentuk isi yang sebenarnya (contoh dari pengguna, Des 2026): satu titik ukur
+per baris — `<id>, <nama titik>, <nilai>` — dengan nama titik berpola
+`<GI>_RECTIF<n>_<VDC|IDC><k>`, mis. `TELLO5_RECTIF1_VDC1  53.77`.
+`kelompokkan_rectifier()` mengurai pola itu jadi satu baris per (GI,
+rectifier). Arti yang dikonfirmasi pengguna: **VDC1 = tegangan baterai,
+VDC2 = tegangan beban**. VDC3 dan IDC1..3 belum dikonfirmasi, jadi labelnya
+dibiarkan netral (nama titiknya sendiri).
+
+Status rectifier dihitung di sini (Python), bukan di JavaScript:
+  gangguan — semua nilai 0 (rectifier tidak terbaca/mati), atau
+             V baterai < DCMON_VBAT_KRITIS (bawaan 46 V)
+  warning  — V baterai < DCMON_VBAT_WASPADA (bawaan 50 V) atau
+             > DCMON_VBAT_TINGGI (bawaan 58 V)
+  normal   — selain itu
+  unknown  — titik VDC1-nya tidak ada
+Ambang bawaan untuk sistem 48 VDC; ubah lewat .env kalau berbeda.
+
 Lokasi tabel (`DCMON_SOURCE` di .env):
 
   auto (bawaan) — pakai PostgreSQL FASOP kalau tabel `DCMON_TABLE` ada di sana,
@@ -134,6 +151,131 @@ def tebak_peran(kolom, jenis):
     return {'nama': nama, 'status': status, 'waktu': kolom_waktu, 'nilai': nilai}
 
 
+# ── Rectifier: <GI>_RECTIF<n>_<VDC|IDC><k> ─────────────────────────────
+POLA_TITIK = re.compile(r'^\s*([A-Za-z0-9]+)_(RECTIF\d+)_((?:VDC|IDC)\d+)\s*$', re.IGNORECASE)
+
+LABEL_BESARAN = {
+    'VDC1': 'V Baterai',
+    'VDC2': 'V Beban',
+}
+
+_KUNCI_NILAI = ('VALUE', 'NILAI', 'VAL')
+
+
+def _ambang(nama, bawaan):
+    try:
+        return float(getattr(settings, nama, bawaan))
+    except (TypeError, ValueError):
+        return bawaan
+
+
+def _angka(v):
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float, decimal.Decimal)):
+        return float(v)
+    try:
+        return float(str(v).strip().replace(',', '.'))
+    except ValueError:
+        return None
+
+
+def kolom_titik_dan_nilai(kolom, baris):
+    """
+    (indeks kolom nama titik, indeks kolom nilai) atau (None, None).
+
+    Kolom titik = kolom yang mayoritas isinya cocok POLA_TITIK. Kolom nilai =
+    kolom bernama VALUE/NILAI kalau ada, selain itu kolom numerik terakhir
+    selain kolom titik (kolom pertama biasanya ID baris).
+    """
+    if not baris:
+        return None, None
+    i_titik = None
+    for i in range(len(kolom)):
+        cocok = sum(1 for r in baris if isinstance(r[i], str) and POLA_TITIK.match(r[i]))
+        if cocok and cocok >= len(baris) / 2:
+            i_titik = i
+            break
+    if i_titik is None:
+        return None, None
+
+    kandidat = [i for i in range(len(kolom)) if i != i_titik]
+    for i in kandidat:
+        if kolom[i].upper() in _KUNCI_NILAI:
+            return i_titik, i
+    numerik = [i for i in kandidat
+               if all(_angka(r[i]) is not None for r in baris if r[i] is not None)
+               and any(r[i] is not None for r in baris)]
+    if not numerik:
+        return i_titik, None
+    # Kolom ID biasanya paling kiri; ambil numerik paling kanan.
+    return i_titik, numerik[-1]
+
+
+def status_rectifier(nilai):
+    """(kelas, alasan) dari dict besaran -> angka satu rectifier."""
+    angka = [v for v in nilai.values() if v is not None]
+    if angka and all(v == 0 for v in angka):
+        return 'gangguan', 'Semua titik bernilai 0 (rectifier tidak terbaca / mati)'
+    vbat = nilai.get('VDC1')
+    if vbat is None:
+        return 'unknown', 'Titik VDC1 (tegangan baterai) tidak ada'
+    kritis = _ambang('DCMON_VBAT_KRITIS', 46.0)
+    waspada = _ambang('DCMON_VBAT_WASPADA', 50.0)
+    tinggi = _ambang('DCMON_VBAT_TINGGI', 58.0)
+    if vbat < kritis:
+        return 'gangguan', f'Tegangan baterai {vbat:.2f} V di bawah {kritis:g} V'
+    if vbat < waspada:
+        return 'warning', f'Tegangan baterai {vbat:.2f} V di bawah {waspada:g} V'
+    if vbat > tinggi:
+        return 'warning', f'Tegangan baterai {vbat:.2f} V di atas {tinggi:g} V'
+    return 'normal', ''
+
+
+def kelompokkan_rectifier(kolom, baris):
+    """
+    Urai baris titik ukur jadi daftar rectifier.
+
+    Return dict {aktif, besaran, rectifier:[...], lain:int}. `aktif` False
+    bila kolom titik/nilai tidak ditemukan — halaman lalu jatuh ke tabel mentah.
+    """
+    i_titik, i_nilai = kolom_titik_dan_nilai(kolom, baris)
+    if i_titik is None or i_nilai is None:
+        return {'aktif': False, 'besaran': [], 'rectifier': [], 'lain': len(baris),
+                'kolom_titik': None, 'kolom_nilai': None}
+
+    grup = {}
+    besaran = set()
+    lain = 0
+    for r in baris:
+        m = POLA_TITIK.match(r[i_titik]) if isinstance(r[i_titik], str) else None
+        if not m:
+            lain += 1
+            continue
+        gi, rect, bes = m.group(1).upper(), m.group(2).upper(), m.group(3).upper()
+        besaran.add(bes)
+        grup.setdefault((gi, rect), {})[bes] = _angka(r[i_nilai])
+
+    def _urut_besaran(b):
+        return (0 if b.startswith('VDC') else 1, int(re.sub(r'\D', '', b) or 0))
+
+    daftar = []
+    for (gi, rect), nilai in sorted(grup.items()):
+        kelas, alasan = status_rectifier(nilai)
+        daftar.append({'gi': gi, 'rectifier': rect, 'nilai': nilai,
+                       'kelas': kelas, 'alasan': alasan})
+    urut = sorted(besaran, key=_urut_besaran)
+    return {
+        'aktif': True,
+        'besaran': [{'kode': b, 'label': LABEL_BESARAN.get(b, b),
+                     'satuan': 'V' if b.startswith('VDC') else 'A'} for b in urut],
+        'rectifier': daftar,
+        'lain': lain,
+        'kolom_titik': kolom[i_titik],
+        'kolom_nilai': kolom[i_nilai],
+    }
+
+
 # ── Pembacaan ──────────────────────────────────────────────────────────
 def _tabel_pg_ada(nama):
     try:
@@ -186,6 +328,7 @@ def baca_dcmon():
         'ringkasan': {'total': 0, 'normal': 0, 'gangguan': 0, 'warning': 0,
                       'unknown': 0, 'update_terakhir': None},
         'terpotong': False,
+        'rect': {'aktif': False, 'besaran': [], 'rectifier': [], 'lain': 0},
     }
     mode = mode_sumber()
     kolom, baris = None, None
@@ -229,8 +372,17 @@ def baca_dcmon():
 
     ringkasan['total'] = len(data)
     ringkasan['update_terakhir'] = _nilai_json(terakhir)
+
+    rect = kelompokkan_rectifier(kolom, baris)
+    if rect['aktif']:
+        # Kartu ringkasan menghitung RECTIFIER, bukan baris titik ukur.
+        for k in ('normal', 'gangguan', 'warning', 'unknown'):
+            ringkasan[k] = sum(1 for x in rect['rectifier'] if x['kelas'] == k)
+        ringkasan['total'] = len(rect['rectifier'])
+        ringkasan['jumlah_gi'] = len({x['gi'] for x in rect['rectifier']})
+
     hasil.update({
         'ok': True, 'kolom': kolom, 'jenis': jenis, 'peran': peran,
-        'baris': data, 'terpotong': len(data) >= BATAS_BARIS,
+        'baris': data, 'terpotong': len(data) >= BATAS_BARIS, 'rect': rect,
     })
     return hasil
