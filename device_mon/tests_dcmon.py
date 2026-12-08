@@ -105,6 +105,8 @@ class HalamanDcTest(TestCase):
         self.user.profile.force_password_change = False
         self.user.profile.save(update_fields=['force_password_change'])
         self.client.force_login(self.user)
+        from opsis import cache
+        cache._cache.pop('dcmon', None)
 
     def test_halaman_dan_menu(self):
         r = self.client.get(reverse('dm_dc_dashboard'))
@@ -125,6 +127,26 @@ class HalamanDcTest(TestCase):
         self.client.logout()
         r = self.client.get(reverse('dm_api_dcmon'))
         self.assertEqual(r.status_code, 302)
+
+    def test_refresh_bawaan_5_detik(self):
+        r = self.client.get(reverse('dm_dc_dashboard'))
+        self.assertContains(r, 'const INTERVAL_MS = 5 * 1000;')
+        self.assertContains(r, 'visibilitychange')
+
+    @override_settings(DCMON_REFRESH_DETIK=1)
+    def test_refresh_ada_batas_bawah(self):
+        self.assertEqual(dcmon.refresh_detik(), dcmon.REFRESH_DETIK_MIN)
+        r = self.client.get(reverse('dm_dc_dashboard'))
+        self.assertContains(r, f'const INTERVAL_MS = {dcmon.REFRESH_DETIK_MIN} * 1000;')
+
+    def test_api_memakai_cache_singkat(self):
+        # Banyak tab yang memoll bersamaan tidak boleh masing-masing membaca MSSQL.
+        palsu = {'ok': True, 'sumber': 'uji', 'baris': []}
+        with patch('device_mon.dcmon.baca_dcmon', return_value=palsu) as baca:
+            for _ in range(3):
+                r = self.client.get(reverse('dm_api_dcmon'))
+                self.assertEqual(r.json()['sumber'], 'uji')
+        self.assertEqual(baca.call_count, 1)
 
 
 # Bentuk isi sys_dcmon yang sebenarnya (contoh dari pengguna, Des 2026):

@@ -2101,7 +2101,19 @@ Yang perlu diketahui saat mengubahnya:
 
 Sub menu **DC Monitoring** di sidebar Device Monitor menampilkan isi tabel
 `sys_dcmon`, yang diisi sistem lain (bukan FASOP). Halamannya memoll
-`/device-mon/dc/api/` tiap 30 detik.
+`/device-mon/dc/api/` tiap `DCMON_REFRESH_DETIK` (bawaan **5 detik**, minimum 2,
+atas permintaan pengguna — dulu 30 detik).
+
+- **Bacaan tabel di-cache per worker sedikit di bawah interval itu**
+  (`dcmon.baca_dcmon_cached()` → `opsis.cache.nilai_cached`), jadi berapa pun
+  tab yang terbuka, satu worker paling banyak membaca `sys_dcmon` sekali per
+  interval. Tab yang tersembunyi tidak memoll, dan poll tidak menumpuk kalau
+  satu bacaan lebih lama dari intervalnya. Jangan panggil `baca_dcmon()`
+  langsung dari view.
+- **`DCMON_*` baru benar-benar terbaca dari `.env` sejak blok DC Monitoring di
+  `settings.py` ditambahkan** (Des 2026). Sebelumnya `dcmon.py` membaca lewat
+  `django.conf.settings` yang tidak pernah mengisinya, jadi yang berlaku selalu
+  nilai bawaan — termasuk `DCMON_SOURCE`.
 
 - **Struktur kolom tidak dipatok di kode.** `baca_dcmon()` membaca `SELECT *`
   (maks. `BATAS_BARIS`), lalu `tebak_peran()` menebak kolom nama / status /
