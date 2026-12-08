@@ -4,6 +4,7 @@
 {% block title %}DC Monitoring{% endblock %}
 
 {% block extra_head %}
+<script src="{% static 'vendor/chart.js@4.5.1/dist/chart.umd.min.js' %}"></script>
 <style>
 .stat-bar { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px; }
 .stat-card { padding:12px 16px; }
@@ -72,6 +73,19 @@
 .rect-lain b { color:var(--text); font-weight:600; }
 .rect-alasan { font-size:10.5px; margin-top:5px; color:#fca5a5; }
 .rect.warning .rect-alasan { color:#fcd34d; }
+/* ── Grafik riwayat ── */
+.rect.bisa-klik { cursor:pointer; }
+.rect.bisa-klik:hover { background:rgba(29,78,216,.06); border-radius:6px; }
+.rect.dipilih { background:rgba(29,78,216,.12); border-radius:6px; }
+.dc-select { background:var(--body-bg); border:1px solid var(--card-bd); border-radius:8px;
+    color:var(--text); font-size:12px; padding:5px 8px; outline:none; font-family:inherit; }
+.chip-seri { font-size:11px; border:1px solid var(--card-bd); border-radius:999px; padding:3px 10px;
+    background:none; color:var(--text); cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px; }
+.chip-seri i { width:9px; height:9px; border-radius:50%; display:inline-block; }
+.chip-seri.mati { opacity:.4; text-decoration:line-through; }
+.grafik-wrap { position:relative; height:320px; }
+.grafik-kosong { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    text-align:center; color:var(--muted); font-size:12px; line-height:1.7; padding:20px; }
 details.dc-mentah summary { cursor:pointer; font-size:12px; font-weight:700; color:var(--text); text-transform:uppercase; letter-spacing:.4px; }
 details.dc-mentah[open] summary { margin-bottom:12px; }
 </style>
@@ -112,6 +126,29 @@ details.dc-mentah[open] summary { margin-bottom:12px; }
         <div class="stat-lbl"><i class="bi bi-clock-history me-1" style="color:#a78bfa;"></i>Data Terakhir</div>
         <div class="stat-val small muted" id="stat-update">—</div>
     </div>
+</div>
+
+<div class="chart-card" id="sec-grafik" style="display:none;">
+    <div class="chart-head">
+        <div class="chart-title">
+            <i class="bi bi-graph-up me-1" style="color:#10b981;"></i>Riwayat Rectifier
+            <span id="grafik-judul" style="font-weight:400; color:var(--muted); text-transform:none;"></span>
+        </div>
+        <div class="dc-toolbar">
+            <select class="dc-select" id="pilih-gi" aria-label="GI"></select>
+            <select class="dc-select" id="pilih-rect" aria-label="Rectifier"></select>
+            <button class="dc-filter" data-jam="6">6 jam</button>
+            <button class="dc-filter active" data-jam="24">24 jam</button>
+            <button class="dc-filter" data-jam="72">3 hari</button>
+            <button class="dc-filter" data-jam="168">7 hari</button>
+        </div>
+    </div>
+    <div class="dc-toolbar" id="chip-seri" style="margin-bottom:10px;"></div>
+    <div class="grafik-wrap">
+        <canvas id="grafik"></canvas>
+        <div class="grafik-kosong" id="grafik-kosong" style="display:none;"></div>
+    </div>
+    <div class="dc-info" id="grafik-info"></div>
 </div>
 
 <div class="chart-card" id="sec-rect" style="display:none;">
@@ -288,7 +325,8 @@ function renderRect() {
             ${g.rs.map(x => {
                 const n = x.nilai;
                 const kelasV = x.kelas === 'gangguan' || x.kelas === 'warning' ? x.kelas : '';
-                return `<div class="rect ${x.kelas}">
+                const dipilih = PILIH.gi === x.gi && PILIH.rect === x.rectifier ? ' dipilih' : '';
+                return `<div class="rect bisa-klik ${x.kelas}${dipilih}" data-gi="${esc(x.gi)}" data-rect="${esc(x.rectifier)}" title="Klik untuk melihat grafik riwayat">
                     <div class="rect-head"><span class="rect-nama">${esc(x.rectifier)}</span>
                         <span class="${tag[x.kelas]}">${teks[x.kelas]}</span></div>
                     <div class="rect-utama">
@@ -301,6 +339,11 @@ function renderRect() {
             }).join('')}
         </div>`;
     }).join('');
+
+    grid.querySelectorAll('.rect[data-gi]').forEach(el => el.addEventListener('click', () => {
+        pilihRect(el.dataset.gi, el.dataset.rect);
+        document.getElementById('sec-grafik').scrollIntoView({behavior:'smooth', block:'start'});
+    }));
 
     const info = [`Titik dibaca dari kolom <code>${esc(R.kolom_titik)}</code>, nilai dari <code>${esc(R.kolom_nilai)}</code>. ` +
         `VDC1 = tegangan baterai, VDC2 = tegangan beban.`];
@@ -342,7 +385,8 @@ function render() {
     document.querySelectorAll('[data-status-card]').forEach(el => el.style.display = adaStatus ? '' : 'none');
     document.getElementById('stat-update').textContent = s.update_terakhir || '—';
 
-    if (adaRect) renderRect();
+    document.getElementById('sec-grafik').style.display = adaRect ? '' : 'none';
+    if (adaRect) { isiPilihan(); renderRect(); }
     renderHead(); renderBody(); renderInfo();
 }
 
@@ -360,11 +404,168 @@ async function muat() {
 
 document.getElementById('dc-search').addEventListener('input', () => DATA && DATA.ok && renderBody());
 document.getElementById('rect-search').addEventListener('input', () => DATA && DATA.rect && DATA.rect.aktif && renderRect());
-document.querySelectorAll('.dc-filter').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('.dc-filter[data-filter]').forEach(b => b.addEventListener('click', () => {
     filterStatus = b.dataset.filter;
-    document.querySelectorAll('.dc-filter').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.dc-filter[data-filter]').forEach(x => x.classList.toggle('active', x === b));
     if (DATA && DATA.rect && DATA.rect.aktif) renderRect();
 }));
+
+// ── Grafik riwayat (SnapDcmon, cron collect_dcmon) ────────────────────
+const API_RIWAYAT = "{% url 'dm_api_dcmon_riwayat' %}";
+const INTERVAL_GRAFIK_MS = 60000;   // SnapDcmon bertambah satu titik per menit
+const WARNA_SERI = {VDC1:'#10b981', VDC2:'#60a5fa', VDC3:'#a78bfa', IDC1:'#f97316', IDC2:'#f472b6', IDC3:'#22d3ee'};
+const PALET_CADANGAN = ['#facc15', '#fb7185', '#34d399', '#93c5fd', '#c4b5fd', '#fdba74'];
+const KUNCI_MATI = 'dcmon_seri_mati';
+const PILIH = { gi: null, rect: null, jam: 24 };
+let GRAFIK = null, RIWAYAT = null;
+let seriMati = new Set();
+try { seriMati = new Set(JSON.parse(localStorage.getItem(KUNCI_MATI) || '[]')); } catch (e) {}
+
+function warnaSeri(kode, i) { return WARNA_SERI[kode] || PALET_CADANGAN[i % PALET_CADANGAN.length]; }
+
+function isiPilihan() {
+    const R = DATA.rect;
+    const gis = [...new Set(R.rectifier.map(x => x.gi))].sort();
+    if (!PILIH.gi || !gis.includes(PILIH.gi)) {
+        // Bawaan: rectifier terburuk (urutan yang sama dengan kartu GI).
+        const bobot = {gangguan:0, warning:1, unknown:2, normal:3};
+        const awal = R.rectifier.slice().sort((a, b) => bobot[a.kelas] - bobot[b.kelas] || a.gi.localeCompare(b.gi))[0];
+        if (!awal) return;
+        PILIH.gi = awal.gi; PILIH.rect = awal.rectifier;
+        setTimeout(muatGrafik, 0);
+    }
+    const selGi = document.getElementById('pilih-gi');
+    selGi.innerHTML = gis.map(g => `<option ${g === PILIH.gi ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    const rects = R.rectifier.filter(x => x.gi === PILIH.gi).map(x => x.rectifier);
+    document.getElementById('pilih-rect').innerHTML =
+        rects.map(r => `<option ${r === PILIH.rect ? 'selected' : ''}>${esc(r)}</option>`).join('');
+}
+
+function pilihRect(gi, rect) {
+    PILIH.gi = gi; PILIH.rect = rect;
+    isiPilihan(); renderRect(); muatGrafik();
+}
+
+function fmtWaktu(ms) {
+    const d = new Date(ms);
+    const jam = d.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
+    return PILIH.jam > 24 ? d.toLocaleDateString('id-ID', {day:'2-digit', month:'short'}) + ' ' + jam : jam;
+}
+
+function renderChip() {
+    const el = document.getElementById('chip-seri');
+    el.innerHTML = RIWAYAT.besaran.map((b, i) =>
+        `<button class="chip-seri ${seriMati.has(b.kode) ? 'mati' : ''}" data-kode="${esc(b.kode)}">` +
+        `<i style="background:${warnaSeri(b.kode, i)}"></i>${esc(b.label)}${b.label !== b.kode ? ` <span style="color:var(--muted)">${esc(b.kode)}</span>` : ''}</button>`
+    ).join('');
+    el.querySelectorAll('.chip-seri').forEach(c => c.addEventListener('click', () => {
+        const k = c.dataset.kode;
+        seriMati.has(k) ? seriMati.delete(k) : seriMati.add(k);
+        try { localStorage.setItem(KUNCI_MATI, JSON.stringify([...seriMati])); } catch (e) {}
+        renderGrafik();
+    }));
+}
+
+function renderGrafik() {
+    const R = RIWAYAT;
+    renderChip();
+    const kosong = document.getElementById('grafik-kosong');
+    const adaData = R.besaran.some(b => (R.seri[b.kode] || []).some(t => t[1] !== null));
+    if (!adaData) {
+        kosong.style.display = '';
+        kosong.innerHTML = `<div>Belum ada riwayat untuk <b>${esc(R.gi)} ${esc(R.rectifier)}</b> pada rentang ini.<br>` +
+            `Riwayat diisi cron <code>collect_dcmon</code> tiap menit — kalau grafik semua rectifier kosong, cron itu belum terpasang.</div>`;
+    } else {
+        kosong.style.display = 'none';
+    }
+
+    const adaArus = R.besaran.some(b => b.satuan === 'A' && !seriMati.has(b.kode));
+    const datasets = R.besaran.map((b, i) => ({
+        label: `${b.label} (${b.satuan})`,
+        data: (R.seri[b.kode] || []).map(t => ({x: t[0], y: t[1]})),
+        borderColor: warnaSeri(b.kode, i), backgroundColor: warnaSeri(b.kode, i),
+        borderWidth: b.kode === 'VDC1' ? 2.2 : 1.5, pointRadius: 0, tension: .2,
+        spanGaps: false, hidden: seriMati.has(b.kode),
+        yAxisID: b.satuan === 'A' ? 'yA' : 'yV',
+    }));
+    // Garis ambang tegangan baterai — sama dengan aturan status di kartu.
+    if (adaData && !seriMati.has('VDC1') && R.seri.VDC1) {
+        const garis = (nilai, warna, label) => ({
+            label, data: [{x: R.awal, y: nilai}, {x: R.akhir, y: nilai}], borderColor: warna,
+            borderWidth: 1, borderDash: [5, 4], pointRadius: 0, yAxisID: 'yV', ambang: true,
+        });
+        datasets.push(garis(R.ambang.kritis, 'rgba(239,68,68,.7)', `Ambang kritis ${R.ambang.kritis} V`));
+        datasets.push(garis(R.ambang.waspada, 'rgba(245,158,11,.7)', `Ambang waspada ${R.ambang.waspada} V`));
+        datasets.push(garis(R.ambang.tinggi, 'rgba(245,158,11,.7)', `Ambang tinggi ${R.ambang.tinggi} V`));
+    }
+
+    const opsi = {
+        responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+        interaction: {mode: 'nearest', axis: 'x', intersect: false},
+        plugins: {
+            legend: {display: false},
+            tooltip: {
+                filter: it => !it.dataset.ambang,
+                callbacks: {
+                    title: it => it.length ? fmtWaktu(it[0].parsed.x) : '',
+                    label: it => `${it.dataset.label}: ${it.parsed.y === null ? '—' : it.parsed.y.toFixed(2)}`,
+                },
+            },
+        },
+        scales: {
+            x: {type: 'linear', min: R.awal, max: R.akhir,
+                ticks: {color: '#94a3b8', maxTicksLimit: 8, callback: v => fmtWaktu(v)},
+                grid: {color: 'rgba(148,163,184,.08)'}},
+            yV: {position: 'left', title: {display: true, text: 'Volt', color: '#94a3b8'},
+                 ticks: {color: '#94a3b8'}, grid: {color: 'rgba(148,163,184,.08)'}},
+            yA: {position: 'right', display: adaArus, title: {display: true, text: 'Ampere', color: '#94a3b8'},
+                 ticks: {color: '#94a3b8'}, grid: {drawOnChartArea: false}},
+        },
+    };
+    if (GRAFIK) {
+        GRAFIK.data.datasets = datasets;
+        GRAFIK.options = opsi;
+        GRAFIK.update('none');
+    } else {
+        GRAFIK = new Chart(document.getElementById('grafik'), {type: 'line', data: {datasets}, options: opsi});
+    }
+
+    const label = {6:'6 jam', 24:'24 jam', 72:'3 hari', 168:'7 hari'}[R.jam] || `${R.jam} jam`;
+    document.getElementById('grafik-judul').textContent = `— ${R.gi} ${R.rectifier}, ${label} terakhir`;
+    const info = [`Sumber: riwayat FASOP (PostgreSQL), disalin dari sys_dcmon tiap menit oleh cron <code>collect_dcmon</code>; disimpan ${R.retensi_hari} hari.`];
+    if (R.ember_menit > 1) info.push(`Rentang ini dirata-rata per ${R.ember_menit} menit. Garis putus = menit yang tidak tercatat.`);
+    document.getElementById('grafik-info').innerHTML = info.join('<br>');
+}
+
+async function muatGrafik() {
+    if (!PILIH.gi || !PILIH.rect) return;
+    const url = `${API_RIWAYAT}?gi=${encodeURIComponent(PILIH.gi)}&rectifier=${encodeURIComponent(PILIH.rect)}&jam=${PILIH.jam}`;
+    try {
+        const r = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || 'Gagal');
+        // Jawaban basi (pengguna sudah memilih rectifier lain) dibuang.
+        if (d.gi !== PILIH.gi || d.rectifier !== PILIH.rect || d.jam !== PILIH.jam) return;
+        RIWAYAT = d;
+        renderGrafik();
+    } catch (e) {
+        const k = document.getElementById('grafik-kosong');
+        k.style.display = ''; k.textContent = 'Gagal memuat riwayat: ' + e.message;
+    }
+}
+
+document.getElementById('pilih-gi').addEventListener('change', e => {
+    const gi = e.target.value;
+    const r = DATA.rect.rectifier.find(x => x.gi === gi);
+    pilihRect(gi, r ? r.rectifier : null);
+});
+document.getElementById('pilih-rect').addEventListener('change', e => pilihRect(PILIH.gi, e.target.value));
+document.querySelectorAll('.dc-filter[data-jam]').forEach(b => b.addEventListener('click', () => {
+    PILIH.jam = +b.dataset.jam;
+    document.querySelectorAll('.dc-filter[data-jam]').forEach(x => x.classList.toggle('active', x === b));
+    muatGrafik();
+}));
+setInterval(muatGrafik, INTERVAL_GRAFIK_MS);
 
 muat();
 setInterval(muat, INTERVAL_MS);

@@ -19,6 +19,7 @@ urlpatterns = [
     # ── DC Monitoring — isi tabel sys_dcmon (device_mon/dcmon.py) ──
     path('dc/',                 views.dc_dashboard,        name='dm_dc_dashboard'),
     path('dc/api/',             views.api_dcmon,           name='dm_api_dcmon'),
+    path('dc/api/riwayat/',     views.api_dcmon_riwayat,   name='dm_api_dcmon_riwayat'),
 
     # ── Zabbix — status host dipantau lewat Zabbix API (pull) + webhook (push) ──
     # BISA LEBIH DARI SATU instansi (device_mon.ZabbixInstance, mis. 'telkom' /

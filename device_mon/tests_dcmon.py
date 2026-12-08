@@ -200,3 +200,117 @@ class RectifierTest(TestCase):
         self.assertEqual(r['jumlah_gi'], 4)
         self.assertEqual(r['gangguan'], 1)
         self.assertEqual(r['warning'], 1)
+
+
+# ── Riwayat: cron collect_dcmon → SnapDcmon → grafik ───────────────────
+from io import StringIO
+
+from django.core.management import call_command
+from django.utils import timezone
+
+from device_mon.models import SnapDcmon
+
+KOLOM_CONTOH = ['ID', 'POINT', 'VALUE']
+
+
+def _mentah(info=None):
+    if info is not None:
+        info.update({'sumber': 'Historian MSSQL', 'tabel': 'dbo.SYS_DCMON'})
+    return KOLOM_CONTOH, [list(r) for r in CONTOH]
+
+
+class RiwayatSimpanTest(TestCase):
+    def test_titik_dan_nilai_dinormalkan(self):
+        pasangan = dict(dcmon.titik_dan_nilai(*_mentah()))
+        self.assertEqual(pasangan['TELLO5_RECTIF1_VDC1'], 53.77)
+        self.assertIn('TITIK_LAIN', pasangan)            # tak berpola tetap disimpan
+        self.assertEqual(dcmon.urai_titik('TELLO5_RECTIF1_VDC1'), ('TELLO5', 'RECTIF1', 'VDC1'))
+        self.assertEqual(dcmon.urai_titik('TITIK_LAIN'), ('', '', ''))
+
+    def test_tabel_tanpa_pola_melempar(self):
+        with self.assertRaises(LookupError):
+            dcmon.titik_dan_nilai(['A', 'B'], [['x', 1]])
+
+    def test_satu_menit_tidak_digandakan(self):
+        w = timezone.now()
+        pasangan = dcmon.titik_dan_nilai(*_mentah())
+        dcmon.simpan_riwayat(pasangan, w)
+        dcmon.simpan_riwayat(pasangan, w.replace(second=59) if w.second < 59 else w)
+        self.assertEqual(SnapDcmon.objects.count(), len(CONTOH))
+        s = SnapDcmon.objects.get(titik='SGMSA5_RECTIF1_VDC2')
+        self.assertEqual((s.gi, s.rectifier, s.besaran, s.nilai), ('SGMSA5', 'RECTIF1', 'VDC2', 45.39))
+        self.assertEqual(s.waktu.second, 0)
+
+    @patch('device_mon.dcmon.baca_mentah', side_effect=_mentah)
+    def test_command_menyimpan(self, _):
+        out = StringIO()
+        call_command('collect_dcmon', stdout=out)
+        self.assertEqual(SnapDcmon.objects.count(), len(CONTOH))
+        self.assertIn('Historian MSSQL', out.getvalue())
+
+    @patch('device_mon.dcmon.baca_mentah', side_effect=_mentah)
+    def test_dry_run_tidak_menulis(self, _):
+        call_command('collect_dcmon', '--dry-run', stdout=StringIO())
+        self.assertEqual(SnapDcmon.objects.count(), 0)
+
+    @patch('device_mon.dcmon.baca_mentah', side_effect=ConnectionError('MSSQL mati'))
+    def test_sumber_mati_tidak_menulis_nol(self, _):
+        err = StringIO()
+        call_command('collect_dcmon', stdout=StringIO(), stderr=err)
+        self.assertEqual(SnapDcmon.objects.count(), 0)
+        self.assertIn('MSSQL mati', err.getvalue())
+
+    @override_settings(DCMON_RETENSI_HARI=10)
+    def test_riwayat_lama_dihapus(self):
+        sekarang = timezone.now()
+        dcmon.simpan_riwayat([('TELLO5_RECTIF1_VDC1', 53.0)], sekarang - datetime.timedelta(days=11))
+        dcmon.simpan_riwayat([('TELLO5_RECTIF1_VDC1', 54.0)], sekarang - datetime.timedelta(days=9))
+        self.assertEqual(dcmon.hapus_riwayat_lama(sekarang), 1)
+        self.assertEqual(SnapDcmon.objects.get().nilai, 54.0)
+
+
+class RiwayatGrafikTest(TestCase):
+    def setUp(self):
+        self.sekarang = timezone.now().replace(second=0, microsecond=0)
+        for m in range(1, 61):
+            if 20 <= m < 30:       # 10 menit tanpa rekaman
+                continue
+            w = self.sekarang - datetime.timedelta(minutes=m)
+            dcmon.simpan_riwayat([('TELLO5_RECTIF1_VDC1', 50.0 + m / 100),
+                                  ('TELLO5_RECTIF1_IDC1', 1.0),
+                                  ('TELLO5_RECTIF2_VDC1', 99.0)], w)
+
+    def test_deret_per_besaran_dan_celah_putus(self):
+        d = dcmon.riwayat_rectifier('tello5', 'rectif1', 1, self.sekarang)
+        self.assertEqual([b['kode'] for b in d['besaran']], ['VDC1', 'IDC1'])
+        self.assertEqual(d['besaran'][0]['label'], 'V Baterai')
+        self.assertEqual(d['ember_menit'], 1)
+        vdc1 = d['seri']['VDC1']
+        nilai = [t[1] for t in vdc1]
+        self.assertEqual(nilai.count(None), 1)          # celah 10 menit → satu pemutus
+        self.assertEqual(len([v for v in nilai if v is not None]), 50)
+        self.assertNotIn(99.0, nilai)                    # rectifier lain tidak tercampur
+        self.assertEqual(vdc1, sorted(vdc1, key=lambda t: t[0]))
+
+    def test_rentang_panjang_dirata_rata(self):
+        d = dcmon.riwayat_rectifier('TELLO5', 'RECTIF1', 168, self.sekarang)
+        self.assertEqual(d['ember_menit'], 14)
+        self.assertLessEqual(len(d['seri']['VDC1']), 720)
+
+    def test_api(self):
+        u = User.objects.create_superuser('admin', 'a@a.id', 'pw-uji-123')
+        u.profile.force_password_change = False
+        u.profile.save(update_fields=['force_password_change'])
+        self.client.force_login(u)
+        url = reverse('dm_api_dcmon_riwayat')
+        r = self.client.get(url, {'gi': 'TELLO5', 'rectifier': 'RECTIF1', 'jam': 6})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()['ok'])
+        self.assertIn('VDC1', r.json()['seri'])
+        self.assertEqual(self.client.get(url, {'gi': "x';--", 'rectifier': 'RECTIF1'}).status_code, 400)
+        self.assertEqual(self.client.get(url, {'gi': 'TELLO5', 'rectifier': 'RECTIF1', 'jam': 999}).status_code, 400)
+        self.assertEqual(self.client.get(url, {'gi': 'TELLO5', 'rectifier': 'RECTIF1', 'jam': 'x'}).status_code, 400)
+        page = self.client.get(reverse('dm_dc_dashboard'))
+        self.assertContains(page, url)
+        self.client.logout()
+        self.assertEqual(self.client.get(url, {'gi': 'TELLO5', 'rectifier': 'RECTIF1'}).status_code, 302)

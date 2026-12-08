@@ -1,5 +1,5 @@
 from django.contrib import admin, messages
-from .models import (RTU, RTULog, RTUAlertLog, ZabbixInstance, ZabbixHost,
+from .models import (SnapDcmon, RTU, RTULog, RTUAlertLog, ZabbixInstance, ZabbixHost,
                      ZabbixEventLog, ZabbixWebhookLog, ZabbixGroup, ZabbixAlertLog)
 
 
@@ -272,3 +272,19 @@ class ZabbixGroupAdmin(admin.ModelAdmin):
                     qs = qs.filter(instance=grp.instance)
             kwargs['queryset'] = qs.order_by('urutan', 'nama')
         return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+
+@admin.register(SnapDcmon)
+class SnapDcmonAdmin(admin.ModelAdmin):
+    """Riwayat sys_dcmon — diisi cron collect_dcmon, lihat-saja."""
+    list_display = ('waktu', 'titik', 'gi', 'rectifier', 'besaran', 'nilai')
+    list_filter = ('besaran', 'rectifier')
+    search_fields = ('titik', 'gi')
+    date_hierarchy = 'waktu'
+    show_full_result_count = False   # tabel besar: COUNT(*) penuh tiap halaman itu mahal
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
