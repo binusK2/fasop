@@ -16,6 +16,10 @@ urlpatterns = [
     path('availability/',       views.availability_report, name='dm_availability'),
     path('export/availability/', views.export_availability, name='dm_export_availability'),
 
+    # ── DC Monitoring — isi tabel sys_dcmon (device_mon/dcmon.py) ──
+    path('dc/',                 views.dc_dashboard,        name='dm_dc_dashboard'),
+    path('dc/api/',             views.api_dcmon,           name='dm_api_dcmon'),
+
     # ── Zabbix — status host dipantau lewat Zabbix API (pull) + webhook (push) ──
     # BISA LEBIH DARI SATU instansi (device_mon.ZabbixInstance, mis. 'telkom' /
     # 'prosis') — <slug:kode> memilih instansinya, jadi menambah instansi baru
