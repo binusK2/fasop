@@ -69,6 +69,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `auditlog/` | Custom (not django-auditlog) superuser audit log; entries are created by explicit `log_action()` calls in views, not signals |
 | `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
+| `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, dan input pembacaan stand. Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -114,6 +115,8 @@ SecurityMiddleware → HtmlContentSecurityPolicyMiddleware → PermissionsPolicy
 → OpsisAccessMiddleware           # restricts opsis role to /opsis/ only
 → OperatorAccessMiddleware        # restricts operator role to /inspection/ only
 → DispatcherAccessMiddleware      # restricts dispatcher role to telecom testing + /opsis/ + /device-mon/
+→ VendorAccessMiddleware          # restricts vendor role to Asesmen Optik
+→ MeterAccessMiddleware           # restricts meter role to /kwh-meter/
 → SingleSessionMiddleware         # one active session per user (except Operator)
 ```
 
@@ -133,6 +136,7 @@ Roles are stored in `UserProfile` (ForeignKey to User). Middleware enforces rout
 | Opsis | `/opsis/` only |
 | Opsis View | `/opsis/` only, lihat-saja (multi-sesi) |
 | Dispatcher | Telecom testing, plus OPSIS & Device Monitoring (view-only) |
+| Meter | `/kwh-meter/` only — input & kelola kWh Meter (sidebar sendiri) |
 
 **Akses OPSIS didefinisikan sekali di `UserProfile`, bukan di tiap view.** Sebagian
 besar halaman `/opsis/*` hanya butuh login, tapi tiga tingkat di bawah ini
@@ -332,6 +336,48 @@ EZVIZ_EZOPEN_HOST=            # host DI DALAM alamat ezopen:// (bukan host API).
 ```
 
 Changing `SECRET_KEY` in production invalidates all Hashids-encoded URLs and active sessions.
+
+---
+
+## kWh Meter — Sistem Aset Terpisah (`kwh_meter/`)
+
+Aset kWh Meter **tidak** disimpan sebagai `DeviceType`/`Device`. Bentuk datanya
+berbeda (rasio CT/PT, faktor kali, masa tera, stand pembacaan) dan pengisinya
+role **Meter**, yang tidak boleh melihat inventaris Peralatan sama sekali.
+Yang dipakai bersama hanya master lokasi: `KwhMeter.lokasi` adalah **ForeignKey**
+ke `devices.SiteLocation` (`PROTECT`), bukan teks seperti `Device.lokasi`.
+Dijaga `kwh_meter/tests.py`.
+
+| | Role Meter | Teknisi & superuser |
+|---|---|---|
+| Akses | hanya `/kwh-meter/` (+ notifikasi, profil) — `MeterAccessMiddleware` | seluruh FASOP |
+| Sidebar | **diganti seluruhnya** oleh `kwh_meter/_sidebar_meter.html` | grup "kWh Meter" di bagian Peralatan |
+| Setelah login | `/` dipantulkan ke dashboard kWh | dashboard FASOP biasa |
+
+Aturan role-nya satu tuple, `UserProfile.KWH_ROLE_KELOLA` →
+`bisa_kelola_kwh` → `devices.permissions.can_kelola_kwh` /
+`require_can_kelola_kwh`, dan flag template `user_is_meter` /
+`user_bisa_kelola_kwh`. AM dan Viewer belum termasuk — menambahkannya cukup di
+tuple itu. Yang perlu diketahui saat mengubahnya:
+
+- **Tautan sidebar role Meter wajib lolos `MeterAccessMiddleware`.** Tes
+  `test_semua_tautan_sidebar_meter_lolos_middleware` membuka sidebar dan
+  menguji setiap `href` — pelajaran yang sama dengan role UP2D & Dispatcher.
+- **Pencarian global di topbar disembunyikan untuk role Meter** — ia mencari
+  Peralatan, dan hasilnya hanya akan dipantulkan middleware.
+- **Pemakaian tidak disimpan.** `PembacaanKwh` hanya menyimpan STAND;
+  selisih × `faktor_kali` dihitung `kwh_meter/pembacaan.py::dengan_selisih()`,
+  jadi mengoreksi satu stand memperbaiki dua selisih di sekitarnya. Stand yang
+  turun ditandai (salah ketik / meter diganti), tidak dikarang jadi nol.
+  Ekspor atau API nanti wajib memanggil fungsi yang sama.
+- **Hapus meter = soft delete** (`is_deleted`, oleh siapa pun yang boleh
+  mengelola kWh), dipulihkan dari Admin → kWh Meter → "Pulihkan". **Hapus
+  pembacaan = permanen, superuser saja** (`require_can_delete`); Meter/Teknisi
+  mengoreksi lewat Edit. Query baru ke `KwhMeter` harus menambah
+  `is_deleted=False` sendiri — tidak ada manager penyaring.
+- "Belum dibaca bulan ini" = meter **operasi** tanpa pembacaan sejak tanggal 1
+  bulan berjalan (zona waktu lokal). Dashboard dan filter daftar `?baca=belum`
+  memakai definisi yang sama.
 
 ---
 

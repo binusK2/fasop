@@ -253,6 +253,7 @@ class UserProfile(models.Model):
         ('opsis_view',       'Opsis View — Monitoring (Lihat Saja, Multi-Sesi)'),
         ('up2d',             'UP2D — Dashboard Beban Sistem'),
         ('vendor',           'Vendor — Asesmen Optik (Hanya Asesmen)'),
+        ('meter',            'Meter — Peralatan kWh Meter (Hanya kWh Meter)'),
     )
     user         = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role         = models.CharField(max_length=30, choices=ROLE_CHOICES, default='technician', verbose_name='Peran')
@@ -358,6 +359,23 @@ class UserProfile(models.Model):
     @property
     def is_vendor(self):
         return self.role == 'vendor'
+
+    # ── kWh Meter (app kwh_meter) ─────────────────────────────────
+    # Sistem aset terpisah dari Peralatan (Device). Role Meter HANYA melihat
+    # app ini (MeterAccessMiddleware); Teknisi & superuser mendapatkannya
+    # sebagai menu tambahan di bagian Peralatan. Satu tuple, dipakai ulang
+    # oleh view (devices.permissions.can_kelola_kwh) dan sidebar — alasan
+    # yang sama dengan tuple OPSIS di atas.
+    KWH_ROLE_KELOLA = ('meter', 'technician')
+
+    @property
+    def is_meter(self):
+        return self.role == 'meter'
+
+    @property
+    def bisa_kelola_kwh(self):
+        """Membuka, menambah, menyunting, dan soft-delete kWh Meter + input pembacaan."""
+        return self.user.is_superuser or self.role in self.KWH_ROLE_KELOLA
 
     @property
     def bisa_lihat_opsis(self):

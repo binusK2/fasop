@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'auditlog',
     'streaming',
     'up2bmakassar',
+    'kwh_meter',
 ]
 
 MIDDLEWARE = [
@@ -87,6 +88,7 @@ MIDDLEWARE = [
     'devices.middleware.OperatorAccessMiddleware',
     'devices.middleware.DispatcherAccessMiddleware',
     'devices.middleware.VendorAccessMiddleware',
+    'devices.middleware.MeterAccessMiddleware',
     'devices.middleware.SingleSessionMiddleware',
 ]
 

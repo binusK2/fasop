@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'edit' %}Koreksi{% else %}Input{% endif %} Pembacaan — {{ meter.nama }} — FASOP{% endblock %}
+{% block page_title %}{% if mode == 'edit' %}Koreksi Pembacaan{% else %}Input Pembacaan{% endif %}{% endblock %}
+
+{% block extra_head %}{% include 'kwh_meter/_gaya.html' %}{% endblock %}
+
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0" style="font-size:20px;font-weight:700;">
+            <i class="bi bi-pencil-square text-warning me-1"></i>{% if mode == 'edit' %}Koreksi{% else %}Input{% endif %} Pembacaan
+        </h2>
+        <div style="font-size:12.5px;color:#64748b;margin-top:2px;">{{ meter.nama }} &middot; {{ meter.lokasi.nama }}</div>
+    </div>
+    <a href="{% url 'kwh_meter:meter_detail' meter.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+
+{% if form.non_field_errors %}
+<div class="alert alert-danger py-2" style="font-size:13px;">{{ form.non_field_errors|join:" " }}</div>
+{% elif form.errors %}
+<div class="alert alert-danger py-2" style="font-size:13px;">Periksa kembali isian yang ditandai merah.</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data" novalidate
+              action="{% if mode == 'edit' %}{% url 'kwh_meter:pembacaan_edit' baca.pk %}{% else %}{% url 'kwh_meter:pembacaan_tambah' meter.pk %}{% endif %}">
+            {% csrf_token %}
+            <div class="row g-3">
+                {% include 'kwh_meter/_field.html' with field=form.waktu_baca kolom='col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.kwh_ekspor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.kwh_impor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.foto kolom='col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.kvarh_ekspor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.kvarh_impor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form.catatan kolom='col-12' %}
+            </div>
+            {% if mode == 'edit' and baca.dibaca_oleh %}
+            <div class="text-muted mt-2" style="font-size:12px;">Dibaca oleh {{ baca.dibaca_oleh.get_full_name|default:baca.dibaca_oleh.username }}, diinput {{ baca.created_at|date:"d M Y H:i" }}.</div>
+            {% endif %}
+            <div class="d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-warning"><i class="bi bi-save me-1"></i>Simpan</button>
+                <a href="{% url 'kwh_meter:meter_detail' meter.pk %}" class="btn btn-outline-secondary">Batal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}

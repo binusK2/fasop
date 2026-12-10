@@ -1,0 +1,8 @@
+<div class="{{ kolom|default:'col-md-4' }}">
+    <label class="form-label kwh-label" for="{{ field.id_for_label }}">
+        {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+    </label>
+    {{ field }}
+    {% if field.help_text %}<div class="form-text" style="font-size:11.5px;">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="text-danger" style="font-size:12px;">{{ e }}</div>{% endfor %}
+</div>

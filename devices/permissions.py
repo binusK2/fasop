@@ -56,6 +56,22 @@ def is_vendor(user):
     return bool(p and p.is_vendor)
 
 
+def is_meter(user):
+    if user.is_superuser:
+        return False
+    p = get_profile(user)
+    return bool(p and p.is_meter)
+
+
+def can_kelola_kwh(user):
+    """kWh Meter (app kwh_meter) — superuser, Teknisi, Meter. Aturannya di
+    UserProfile.bisa_kelola_kwh; jangan menuliskan ulang tuple role di sini."""
+    if user.is_superuser:
+        return True
+    p = get_profile(user)
+    return p.bisa_kelola_kwh if p else False
+
+
 def can_manage_lokasi(user):
     """Superuser dan AM."""
     if user.is_superuser:
@@ -146,6 +162,15 @@ def require_can_soft_delete(view_func):
     def wrapper(request, *args, **kwargs):
         if not can_soft_delete(request.user):
             return _forbidden(request, 'Anda tidak memiliki akses untuk menghapus data ini.')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
+def require_can_kelola_kwh(view_func):
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not can_kelola_kwh(request.user):
+            return _forbidden(request, 'Halaman kWh Meter hanya untuk role Meter, Teknisi, dan Administrator.')
         return view_func(request, *args, **kwargs)
     return wrapper
 

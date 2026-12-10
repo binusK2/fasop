@@ -1,0 +1,30 @@
+{% comment %}
+Sidebar role Meter — menggantikan SELURUH menu FASOP (base.html). Setiap
+tautan di sini harus lolos MeterAccessMiddleware (/kwh-meter/*); tes
+kwh_meter.tests.MeterAksesTest memeriksanya, supaya menu tidak memantul.
+{% endcomment %}
+{% with url_name=request.resolver_match.url_name %}
+<div class="sidebar-section">
+    <div class="sidebar-section-label">kWh Meter</div>
+    <a href="{% url 'kwh_meter:dashboard_aset' %}"
+       class="sidebar-link {% if url_name == 'dashboard_aset' %}active{% endif %}">
+        <span class="si-icon"><i class="bi bi-speedometer2"></i></span>
+        Dashboard Aset
+    </a>
+    <a href="{% url 'kwh_meter:meter_list' %}"
+       class="sidebar-link {% if url_name == 'meter_list' and request.GET.baca != 'belum' or url_name == 'meter_detail' or url_name == 'meter_edit' or url_name == 'pembacaan_edit' or url_name == 'pembacaan_tambah' %}active{% endif %}">
+        <span class="si-icon"><i class="bi bi-lightning-charge"></i></span>
+        Daftar kWh Meter
+    </a>
+    <a href="{% url 'kwh_meter:meter_list' %}?baca=belum"
+       class="sidebar-link {% if url_name == 'meter_list' and request.GET.baca == 'belum' %}active{% endif %}">
+        <span class="si-icon"><i class="bi bi-clipboard-data"></i></span>
+        Belum Dibaca Bulan Ini
+    </a>
+    <a href="{% url 'kwh_meter:meter_create' %}"
+       class="sidebar-link {% if url_name == 'meter_create' %}active{% endif %}">
+        <span class="si-icon"><i class="bi bi-plus-circle"></i></span>
+        Tambah kWh Meter
+    </a>
+</div>
+{% endwith %}

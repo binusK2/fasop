@@ -156,11 +156,13 @@ def user_permissions(request):
             'user_can_manage_lokasi': False,
             'user_is_viewer':         False,
             'user_is_opsis':          False,
+            'user_is_meter':          False,
+            'user_bisa_kelola_kwh':   False,
         }
 
     from devices.permissions import (
         can_edit, can_delete, can_soft_delete, can_manage_lokasi,
-        is_viewer_only, is_operator, is_dispatcher,
+        is_viewer_only, is_operator, is_dispatcher, is_meter, can_kelola_kwh,
     )
     try:
         _is_opsis = request.user.profile.role == 'opsis'
@@ -175,6 +177,10 @@ def user_permissions(request):
         'user_is_operator':       is_operator(request.user),
         'user_is_dispatcher':     is_dispatcher(request.user),
         'user_is_opsis':          _is_opsis,
+        # Role Meter mendapat sidebar sendiri (hanya kWh Meter);
+        # user_bisa_kelola_kwh memunculkan menu kWh Meter untuk Teknisi & superuser.
+        'user_is_meter':          is_meter(request.user),
+        'user_bisa_kelola_kwh':   can_kelola_kwh(request.user),
     }
 
 

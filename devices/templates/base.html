@@ -582,6 +582,14 @@
         
     </div>
 
+    {% comment %}
+    Role Meter hanya punya kWh Meter (MeterAccessMiddleware), jadi seluruh menu
+    FASOP di bawah diganti satu partial — bukan ditambah {% if %} di tiap
+    bagian. {% endcomment %}
+    {% if user_is_meter %}
+    {% include 'kwh_meter/_sidebar_meter.html' %}
+    {% else %}
+
     {% if not user_is_dispatcher %}
     <div class="sidebar-section">
         <div class="sidebar-section-label">Utama</div>
@@ -640,6 +648,30 @@
         {% endfor %}
 
         {% endwith %}
+
+        {# ── kWh Meter: sistem aset terpisah (app kwh_meter), bukan DeviceType ── #}
+        {% if user_bisa_kelola_kwh %}
+        {% with app_name=request.resolver_match.app_name url_name=request.resolver_match.url_name %}
+        <button class="sidebar-link sidebar-group-toggle w-100 text-start border-0 {% if app_name == 'kwh_meter' %}active open{% endif %}"
+            data-target="submenu-peralatan-kwh" type="button">
+            <span class="si-icon"><i class="bi bi-lightning-charge" style="color:#f59e0b;"></i></span>
+            kWh Meter
+            <i class="bi bi-chevron-right sidebar-toggle-btn ms-auto"></i>
+        </button>
+        <div class="sidebar-submenu {% if app_name == 'kwh_meter' %}open{% endif %}" id="submenu-peralatan-kwh">
+            <a href="{% url 'kwh_meter:dashboard_aset' %}"
+               class="sidebar-link {% if app_name == 'kwh_meter' and url_name == 'dashboard_aset' %}active{% endif %}">
+                <span class="si-icon"><i class="bi bi-speedometer2" style="font-size:11px;"></i></span>
+                Dashboard Aset kWh
+            </a>
+            <a href="{% url 'kwh_meter:meter_list' %}"
+               class="sidebar-link {% if app_name == 'kwh_meter' and url_name != 'dashboard_aset' %}active{% endif %}">
+                <span class="si-icon"><i class="bi bi-tag" style="font-size:11px;"></i></span>
+                Daftar kWh Meter
+            </a>
+        </div>
+        {% endwith %}
+        {% endif %}
     </div>
 
     <div class="sidebar-section">
@@ -991,6 +1023,8 @@
     </div>
     {% endif %}
 
+    {% endif %} {# end user_is_meter #}
+
     {% if user.is_authenticated %}
     <div class="sidebar-user">
         <a href="{% url 'profile_view' %}" style="text-decoration:none;display:flex;align-items:center;gap:8px;flex:1;min-width:0;" title="Profil & Tanda Tangan">
@@ -1012,6 +1046,8 @@
                     <span style="background:#e0e7ff;color:#4338ca;font-size:9.5px;padding:1px 6px;border-radius:10px;font-weight:700;">OPSIS VIEW</span>
                     {% elif user.profile.role == 'dispatcher' %}
                     <span style="background:#fef3c7;color:#92400e;font-size:9.5px;padding:1px 6px;border-radius:10px;font-weight:700;">DISPATCHER</span>
+                    {% elif user.profile.role == 'meter' %}
+                    <span style="background:#fef9c3;color:#854d0e;font-size:9.5px;padding:1px 6px;border-radius:10px;font-weight:700;">METER</span>
                     {% else %}
                     <span style="background:#dcfce7;color:#166534;font-size:9.5px;padding:1px 6px;border-radius:10px;font-weight:700;">ENGINEER</span>
                     {% endif %}
@@ -1040,7 +1076,8 @@
         </button>
         <span class="topbar-title">{% block page_title %}{% endblock %}</span>
 
-        {# ── Global Search ── #}
+        {# ── Global Search (mencari Peralatan — tidak untuk role Meter) ── #}
+        {% if not user_is_meter %}
         <div class="topbar-search d-none d-md-flex" style="flex:1;max-width:320px;position:relative;">
             <form method="get" action="{% url 'global_search' %}" style="width:100%;" id="topbar-search-form">
                 <div style="position:relative;width:100%;">
@@ -1062,6 +1099,9 @@
                 <div id="search-dropdown-body"></div>
             </div>
         </div>
+        {% else %}
+        <div style="flex:1;"></div>
+        {% endif %}
 
         <div class="topbar-right">
             {% if user_is_viewer %}

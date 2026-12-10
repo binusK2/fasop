@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Dashboard Aset kWh Meter — FASOP{% endblock %}
+{% block page_title %}Dashboard Aset kWh Meter{% endblock %}
+
+{% block extra_head %}
+{% include 'kwh_meter/_gaya.html' %}
+<style>
+    .kwh-hero {
+        background: linear-gradient(120deg, #78350f 0%, #b45309 55%, #f59e0b 100%);
+        color: #fff; border-radius: 14px; padding: 20px 24px; margin-bottom: 18px;
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .kwh-hero h2 { font-size: 20px; font-weight: 700; margin: 0; }
+    .kwh-hero p  { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+    .kwh-hero .btn-light { color: #92400e; font-weight: 600; }
+    .kwh-hero .btn-outline-light:hover { color: #92400e; }
+
+    .kwh-panel { background: #fff; border: 1px solid var(--border-color); border-radius: 12px; padding: 18px 20px; height: 100%; }
+    .kwh-panel h6 { font-size: 14px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: center; gap: 6px; }
+    .kwh-progress { height: 10px; border-radius: 6px; background: #f1f5f9; overflow: hidden; }
+    .kwh-progress > div { height: 100%; background: linear-gradient(90deg, #f59e0b, #16a34a); }
+    .kwh-tera { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .kwh-tera a { display: block; text-decoration: none; border-radius: 10px; padding: 10px 12px; border: 1px solid; }
+    .kwh-tera .angka { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700; line-height: 1.1; }
+    .kwh-tera .ket { font-size: 11.5px; }
+    .kwh-chart { position: relative; height: 230px; }
+    .kwh-legend { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
+    .kwh-legend li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    .kwh-legend .titik { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .kwh-legend .n { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+    @media (max-width: 575px) { .kwh-tera { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="kwh-hero">
+    <div>
+        <h2><i class="bi bi-lightning-charge-fill me-1"></i>Aset kWh Meter</h2>
+        <p>{{ total }} meter di {{ jml_lokasi }} lokasi &middot; pembacaan {{ bulan_ini }}</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-list-ul me-1"></i>Daftar kWh Meter
+        </a>
+        <a href="{% url 'kwh_meter:meter_create' %}" class="btn btn-light btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Tambah kWh Meter
+        </a>
+    </div>
+</div>
+
+{# ── Status operasi ── #}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'kwh_meter:meter_list' %}" class="text-decoration-none text-reset">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#fef3c7;color:#b45309;"><i class="bi bi-lightning-charge"></i></div>
+            <div><div class="stat-value">{{ total }}</div><div class="stat-label">Total kWh Meter</div></div>
+        </div></a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'kwh_meter:meter_list' %}?status=operasi" class="text-decoration-none text-reset">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#f0fdf4;color:#16a34a;"><i class="bi bi-check-circle"></i></div>
+            <div><div class="stat-value">{{ jml_operasi }}</div><div class="stat-label">Operasi</div></div>
+        </div></a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'kwh_meter:meter_list' %}?status=gangguan" class="text-decoration-none text-reset">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#fef2f2;color:#dc2626;"><i class="bi bi-exclamation-octagon"></i></div>
+            <div><div class="stat-value">{{ jml_gangguan }}</div><div class="stat-label">Gangguan</div></div>
+        </div></a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'kwh_meter:meter_list' %}?status=tidak_operasi" class="text-decoration-none text-reset">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#f1f5f9;color:#64748b;"><i class="bi bi-pause-circle"></i></div>
+            <div><div class="stat-value">{{ jml_tidak_operasi }}</div><div class="stat-label">Tidak Operasi</div></div>
+        </div></a>
+    </div>
+</div>
+
+{# ── Pembacaan bulan ini & masa tera ── #}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-clipboard-data text-warning"></i>Pembacaan {{ bulan_ini }}</h6>
+            <div class="d-flex align-items-end justify-content-between mb-2">
+                <div>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;">{{ sudah_baca }}</span>
+                    <span class="text-muted" style="font-size:13px;">/ {{ jml_operasi }} meter operasi sudah dibaca</span>
+                </div>
+                <span class="fw-bold" style="font-size:15px;">{{ pct_baca }}%</span>
+            </div>
+            <div class="kwh-progress mb-3"><div style="width:{{ pct_baca }}%;"></div></div>
+            {% if belum_baca %}
+            <a href="{% url 'kwh_meter:meter_list' %}?baca=belum" class="btn btn-warning btn-sm">
+                <i class="bi bi-pencil-square me-1"></i>{{ belum_baca }} meter belum dibaca — input sekarang
+            </a>
+            {% elif jml_operasi %}
+            <span class="text-success" style="font-size:13px;"><i class="bi bi-check2-all me-1"></i>Semua meter operasi sudah dibaca bulan ini.</span>
+            {% else %}
+            <span class="text-muted" style="font-size:13px;">Belum ada meter berstatus operasi.</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-patch-check text-primary"></i>Masa Tera</h6>
+            <div class="kwh-tera">
+                <a href="{% url 'kwh_meter:meter_list' %}?tera=lewat" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">
+                    <div class="angka">{{ tera_lewat }}</div><div class="ket">Lewat jadwal tera</div>
+                </a>
+                <a href="{% url 'kwh_meter:meter_list' %}?tera=segera" style="background:#fffbeb;border-color:#fde68a;color:#92400e;">
+                    <div class="angka">{{ tera_segera }}</div><div class="ket">Jatuh tempo &le; {{ tera_segera_hari }} hari</div>
+                </a>
+                <a href="{% url 'kwh_meter:meter_list' %}?tera=kosong" style="background:#f8fafc;border-color:#e2e8f0;color:#475569;">
+                    <div class="angka">{{ tera_kosong }}</div><div class="ket">Jadwal belum diisi</div>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ── Komposisi ── #}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-pie-chart text-secondary"></i>Komposisi per Fungsi</h6>
+            {% if per_fungsi %}
+            <div class="row g-2 align-items-center">
+                <div class="col-sm-6"><div class="kwh-chart"><canvas id="chart-fungsi"></canvas></div></div>
+                <div class="col-sm-6">
+                    <ul class="kwh-legend">
+                        {% for r in per_fungsi %}
+                        <li>
+                            <span class="titik" style="background:{{ r.warna }};"></span>
+                            <a href="{% url 'kwh_meter:meter_list' %}?fungsi={{ r.kode }}" class="text-reset text-decoration-none">{{ r.label }}</a>
+                            <span class="n">{{ r.total }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% else %}
+            <div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-bar-chart text-secondary"></i>Merk Terbanyak</h6>
+            {% if per_merk %}
+            <div class="kwh-chart"><canvas id="chart-merk"></canvas></div>
+            {% else %}
+            <div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada data merk.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{# ── Rekap per lokasi ── #}
+<div class="table-card mb-3">
+    <div class="table-header">
+        <h6><i class="bi bi-geo-alt me-1"></i>Rekap per Lokasi</h6>
+        <span class="text-muted" style="font-size:12px;">Belum dibaca = meter operasi tanpa pembacaan di {{ bulan_ini }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Lokasi</th>
+                    <th>Branch</th>
+                    <th class="text-end">Jumlah</th>
+                    <th class="text-end">Operasi</th>
+                    <th class="text-end">Gangguan</th>
+                    <th class="text-end">Belum Dibaca</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in per_lokasi %}
+            <tr>
+                <td><a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ r.lokasi_id }}" class="fw-semibold text-decoration-none">{{ r.lokasi__nama }}</a></td>
+                <td class="text-muted">{{ r.lokasi__branch__nama|default:"—" }}</td>
+                <td class="text-end kwh-mono">{{ r.total }}</td>
+                <td class="text-end kwh-mono">{{ r.operasi }}</td>
+                <td class="text-end kwh-mono">{% if r.gangguan %}<span class="text-danger fw-bold">{{ r.gangguan }}</span>{% else %}0{% endif %}</td>
+                <td class="text-end kwh-mono">
+                    {% if r.belum_baca %}
+                    <a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ r.lokasi_id }}&baca=belum" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none">{{ r.belum_baca }}</a>
+                    {% else %}<span class="text-success"><i class="bi bi-check2"></i></span>{% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.
+                <a href="{% url 'kwh_meter:meter_create' %}">Tambahkan yang pertama</a>.</div></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="table-card h-100">
+            <div class="table-header"><h6><i class="bi bi-exclamation-triangle me-1 text-danger"></i>Perlu Perhatian</h6></div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <tbody>
+                    {% for m in perhatian %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'kwh_meter:meter_detail' m.pk %}" class="fw-semibold text-decoration-none">{{ m.nama }}</a>
+                            <div class="text-muted" style="font-size:12px;">{{ m.lokasi }}</div>
+                        </td>
+                        <td class="text-end">
+                            {% if m.status_operasi == 'gangguan' %}<span class="badge bg-danger-subtle text-danger-emphasis">Gangguan</span>{% endif %}
+                            {% if m.status_tera == 'lewat' %}<span class="badge bg-danger-subtle text-danger-emphasis">Tera lewat {{ m.tera_berikutnya|date:"d M Y" }}</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td><div class="kwh-kosong"><i class="bi bi-emoji-smile"></i>Tidak ada meter gangguan atau tera lewat.</div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="table-card h-100">
+            <div class="table-header"><h6><i class="bi bi-clock-history me-1"></i>Pembacaan Terbaru</h6></div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <tbody>
+                    {% for b in baca_terbaru %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'kwh_meter:meter_detail' b.meter_id %}" class="fw-semibold text-decoration-none">{{ b.meter.nama }}</a>
+                            <div class="text-muted" style="font-size:12px;">{{ b.meter.lokasi }} &middot; {% if b.dibaca_oleh %}{{ b.dibaca_oleh.get_full_name|default:b.dibaca_oleh.username }}{% else %}—{% endif %}</div>
+                        </td>
+                        <td class="text-end text-muted" style="font-size:12px;white-space:nowrap;">{{ b.waktu_baca|date:"d M Y H:i" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada pembacaan.</div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ chart_fungsi|json_script:"data-fungsi" }}
+{{ chart_merk|json_script:"data-merk" }}
+<script src="{% static 'vendor/chart.js@4.5.1/dist/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+    if (typeof Chart === 'undefined') return;   // berkas vendor tak termuat: angka di legenda tetap ada
+    Chart.defaults.font.family = "'DM Sans', sans-serif";
+    const fungsi = JSON.parse(document.getElementById('data-fungsi').textContent);
+    const merk   = JSON.parse(document.getElementById('data-merk').textContent);
+
+    const elF = document.getElementById('chart-fungsi');
+    if (elF && fungsi.nilai.length) {
+        new Chart(elF, {
+            type: 'doughnut',
+            data: { labels: fungsi.label, datasets: [{ data: fungsi.nilai, backgroundColor: fungsi.warna, borderWidth: 2, borderColor: '#fff' }] },
+            options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { display: false } } },
+        });
+    }
+    const elM = document.getElementById('chart-merk');
+    if (elM && merk.nilai.length) {
+        new Chart(elM, {
+            type: 'bar',
+            data: { labels: merk.label, datasets: [{ data: merk.nilai, backgroundColor: '#f59e0b', borderRadius: 6, maxBarThickness: 28 }] },
+            options: {
+                indexAxis: 'y', maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } }, y: { grid: { display: false } } },
+            },
+        });
+    }
+})();
+</script>
+{% endblock %}
