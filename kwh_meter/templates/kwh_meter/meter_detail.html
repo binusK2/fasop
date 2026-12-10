@@ -2,248 +2,575 @@
 {% block title %}{{ meter.nama }} — kWh Meter — FASOP{% endblock %}
 {% block page_title %}Detail kWh Meter{% endblock %}
 
+{% comment %}
+Tata letak sengaja mengikuti Device Detail (devices/device_detail.html):
+bar aksi → tiga kolom (foto + ringkas / identitas / keterangan + status) →
+kartu spesifikasi bergaya kotak → galeri foto bergaya "Eviden Tambahan" →
+riwayat. Teknisi membuka keduanya bergantian, jadi bentuk dan warnanya
+dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
+{% endcomment %}
+
 {% block extra_head %}{% include 'kwh_meter/_gaya.html' %}
 <style>
-    .kwh-kartu { background:#fff; border:1px solid var(--border-color); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
-    .kwh-kartu h6 { font-size:14px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:6px; }
-    .kwh-spek { display:grid; grid-template-columns: 1fr 1fr; gap:12px 16px; }
-    .kwh-galeri { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
-    .kwh-galeri figure { position:relative; margin:0; border:1px solid var(--border-color); border-radius:10px; overflow:hidden; background:#f8fafc; }
-    .kwh-galeri img { display:block; width:100%; aspect-ratio: 4 / 3; object-fit:cover; }
-    .kwh-galeri figcaption { padding:6px 8px; font-size:12px; line-height:1.35; }
-    .kwh-galeri figcaption .meta { color:#94a3b8; font-size:11px; }
-    .kwh-galeri .hapus { position:absolute; top:6px; right:6px; margin:0; }
-    .kwh-galeri .hapus button { border:0; border-radius:6px; width:28px; height:28px; background:rgba(15,23,42,.6); color:#fff; font-size:13px; }
-    .kwh-galeri .hapus button:hover { background:#dc2626; }
-    .kwh-selisih { font-size:11.5px; display:block; }
-    .kwh-turun { background:#fff7ed; }
+    .kd-tbl td { padding: 10px 16px; vertical-align: middle; }
+    .kd-tbl td.kd-l { width: 40%; font-size: 12px; color: #64748b; font-weight: 600; }
+    .kd-tbl td.kd-v { font-size: 13px; }
+    .kd-judul { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #64748b; }
+    .kd-seksi { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #475569; }
+    .kd-bar { width: 5px; height: 18px; border-radius: 3px; flex-shrink: 0; display: inline-block; }
+    .kd-pil { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700;
+              padding: 4px 12px; border-radius: 20px; border: 1px solid transparent; }
+    .kd-pil .titik { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .kd-galeri { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .kd-galeri figure { position: relative; margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid #e2e8f0; background: #f8fafc; }
+    .kd-galeri img { width: 100%; height: 130px; object-fit: cover; display: block; cursor: zoom-in; }
+    .kd-galeri .ket { padding: 5px 8px; font-size: 11px; color: #475569; line-height: 1.3; background: #fff; border-top: 1px solid #f1f5f9; }
+    .kd-galeri .meta { padding: 3px 8px 5px; font-size: 10px; color: #94a3b8; background: #fff; }
+    .kd-galeri form { position: absolute; top: 5px; right: 5px; margin: 0; }
+    .kd-galeri form button { background: rgba(239,68,68,.85); border: none; border-radius: 6px; padding: 3px 7px; line-height: 1; }
+    .kd-tombol-kecil { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 8px;
+                       border: 1px solid #e2e8f0; background: #f8fafc; font-size: 12px; font-weight: 600; color: #475569; }
+    .kd-pratinjau { display: flex; gap: 6px; flex-wrap: wrap; }
+    .kd-pratinjau img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
+    .kd-riwayat th { font-size: 11px; color: #64748b; padding: 10px 12px; text-transform: uppercase; background: #f8fafc; }
+    .kd-riwayat td { padding: 12px; border-top: 1px solid #f1f5f9; }
+    .kd-riwayat tbody tr:hover { background: #f8fafc; }
+    .kwh-selisih { font-size: 11.5px; display: block; }
+    .kwh-turun { background: #fff7ed; }
 </style>
 {% endblock %}
 
 {% block content %}
 
-<div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
-    <div>
-        <div style="font-size:12px;color:#64748b;">
-            <a href="{% url 'kwh_meter:meter_list' %}" class="text-decoration-none">kWh Meter</a>
-            <i class="bi bi-chevron-right mx-1" style="font-size:10px;"></i>
-            <a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ meter.lokasi_id }}" class="text-decoration-none">{{ meter.lokasi.nama }}</a>
+{# ── Bar aksi ──────────────────────────────────────────────────── #}
+<div class="d-flex align-items-center gap-2 mb-3">
+    <a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-sm btn-outline-secondary" data-kembali>
+        <i class="bi bi-arrow-left me-1"></i>Kembali
+    </a>
+    <a href="{% url 'kwh_meter:meter_edit' meter.pk %}" class="btn btn-sm btn-outline-warning">
+        <i class="bi bi-pencil me-1"></i>Edit
+    </a>
+    {% if pembacaan_aktif %}
+    <a href="#input-baca" class="btn btn-sm btn-primary ms-auto">
+        <i class="bi bi-plus-lg me-1"></i>Input Pembacaan
+    </a>
+    {% else %}
+    <span class="ms-auto"></span>
+    {% endif %}
+    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalHapusMeter">
+        <i class="bi bi-trash3 me-1"></i>Hapus
+    </button>
+</div>
+
+<div class="modal fade" id="modalHapusMeter" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0 pb-0">
+        <h6 class="modal-title fw-bold text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Hapus kWh Meter</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1">Anda akan menghapus kWh Meter:</p>
+        <div class="p-3 rounded mb-3" style="background:#fef2f2;border:1px solid #fecaca;">
+          <div class="fw-bold text-danger" style="font-size:14px;">{{ meter.nama }}</div>
+          <div class="text-muted" style="font-size:12px;">{{ meter.lokasi.nama }} · {{ meter.get_fungsi_display }}</div>
         </div>
-        <h2 class="mb-1" style="font-size:20px;font-weight:700;">{{ meter.nama }}</h2>
-        <div class="d-flex gap-2 flex-wrap align-items-center">
-            <span class="kwh-badge-fungsi"><span class="titik" style="background:{{ meter.warna_fungsi }};"></span>{{ meter.get_fungsi_display }}</span>
-            <span class="badge bg-{{ meter.status_warna }}-subtle text-{{ meter.status_warna }}-emphasis border border-{{ meter.status_warna }}-subtle">{{ meter.get_status_operasi_display }}</span>
-            {% with st=meter.status_tera %}
-            {% if st == 'lewat' %}<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle"><i class="bi bi-exclamation-circle me-1"></i>Tera lewat</span>
-            {% elif st == 'segera' %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Tera segera</span>{% endif %}
-            {% endwith %}
+        <p class="text-muted mb-0" style="font-size:12.5px;">
+          Meter akan hilang dari daftar. Foto dan riwayatnya tetap tersimpan, dan Administrator masih bisa memulihkannya.
+        </p>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+        <form method="post" action="{% url 'kwh_meter:meter_delete' meter.pk %}" style="display:inline;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash3 me-1"></i>Ya, Hapus</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+
+    {# ── Foto + info ringkas ── #}
+    <div class="col-md-3">
+        <div class="card h-100">
+            <div class="card-body text-center p-2">
+                {% if foto_list|length > 1 %}
+                <div id="fotoCarousel" class="carousel slide" data-bs-ride="false" style="border-radius:8px;overflow:hidden;">
+                    <div class="carousel-inner">
+                        {% for f in foto_list %}
+                        <div class="carousel-item{% if forloop.first %} active{% endif %}">
+                            <a href="{{ f.foto.url }}" data-lightbox="{{ f.foto.url }}">
+                                <img src="{{ f.foto.url }}" class="d-block w-100" alt="{{ f.keterangan|default:meter.nama }}"
+                                     style="height:240px;object-fit:contain;background:#f8fafc;cursor:zoom-in;">
+                            </a>
+                            <div style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.5);color:#fff;font-size:10.5px;padding:2px 10px;border-radius:20px;white-space:nowrap;">
+                                Foto {{ forloop.counter }} / {{ foto_list|length }}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button class="carousel-control-prev" type="button" data-bs-target="#fotoCarousel" data-bs-slide="prev"
+                            style="width:32px;background:rgba(0,0,0,0.25);border-radius:0 6px 6px 0;">
+                        <span class="carousel-control-prev-icon"></span>
+                    </button>
+                    <button class="carousel-control-next" type="button" data-bs-target="#fotoCarousel" data-bs-slide="next"
+                            style="width:32px;background:rgba(0,0,0,0.25);border-radius:6px 0 0 6px;">
+                        <span class="carousel-control-next-icon"></span>
+                    </button>
+                </div>
+                <div class="d-flex gap-2 mt-2 justify-content-center flex-wrap" id="fotoThumbs">
+                    {% for f in foto_list %}
+                    <img src="{{ f.url_kecil }}" alt="" data-slide="{{ forloop.counter0 }}"
+                         style="width:44px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer;border:2px solid {% if forloop.first %}#3b82f6{% else %}transparent{% endif %};opacity:{% if forloop.first %}1{% else %}0.55{% endif %};">
+                    {% endfor %}
+                </div>
+                {% elif foto_list %}
+                {% with f=foto_list.0 %}
+                <a href="{{ f.foto.url }}" data-lightbox="{{ f.foto.url }}">
+                    <img src="{{ f.foto.url }}" class="img-fluid rounded" alt="{{ f.keterangan|default:meter.nama }}"
+                         style="max-height:280px;object-fit:contain;cursor:zoom-in;">
+                </a>
+                {% endwith %}
+                {% else %}
+                <a href="#foto" data-buka-unggah class="d-flex flex-column align-items-center justify-content-center rounded text-decoration-none"
+                   style="height:160px;background:#f1f5f9;color:#94a3b8;gap:4px;">
+                    <i class="bi bi-camera fs-1"></i>
+                    <span style="font-size:12px;">Belum ada foto — unggah</span>
+                </a>
+                {% endif %}
+
+                <div style="border-top:1px solid #f1f5f9;margin-top:10px;padding-top:10px;">
+                    <div class="text-center mb-2">
+                        <span style="display:inline-flex;align-items:center;gap:5px;background:{{ gaya_status.bg }};color:{{ gaya_status.fg }};font-size:11.5px;font-weight:700;padding:3px 12px;border-radius:20px;">
+                            <span style="width:7px;height:7px;background:{{ gaya_status.titik }};border-radius:50%;display:inline-block;"></span>{{ meter.get_status_operasi_display }}
+                        </span>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:10px;">
+                        <div style="text-align:center;background:#f8fafc;border-radius:8px;padding:7px 4px;">
+                            <div style="font-size:15px;font-weight:800;color:#1e293b;line-height:1;">{% if umur is not None %}{{ umur }}{% else %}—{% endif %}</div>
+                            <div style="font-size:9.5px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-top:2px;">Thn</div>
+                        </div>
+                        <div style="text-align:center;background:#f8fafc;border-radius:8px;padding:7px 4px;">
+                            <div style="font-size:15px;font-weight:800;color:#1e293b;line-height:1;">{{ foto_list|length }}</div>
+                            <div style="font-size:9.5px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-top:2px;">Foto</div>
+                        </div>
+                        <div style="text-align:center;background:{% if meter.status_tera == 'lewat' %}#fff5f5{% elif meter.status_tera == 'segera' %}#fffbeb{% else %}#f8fafc{% endif %};border-radius:8px;padding:7px 4px;">
+                            <div style="font-size:15px;font-weight:800;color:{% if meter.status_tera == 'lewat' %}#dc2626{% elif meter.status_tera == 'segera' %}#d97706{% else %}#1e293b{% endif %};line-height:1;">{% if sisa_hari_tera is not None %}{{ sisa_hari_tera }}{% else %}—{% endif %}</div>
+                            <div style="font-size:9.5px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-top:2px;">Hari Tera</div>
+                        </div>
+                    </div>
+
+                    <div style="border-top:1px solid #f1f5f9;padding-top:8px;text-align:center;">
+                        <div style="font-size:10px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;">Tera Berikutnya</div>
+                        {% if meter.tera_berikutnya %}
+                        <div style="font-size:12px;font-weight:600;color:{{ tera.warna }};">{{ meter.tera_berikutnya|date:"d M Y" }}</div>
+                        {% else %}
+                        <div style="font-size:12px;color:#cbd5e1;">Belum diisi</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'kwh_meter:meter_edit' meter.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Edit</a>
-        <form method="post" action="{% url 'kwh_meter:meter_delete' meter.pk %}" class="d-inline"
-              onsubmit="return confirmSubmit(this, 'Hapus kWh Meter &quot;{{ meter.nama|escapejs }}&quot;? Administrator masih bisa memulihkannya.');">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
-        </form>
+
+    {# ── Identitas ── #}
+    <div class="col-md-5">
+        <div class="card h-100">
+            <div class="card-body p-0">
+                <div class="p-3 border-bottom">
+                    <h5 class="mb-1" style="font-weight:700;">{{ meter.nama }}</h5>
+                    <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;background:#eff6ff;color:#2563eb;padding:3px 9px;border-radius:20px;font-weight:500;">
+                        <span style="width:8px;height:8px;border-radius:50%;background:{{ meter.warna_fungsi }};display:inline-block;"></span>{{ meter.get_fungsi_display }}
+                    </span>
+                </div>
+                <table class="table table-sm mb-0 kd-tbl">
+                    <tr><td class="kd-l">Lokasi</td>
+                        <td class="kd-v"><a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ meter.lokasi_id }}" class="text-decoration-none">{{ meter.lokasi.nama }}</a>
+                            {% if meter.lokasi.branch %}<span style="font-size:11px;color:#94a3b8;margin-left:6px;">{{ meter.lokasi.branch.nama }}</span>{% endif %}</td></tr>
+                    <tr><td class="kd-l">Pemilik Aset</td>
+                        <td class="kd-v">
+                            {% if meter.pemilik %}
+                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:#1e3a8a;background:#dbeafe;padding:4px 12px;border-radius:14px;border:1px solid #bfdbfe;">
+                                <i class="bi bi-building"></i>{{ meter.pemilik.nama }}
+                            </span>
+                            {% if meter.pemilik.keterangan %}<div style="font-size:11px;color:#94a3b8;margin-top:4px;">{{ meter.pemilik.keterangan }}</div>{% endif %}
+                            {% else %}<span style="color:#94a3b8;">Belum ditentukan</span>{% endif %}
+                        </td></tr>
+                    <tr><td class="kd-l">Merk</td><td class="kd-v">{{ meter.merk }}</td></tr>
+                    <tr><td class="kd-l">Tipe</td><td class="kd-v">{{ meter.tipe|default:"-" }}</td></tr>
+                    <tr><td class="kd-l">Serial Number</td><td class="kd-v kwh-mono">{{ meter.serial_number|default:"-" }}</td></tr>
+                    <tr><td class="kd-l">Nomor / ID Meter</td><td class="kd-v kwh-mono">{{ meter.nomor_meter|default:"-" }}</td></tr>
+                    <tr><td class="kd-l">Media Baca</td><td class="kd-v">{{ meter.get_komunikasi_display }}</td></tr>
+                    <tr><td class="kd-l">Tahun Pasang</td>
+                        <td class="kd-v">{% if meter.tahun_pasang %}<span style="font-weight:600;color:#1e293b;">{{ meter.tahun_pasang }}</span>{% else %}<span style="color:#94a3b8;">—</span>{% endif %}</td></tr>
+                    <tr><td class="kd-l">Status Operasi</td>
+                        <td class="kd-v">
+                            <span class="kd-pil" style="color:{{ gaya_status.fg }};background:{{ gaya_status.bg }};border-color:{{ gaya_status.border }};">
+                                <span class="titik" style="background:{{ gaya_status.titik }};box-shadow:0 0 0 3px {{ gaya_status.border }};"></span>{{ meter.get_status_operasi_display }}
+                            </span>
+                        </td></tr>
+                    <tr><td class="kd-l">Umur Peralatan</td>
+                        <td class="kd-v">
+                            {% if umur is not None %}
+                                {% if umur >= 15 %}
+                                <span class="kd-pil" style="color:#991b1b;background:#fee2e2;border-color:#fca5a5;"><i class="bi bi-exclamation-triangle-fill" style="font-size:11px;"></i>{{ umur }} Tahun</span>
+                                {% elif umur >= 10 %}
+                                <span class="kd-pil" style="color:#9a3412;background:#fff7ed;border-color:#fed7aa;"><i class="bi bi-clock-history" style="font-size:11px;"></i>{{ umur }} Tahun</span>
+                                {% elif umur >= 5 %}
+                                <span class="kd-pil" style="color:#854d0e;background:#fefce8;border-color:#fde68a;"><i class="bi bi-clock" style="font-size:11px;"></i>{{ umur }} Tahun</span>
+                                {% else %}
+                                <span class="kd-pil" style="color:#065f46;background:#dcfce7;border-color:#a7f3d0;"><i class="bi bi-check-circle" style="font-size:11px;"></i>{{ umur }} Tahun</span>
+                                {% endif %}
+                            {% else %}<span style="color:#94a3b8;">—</span>{% endif %}
+                        </td></tr>
+                    <tr><td class="kd-l">Ditambahkan</td><td class="kd-v" style="font-size:12px;">{{ meter.created_at|date:"d M Y H:i" }}</td></tr>
+                    <tr><td class="kd-l">Ditambahkan oleh</td>
+                        <td class="kd-v" style="font-size:12px;">
+                            {% if meter.created_by %}<span style="display:inline-flex;align-items:center;gap:5px;"><i class="bi bi-person-fill" style="color:#3b82f6;"></i>{{ meter.created_by.get_full_name|default:meter.created_by.username }}</span>
+                            {% else %}<span style="color:#94a3b8;">—</span>{% endif %}
+                        </td></tr>
+                    {% if pernah_diubah %}
+                    <tr><td class="kd-l">Terakhir diupdate</td>
+                        <td class="kd-v" style="font-size:12px;"><span style="display:inline-flex;align-items:center;gap:5px;"><i class="bi bi-pencil-fill" style="color:#f59e0b;font-size:10px;"></i>{{ meter.updated_at|date:"d M Y H:i" }}</span></td></tr>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ── Keterangan + Status Tera ── #}
+    <div class="col-md-4">
+        <div class="card mb-3">
+            <div class="card-body">
+                <h6 class="kd-judul mb-2">Keterangan</h6>
+                <p style="font-size:13.5px;margin:0;color:#374151;white-space:pre-line;">{{ meter.keterangan|default:"—" }}</p>
+            </div>
+        </div>
+
+        <div class="card" style="border:1.5px solid {{ tera.border }};overflow:hidden;">
+            <div style="background:{{ tera.bg }};padding:10px 14px;border-bottom:1px solid {{ tera.border }};">
+                <h6 class="kd-judul m-0"><i class="bi bi-patch-check me-1" style="color:{{ tera.aksen }};"></i>Status Tera &amp; Segel</h6>
+            </div>
+            <div class="card-body p-3" style="background:{{ tera.bg }};">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div style="width:58px;height:58px;flex-shrink:0;background:#fff;border-radius:50%;border:3px solid {{ tera.aksen }};
+                                display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                        {% if sisa_hari_tera is not None %}
+                        <span style="font-size:{% if hari_tera_abs > 999 %}14{% else %}18{% endif %}px;font-weight:900;color:{{ tera.warna }};line-height:1;">{{ hari_tera_abs }}</span>
+                        <span style="font-size:9px;color:{{ tera.aksen }};font-weight:600;">{% if sisa_hari_tera < 0 %}hr lewat{% else %}hari{% endif %}</span>
+                        {% else %}
+                        <span style="font-size:20px;font-weight:900;color:{{ tera.warna }};line-height:1;">—</span>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:{{ tera.warna }};">
+                            <i class="bi {{ tera.ikon }}"></i> {{ tera.label }}
+                        </span>
+                        <div style="font-size:11px;color:#64748b;margin-top:4px;">
+                            {% if sisa_hari_tera is None %}Isi jadwal tera berikutnya di form Edit.
+                            {% elif sisa_hari_tera < 0 %}Jadwal tera sudah terlewati.
+                            {% else %}Menuju jadwal tera berikutnya.{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                        <span style="color:#64748b;"><i class="bi bi-calendar-check me-1" style="font-size:10px;"></i>Tera terakhir</span>
+                        <span style="font-weight:700;color:#334155;">{{ meter.tanggal_tera|date:"d M Y"|default:"—" }}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                        <span style="color:#64748b;"><i class="bi bi-calendar-event me-1" style="font-size:10px;"></i>Tera berikutnya</span>
+                        <span style="font-weight:700;color:{{ tera.warna }};">{{ meter.tera_berikutnya|date:"d M Y"|default:"—" }}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                        <span style="color:#64748b;"><i class="bi bi-shield-lock me-1" style="font-size:10px;"></i>Nomor segel</span>
+                        <span style="font-weight:700;color:#334155;">{{ meter.nomor_segel|default:"—" }}</span>
+                    </div>
+                </div>
+                <a href="{% url 'kwh_meter:meter_edit' meter.pk %}"
+                   style="display:block;text-align:center;padding:7px;border-radius:8px;background:#fff;border:1.5px solid {{ tera.border }};
+                          font-size:12px;font-weight:600;color:{{ tera.warna }};text-decoration:none;">
+                    <i class="bi bi-pencil me-1"></i>Perbarui Data Tera
+                </a>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+{# ── Spesifikasi meter (bentuk "Spesifikasi Khusus" di Device Detail) ── #}
+<div class="card mb-3">
+    <div class="card-body px-4 py-3">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="kd-bar" style="background:#8b5cf6;"></span>
+            <span class="kd-seksi">Spesifikasi Meter</span>
+        </div>
+        <div class="row g-2">
+            {% for label, nilai in spesifikasi %}
+            <div class="col-md-3 col-sm-4 col-6">
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;height:100%;">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin-bottom:4px;">{{ label }}</div>
+                    <div style="font-size:14px;font-weight:600;color:#1e293b;">{{ nilai|default:"—" }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
     </div>
 </div>
 
-<div class="row g-3">
-    {# ── Kiri: identitas & spesifikasi ── #}
-    <div class="col-lg-4">
-        <div class="kwh-kartu">
-            <h6><i class="bi bi-info-circle text-primary"></i>Identitas</h6>
-            <div class="kwh-spek">
-                <div><div class="kwh-label">Lokasi</div><div class="kwh-nilai">{{ meter.lokasi.nama }}</div></div>
-                <div><div class="kwh-label">Branch</div><div class="kwh-nilai">{{ meter.lokasi.branch.nama|default:"—" }}</div></div>
-                <div style="grid-column: span 2;"><div class="kwh-label">Pemilik Aset</div>
-                    <div class="kwh-nilai">{% if meter.pemilik %}{{ meter.pemilik.nama }}{% if meter.pemilik.keterangan %} <span class="text-muted" style="font-size:12px;">— {{ meter.pemilik.keterangan }}</span>{% endif %}{% else %}<span class="text-muted">Belum ditentukan</span>{% endif %}</div></div>
-                <div><div class="kwh-label">Nomor / ID</div><div class="kwh-nilai kwh-mono">{{ meter.nomor_meter|default:"—" }}</div></div>
-                <div><div class="kwh-label">Media Baca</div><div class="kwh-nilai">{{ meter.get_komunikasi_display }}</div></div>
-                <div><div class="kwh-label">Merk</div><div class="kwh-nilai">{{ meter.merk }}</div></div>
-                <div><div class="kwh-label">Tipe</div><div class="kwh-nilai">{{ meter.tipe|default:"—" }}</div></div>
-                <div style="grid-column: span 2;"><div class="kwh-label">Serial Number</div><div class="kwh-nilai kwh-mono">{{ meter.serial_number|default:"—" }}</div></div>
+{# ── Foto peralatan (bentuk "Eviden Tambahan" di Device Detail) ── #}
+<div class="card mb-3" id="foto">
+    <div class="card-body px-4 py-3">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="kd-bar" style="background:#06b6d4;"></span>
+                <span class="kd-seksi">Foto Peralatan</span>
+                {% if foto_list %}
+                <span style="background:#e0f2fe;color:#0284c7;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;">{{ foto_list|length }} foto</span>
+                {% endif %}
             </div>
+            <button type="button" class="kd-tombol-kecil" data-toggle-unggah>
+                <i class="bi bi-plus-circle" id="unggah-ikon"></i><span id="unggah-label">Upload Foto</span>
+            </button>
         </div>
 
-        <div class="kwh-kartu">
-            <h6><i class="bi bi-cpu text-secondary"></i>Spesifikasi</h6>
-            <div class="kwh-spek">
-                <div><div class="kwh-label">Jenis</div><div class="kwh-nilai">{{ meter.get_jenis_meter_display }}</div></div>
-                <div><div class="kwh-label">Fasa</div><div class="kwh-nilai">{{ meter.get_fasa_display }}</div></div>
-                <div><div class="kwh-label">Kelas Akurasi</div><div class="kwh-nilai">{{ meter.kelas_akurasi|default:"—" }}</div></div>
-                <div><div class="kwh-label">Tahun Pasang</div><div class="kwh-nilai">{{ meter.tahun_pasang|default:"—" }}</div></div>
-                <div><div class="kwh-label">Tegangan</div><div class="kwh-nilai">{{ meter.tegangan_nominal|default:"—" }}</div></div>
-                <div><div class="kwh-label">Arus</div><div class="kwh-nilai">{{ meter.arus_nominal|default:"—" }}</div></div>
-                <div><div class="kwh-label">Rasio CT</div><div class="kwh-nilai">{{ meter.rasio_ct|default:"—" }}</div></div>
-                <div><div class="kwh-label">Rasio PT</div><div class="kwh-nilai">{{ meter.rasio_pt|default:"—" }}</div></div>
-                <div><div class="kwh-label">Faktor Kali</div><div class="kwh-nilai kwh-mono">{{ meter.faktor_kali|floatformat:"-4" }}</div></div>
-                <div><div class="kwh-label">Konstanta</div><div class="kwh-nilai">{{ meter.konstanta|default:"—" }}</div></div>
-            </div>
-        </div>
-
-        <div class="kwh-kartu">
-            <h6><i class="bi bi-patch-check text-success"></i>Tera &amp; Segel</h6>
-            <div class="kwh-spek">
-                <div><div class="kwh-label">Tera Terakhir</div><div class="kwh-nilai">{{ meter.tanggal_tera|date:"d M Y"|default:"—" }}</div></div>
-                <div><div class="kwh-label">Tera Berikutnya</div>
-                    <div class="kwh-nilai {% if meter.status_tera == 'lewat' %}text-danger fw-semibold{% elif meter.status_tera == 'segera' %}text-warning-emphasis fw-semibold{% endif %}">{{ meter.tera_berikutnya|date:"d M Y"|default:"—" }}</div></div>
-                <div style="grid-column: span 2;"><div class="kwh-label">Nomor Segel</div><div class="kwh-nilai">{{ meter.nomor_segel|default:"—" }}</div></div>
-            </div>
-            {% if meter.keterangan %}
-            <hr class="my-3">
-            <div class="kwh-label mb-1">Keterangan</div>
-            <div class="kwh-nilai" style="white-space:pre-line;font-size:13px;">{{ meter.keterangan }}</div>
-            {% endif %}
-            <div class="text-muted mt-3" style="font-size:11.5px;">
-                Ditambahkan {{ meter.created_at|date:"d M Y H:i" }}{% if meter.created_by %} oleh {{ meter.created_by.get_full_name|default:meter.created_by.username }}{% endif %}
-                &middot; diperbarui {{ meter.updated_at|date:"d M Y H:i" }}
-            </div>
-        </div>
-    </div>
-
-    {# ── Kanan: foto peralatan (+ pembacaan bila fiturnya aktif) ── #}
-    <div class="col-lg-8">
-        <div class="kwh-kartu" id="foto">
-            <h6><i class="bi bi-images text-info"></i>Foto Peralatan <span class="text-muted fw-normal">({{ foto_list|length }})</span></h6>
-            {% if foto_list %}
-            <div class="kwh-galeri mb-3">
-                {% for f in foto_list %}
-                <figure>
-                    <a href="{{ f.foto.url }}" target="_blank" rel="noopener" title="Buka ukuran penuh">
-                        <img src="{{ f.url_kecil }}" alt="{{ f.keterangan|default:meter.nama }}" loading="lazy">
-                    </a>
-                    <figcaption>
-                        <div>{{ f.keterangan|default:"Tanpa keterangan" }}</div>
-                        <div class="meta">{{ f.diunggah_pada|date:"d M Y" }}{% if f.diunggah_oleh %} &middot; {{ f.diunggah_oleh.get_full_name|default:f.diunggah_oleh.username }}{% endif %}</div>
-                    </figcaption>
-                    <form method="post" action="{% url 'kwh_meter:foto_hapus' f.pk %}" class="hapus"
-                          onsubmit="return confirmSubmit(this, 'Hapus foto ini? Administrator masih bisa memulihkannya.');">
-                        {% csrf_token %}
-                        <button type="submit" title="Hapus foto"><i class="bi bi-trash"></i></button>
-                    </form>
-                </figure>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="kwh-kosong mb-2"><i class="bi bi-camera"></i>Belum ada foto peralatan.</div>
-            {% endif %}
+        <div id="foto-unggah" style="display:none;margin-bottom:16px;">
             <form method="post" action="{% url 'kwh_meter:foto_tambah' meter.pk %}" enctype="multipart/form-data">
                 {% csrf_token %}
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-5">
-                        <label class="form-label kwh-label" for="{{ form_foto.foto.id_for_label }}">Tambah foto (bisa beberapa)</label>
-                        {{ form_foto.foto }}
+                <div style="background:#f0f9ff;border:1px dashed #7dd3fc;border-radius:10px;padding:16px;">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <div style="flex:1;min-width:220px;">{{ form_foto.foto }}</div>
+                        <div style="flex:1;min-width:200px;max-width:320px;">{{ form_foto.keterangan }}</div>
                     </div>
-                    <div class="col-md-5">
-                        <label class="form-label kwh-label" for="{{ form_foto.keterangan.id_for_label }}">Keterangan</label>
-                        {{ form_foto.keterangan }}
+                    <div class="kd-pratinjau mt-2" id="foto-pratinjau"></div>
+                    <div style="font-size:11px;color:#64748b;margin-top:6px;">
+                        Bisa pilih beberapa foto sekaligus. JPG/PNG/WebP, maks 10 MB per foto, 10 foto sekali unggah. Keterangan berlaku untuk semua foto yang diunggah bersamaan.
                     </div>
-                    <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-upload me-1"></i>Unggah</button>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="submit"
+                                style="font-size:12px;padding:4px 16px;border-radius:7px;border:none;background:#0284c7;color:#fff;font-weight:600;">
+                            <i class="bi bi-cloud-upload me-1"></i>Upload
+                        </button>
+                        <button type="button" data-toggle-unggah
+                                style="font-size:12px;padding:4px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-weight:600;">
+                            Batal
+                        </button>
                     </div>
                 </div>
-                <div class="form-text" style="font-size:11.5px;">JPG/PNG/WebP, maks 10 MB per foto, 10 foto sekali unggah. Keterangan berlaku untuk semua foto yang diunggah bersamaan.</div>
                 <datalist id="saran-ket-foto">{% for s in saran_keterangan_foto %}<option value="{{ s }}">{% endfor %}</datalist>
             </form>
         </div>
 
-        {% if pembacaan_aktif %}
-        <div class="kwh-kartu" id="input-baca">
-            <h6><i class="bi bi-pencil-square text-warning"></i>Input Pembacaan Stand</h6>
-            {% if terakhir %}
-            <div class="alert alert-light border py-2 mb-3" style="font-size:12.5px;">
-                Pembacaan terakhir <strong>{{ terakhir.waktu_baca|date:"d M Y H:i" }}</strong>:
-                {% for k in terakhir.kolom_isi %}{% if k.stand is not None %}<span class="me-2">{{ k.label }} <span class="kwh-mono fw-semibold">{{ k.stand|floatformat:3 }}</span></span>{% endif %}{% endfor %}
-            </div>
-            {% endif %}
-            <form method="post" action="{% url 'kwh_meter:pembacaan_tambah' meter.pk %}" enctype="multipart/form-data" novalidate>
-                {% csrf_token %}
-                <div class="row g-3">
-                    {% include 'kwh_meter/_field.html' with field=form_baca.waktu_baca kolom='col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.kwh_ekspor kolom='col-6 col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.kwh_impor kolom='col-6 col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.foto kolom='col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_ekspor kolom='col-6 col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_impor kolom='col-6 col-md-4' %}
-                    {% include 'kwh_meter/_field.html' with field=form_baca.catatan kolom='col-12' %}
-                </div>
-                <button type="submit" class="btn btn-warning btn-sm mt-3"><i class="bi bi-save me-1"></i>Simpan Pembacaan</button>
-                <span class="text-muted ms-2" style="font-size:12px;">Isi minimal satu stand. Angka diambil apa adanya dari layar meter.</span>
-            </form>
+        {% if foto_list %}
+        <div class="kd-galeri">
+            {% for f in foto_list %}
+            <figure>
+                <a href="{{ f.foto.url }}" data-lightbox="{{ f.foto.url }}" title="Perbesar">
+                    <img src="{{ f.url_kecil }}" alt="{{ f.keterangan|default:meter.nama }}" loading="lazy">
+                </a>
+                {% if f.keterangan %}<div class="ket">{{ f.keterangan }}</div>{% endif %}
+                <div class="meta">{% if f.diunggah_oleh %}{{ f.diunggah_oleh.get_full_name|default:f.diunggah_oleh.username }} · {% endif %}{{ f.diunggah_pada|date:"d/m/y" }}</div>
+                <form method="post" action="{% url 'kwh_meter:foto_hapus' f.pk %}"
+                      onsubmit="return confirmSubmit(this, 'Hapus foto ini? Administrator masih bisa memulihkannya.');">
+                    {% csrf_token %}
+                    <button type="submit" title="Hapus foto"><i class="bi bi-trash3-fill" style="color:#fff;font-size:11px;"></i></button>
+                </form>
+            </figure>
+            {% endfor %}
         </div>
-
-        <div class="table-card">
-            <div class="table-header">
-                <h6><i class="bi bi-clock-history me-1"></i>Riwayat Pembacaan <span class="text-muted fw-normal">({{ jml_baca }})</span></h6>
-                <span class="text-muted" style="font-size:11.5px;">
-                    {% if faktor_satu %}Selisih = stand sekarang − stand sebelumnya
-                    {% else %}Pemakaian = selisih stand × faktor kali {{ meter.faktor_kali|floatformat:"-4" }}{% endif %}
-                </span>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Waktu Baca</th>
-                            {% for c in kolom %}<th class="text-end">{{ c.label }}</th>{% endfor %}
-                            <th>Oleh</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    {% for b in baris %}
-                    <tr class="{% if b.stand_turun %}kwh-turun{% endif %}">
-                        <td style="white-space:nowrap;">
-                            {{ b.waktu_baca|date:"d M Y H:i" }}
-                            {% if b.stand_turun %}<div class="text-warning-emphasis" style="font-size:11px;"><i class="bi bi-exclamation-triangle me-1"></i>Stand turun — periksa input / meter diganti</div>{% endif %}
-                            {% if b.catatan %}<div class="text-muted" style="font-size:11.5px;">{{ b.catatan|truncatechars:60 }}</div>{% endif %}
-                        </td>
-                        {% for k in b.kolom_isi %}
-                        <td class="text-end kwh-mono">
-                            {% if k.stand is not None %}{{ k.stand|floatformat:3 }}{% else %}<span class="text-muted">—</span>{% endif %}
-                            {% if k.primer is not None %}
-                            <span class="kwh-selisih {% if k.turun %}text-danger{% else %}text-success{% endif %}">
-                                {% if not k.turun %}+{% endif %}{{ k.primer|floatformat:2 }}
-                            </span>
-                            {% endif %}
-                        </td>
-                        {% endfor %}
-                        <td style="font-size:12.5px;">
-                            {% if b.dibaca_oleh %}{{ b.dibaca_oleh.get_full_name|default:b.dibaca_oleh.username }}{% else %}—{% endif %}
-                            {% if b.foto %}<a href="{{ b.foto.url }}" target="_blank" rel="noopener" class="ms-1" title="Foto layar meter"><i class="bi bi-image"></i></a>{% endif %}
-                        </td>
-                        <td class="text-end" style="white-space:nowrap;">
-                            <a href="{% url 'kwh_meter:pembacaan_edit' b.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Koreksi pembacaan"><i class="bi bi-pencil"></i></a>
-                            {% if bisa_hapus_baca %}
-                            <form method="post" action="{% url 'kwh_meter:pembacaan_hapus' b.pk %}" class="d-inline"
-                                  onsubmit="return confirmSubmit(this, 'Hapus permanen pembacaan ini? Tidak bisa dipulihkan.');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hapus permanen"><i class="bi bi-trash"></i></button>
-                            </form>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="{{ kolom|length|add:3 }}"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada pembacaan untuk meter ini.</div></td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        {% else %}
+        <div style="text-align:center;padding:28px 16px;color:#cbd5e1;font-size:13px;">
+            <i class="bi bi-images" style="font-size:28px;display:block;margin-bottom:6px;opacity:.5;"></i>
+            Belum ada foto peralatan
         </div>
-
-        {% if halaman.paginator.num_pages > 1 %}
-        <nav class="mt-3 d-flex justify-content-center">
-            <ul class="pagination pagination-sm mb-0">
-                {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ halaman.previous_page_number }}">&laquo; Lebih baru</a></li>{% endif %}
-                <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
-                {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="?page={{ halaman.next_page_number }}">Lebih lama &raquo;</a></li>{% endif %}
-            </ul>
-        </nav>
         {% endif %}
-        {% endif %} {# end pembacaan_aktif #}
     </div>
 </div>
 
+{% if pembacaan_aktif %}
+{# ── Input pembacaan stand ── #}
+<div class="card mb-3" id="input-baca">
+    <div class="card-body px-4 py-3">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="kd-bar" style="background:#f59e0b;"></span>
+            <span class="kd-seksi">Input Pembacaan Stand</span>
+        </div>
+        {% if terakhir %}
+        <div class="alert alert-light border py-2 mb-3" style="font-size:12.5px;">
+            Pembacaan terakhir <strong>{{ terakhir.waktu_baca|date:"d M Y H:i" }}</strong>:
+            {% for k in terakhir.kolom_isi %}{% if k.stand is not None %}<span class="me-2">{{ k.label }} <span class="kwh-mono fw-semibold">{{ k.stand|floatformat:3 }}</span></span>{% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        <form method="post" action="{% url 'kwh_meter:pembacaan_tambah' meter.pk %}" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+            <div class="row g-3">
+                {% include 'kwh_meter/_field.html' with field=form_baca.waktu_baca kolom='col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.kwh_ekspor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.kwh_impor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.foto kolom='col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_ekspor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_impor kolom='col-6 col-md-4' %}
+                {% include 'kwh_meter/_field.html' with field=form_baca.catatan kolom='col-12' %}
+            </div>
+            <button type="submit" class="btn btn-warning btn-sm mt-3"><i class="bi bi-save me-1"></i>Simpan Pembacaan</button>
+            <span class="text-muted ms-2" style="font-size:12px;">Isi minimal satu stand. Angka diambil apa adanya dari layar meter.</span>
+        </form>
+    </div>
+</div>
+
+{# ── Riwayat pembacaan (bentuk "Riwayat Maintenance") ── #}
+<div class="table-card mt-3">
+    <div class="table-header" style="display:flex;align-items:center;justify-content:space-between;">
+        <h6 class="mb-0"><i class="bi bi-clock-history me-1" style="color:#3b82f6;"></i>Riwayat Pembacaan <span class="text-muted fw-normal">({{ jml_baca }})</span></h6>
+        <span class="text-muted" style="font-size:11.5px;">
+            {% if faktor_satu %}Selisih = stand sekarang − stand sebelumnya
+            {% else %}Pemakaian = selisih stand × faktor kali {{ meter.faktor_kali|floatformat:"-4" }}{% endif %}
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table mb-0 kd-riwayat" style="border-collapse:separate;border-spacing:0;">
+            <thead>
+                <tr>
+                    <th>Waktu Baca</th>
+                    {% for c in kolom %}<th class="text-end">{{ c.label }}</th>{% endfor %}
+                    <th>Oleh</th>
+                    <th class="text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b in baris %}
+            <tr class="{% if b.stand_turun %}kwh-turun{% endif %}">
+                <td style="white-space:nowrap;">
+                    <div style="font-size:13px;font-weight:600;color:#1e293b;">{{ b.waktu_baca|date:"d M Y" }}</div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:2px;"><i class="bi bi-clock" style="font-size:10px;"></i> {{ b.waktu_baca|date:"H:i" }}</div>
+                    {% if b.stand_turun %}<div class="text-warning-emphasis" style="font-size:11px;"><i class="bi bi-exclamation-triangle me-1"></i>Stand turun — periksa input / meter diganti</div>{% endif %}
+                    {% if b.catatan %}<div class="text-muted" style="font-size:11.5px;">{{ b.catatan|truncatechars:60 }}</div>{% endif %}
+                </td>
+                {% for k in b.kolom_isi %}
+                <td class="text-end kwh-mono">
+                    {% if k.stand is not None %}{{ k.stand|floatformat:3 }}{% else %}<span class="text-muted">—</span>{% endif %}
+                    {% if k.primer is not None %}
+                    <span class="kwh-selisih {% if k.turun %}text-danger{% else %}text-success{% endif %}">{% if not k.turun %}+{% endif %}{{ k.primer|floatformat:2 }}</span>
+                    {% endif %}
+                </td>
+                {% endfor %}
+                <td style="font-size:12.5px;">
+                    {% if b.dibaca_oleh %}<i class="bi bi-person" style="font-size:10px;"></i> {{ b.dibaca_oleh.get_full_name|default:b.dibaca_oleh.username }}{% else %}—{% endif %}
+                    {% if b.foto %}<a href="{{ b.foto.url }}" data-lightbox="{{ b.foto.url }}" class="ms-1" title="Foto layar meter"><i class="bi bi-image"></i></a>{% endif %}
+                </td>
+                <td class="text-center" style="white-space:nowrap;">
+                    <a href="{% url 'kwh_meter:pembacaan_edit' b.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Koreksi pembacaan"><i class="bi bi-pencil"></i></a>
+                    {% if bisa_hapus_baca %}
+                    <form method="post" action="{% url 'kwh_meter:pembacaan_hapus' b.pk %}" class="d-inline"
+                          onsubmit="return confirmSubmit(this, 'Hapus permanen pembacaan ini? Tidak bisa dipulihkan.');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hapus permanen"><i class="bi bi-trash"></i></button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="{{ kolom|length|add:3 }}"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada pembacaan untuk meter ini.</div></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if halaman.paginator.num_pages > 1 %}
+<nav class="mt-3 d-flex justify-content-center">
+    <ul class="pagination pagination-sm mb-0">
+        {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ halaman.previous_page_number }}">&laquo; Lebih baru</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+        {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="?page={{ halaman.next_page_number }}">Lebih lama &raquo;</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endif %} {# end pembacaan_aktif #}
+
+{# ── Lightbox (sama dengan Device Detail) ── #}
+<div id="lightbox"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:9999;align-items:center;justify-content:center;">
+    <img id="lightbox-img" src="" alt="" style="max-width:92vw;max-height:92vh;border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,0.5);">
+    <button type="button" style="position:fixed;top:18px;right:22px;background:none;border:none;color:#fff;font-size:28px;">✕</button>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    // Semua perilaku lewat atribut data-* + satu pendengar klik. Tautan foto
+    // tetap <a href> biasa, jadi kalau skrip ini gagal jalan foto tetap bisa
+    // dibuka di tab baru dan tombol Kembali tetap menuju daftar.
+    var lb = document.getElementById('lightbox');
+    var lbImg = document.getElementById('lightbox-img');
+    function bukaLightbox(url) { lbImg.src = url; lb.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+    function tutupLightbox() { lb.style.display = 'none'; lbImg.src = ''; document.body.style.overflow = ''; }
+
+    var formUnggah = document.getElementById('foto-unggah');
+    function aturUnggah(buka) {
+        formUnggah.style.display = buka ? 'block' : 'none';
+        document.getElementById('unggah-ikon').className = buka ? 'bi bi-x-circle' : 'bi bi-plus-circle';
+        document.getElementById('unggah-label').textContent = buka ? 'Tutup' : 'Upload Foto';
+    }
+
+    document.addEventListener('click', function (e) {
+        var el = e.target.closest('[data-lightbox]');
+        if (el) { e.preventDefault(); bukaLightbox(el.getAttribute('data-lightbox')); return; }
+        if (e.target.closest('#lightbox')) { tutupLightbox(); return; }
+
+        if (e.target.closest('[data-toggle-unggah]')) { aturUnggah(formUnggah.style.display === 'none'); return; }
+        if (e.target.closest('[data-buka-unggah]')) {
+            e.preventDefault(); aturUnggah(true);
+            document.getElementById('foto').scrollIntoView({behavior: 'smooth', block: 'start'});
+            return;
+        }
+
+        var thumb = e.target.closest('#fotoThumbs [data-slide]');
+        if (thumb && window.bootstrap) {
+            bootstrap.Carousel.getOrCreateInstance(document.getElementById('fotoCarousel'))
+                .to(parseInt(thumb.getAttribute('data-slide'), 10));
+            return;
+        }
+
+        var kembali = e.target.closest('[data-kembali]');
+        if (kembali && document.referrer && document.referrer.indexOf(location.origin) === 0
+                && document.referrer !== location.href) {
+            e.preventDefault(); history.back();
+        }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutupLightbox(); });
+
+    var carousel = document.getElementById('fotoCarousel');
+    if (carousel) {
+        carousel.addEventListener('slid.bs.carousel', function (e) {
+            document.querySelectorAll('#fotoThumbs [data-slide]').forEach(function (t, i) {
+                t.style.borderColor = i === e.to ? '#3b82f6' : 'transparent';
+                t.style.opacity = i === e.to ? '1' : '0.55';
+            });
+        });
+    }
+
+    // Pratinjau foto yang dipilih sebelum diunggah.
+    var input = formUnggah.querySelector('input[type=file]');
+    var pratinjau = document.getElementById('foto-pratinjau');
+    if (input) {
+        input.addEventListener('change', function () {
+            pratinjau.querySelectorAll('img').forEach(function (img) { URL.revokeObjectURL(img.src); });
+            pratinjau.innerHTML = '';
+            Array.prototype.forEach.call(input.files, function (f) {
+                if (!/^image\//.test(f.type)) return;
+                var img = document.createElement('img');
+                img.src = URL.createObjectURL(f);
+                img.title = f.name;
+                pratinjau.appendChild(img);
+            });
+        });
+    }
+})();
+</script>
 {% endblock %}

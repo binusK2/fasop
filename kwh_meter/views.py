@@ -329,18 +329,66 @@ def meter_edit(request, hid):
     })
 
 
+# Palet halaman detail — sama dengan Device Detail (Peralatan), supaya dua
+# halaman aset terbaca seragam bagi Teknisi yang membuka keduanya.
+GAYA_STATUS = {
+    'operasi':       {'bg': '#dcfce7', 'fg': '#065f46', 'border': '#a7f3d0', 'titik': '#10b981'},
+    'gangguan':      {'bg': '#fee2e2', 'fg': '#991b1b', 'border': '#fca5a5', 'titik': '#ef4444'},
+    'tidak_operasi': {'bg': '#f1f5f9', 'fg': '#475569', 'border': '#e2e8f0', 'titik': '#94a3b8'},
+}
+# Kartu Status Tera memakai bentuk kartu Health Index di Device Detail.
+KATEGORI_TERA = {
+    'lewat':  {'label': 'Lewat jadwal tera', 'ikon': 'bi-exclamation-octagon-fill',
+               'bg': '#fef2f2', 'border': '#fecaca', 'aksen': '#ef4444', 'warna': '#991b1b'},
+    'segera': {'label': 'Segera jatuh tempo tera', 'ikon': 'bi-hourglass-split',
+               'bg': '#fffbeb', 'border': '#fde68a', 'aksen': '#f59e0b', 'warna': '#92400e'},
+    'ok':     {'label': 'Masa tera berlaku', 'ikon': 'bi-patch-check-fill',
+               'bg': '#f0fdf4', 'border': '#bbf7d0', 'aksen': '#22c55e', 'warna': '#166534'},
+    '':       {'label': 'Jadwal tera belum diisi', 'ikon': 'bi-question-circle',
+               'bg': '#f8fafc', 'border': '#e2e8f0', 'aksen': '#94a3b8', 'warna': '#475569'},
+}
+
+
+def _angka(d):
+    """Decimal tanpa nol di belakang koma: 3000000.0000 → '3000000', 1.7320 → '1.732'."""
+    s = format(d, 'f')
+    return s.rstrip('0').rstrip('.') if '.' in s else s
+
+
 @login_required
 @require_can_kelola_kwh
 def meter_detail(request, hid):
     meter = get_object_or_404(
         KwhMeter.objects.select_related('lokasi', 'lokasi__branch', 'created_by', 'pemilik'),
         pk=hid, is_deleted=False)
+    hari_ini = timezone.localdate()
+    foto_list = list(meter.foto_set.filter(is_deleted=False).select_related('diunggah_oleh'))
+    umur = None
+    if meter.tahun_pasang and meter.tahun_pasang <= hari_ini.year:
+        umur = hari_ini.year - meter.tahun_pasang
     konteks = {
         'meter': meter,
-        'foto_list': meter.foto_set.filter(is_deleted=False).select_related('diunggah_oleh'),
+        'foto_list': foto_list,
         'form_foto': FotoUnggahForm(),
         'saran_keterangan_foto': FotoKwhMeter.SARAN_KETERANGAN,
         'pembacaan_aktif': pembacaan_aktif(),
+        'gaya_status': GAYA_STATUS.get(meter.status_operasi, GAYA_STATUS['tidak_operasi']),
+        'tera': KATEGORI_TERA[meter.status_tera],
+        'sisa_hari_tera': (meter.tera_berikutnya - hari_ini).days if meter.tera_berikutnya else None,
+        'hari_tera_abs': abs((meter.tera_berikutnya - hari_ini).days) if meter.tera_berikutnya else None,
+        'umur': umur,
+        'pernah_diubah': meter.updated_at - meter.created_at > timedelta(minutes=1),
+        'spesifikasi': [
+            ('Jenis Meter', meter.get_jenis_meter_display()),
+            ('Fasa', meter.get_fasa_display()),
+            ('Kelas Akurasi', meter.kelas_akurasi),
+            ('Tegangan Nominal', meter.tegangan_nominal),
+            ('Arus Nominal', meter.arus_nominal),
+            ('Rasio CT', meter.rasio_ct),
+            ('Rasio PT', meter.rasio_pt),
+            ('Faktor Kali', _angka(meter.faktor_kali)),
+            ('Konstanta', meter.konstanta),
+        ],
     }
     if not konteks['pembacaan_aktif']:
         return render(request, 'kwh_meter/meter_detail.html', konteks)

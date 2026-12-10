@@ -379,6 +379,15 @@ tuple itu. Yang perlu diketahui saat mengubahnya:
 - "Belum dibaca bulan ini" = meter **operasi** tanpa pembacaan sejak tanggal 1
   bulan berjalan (zona waktu lokal). Dashboard dan filter daftar `?baca=belum`
   memakai definisi yang sama.
+- **Halaman detail meter sengaja meniru Device Detail** (`devices/device_detail.html`):
+  bar aksi + modal hapus, tiga kolom (foto carousel + ringkas / tabel identitas /
+  keterangan + kartu Status Tera berbentuk kartu Health Index), kotak
+  "Spesifikasi Meter", galeri foto berbentuk "Eviden Tambahan". Teknisi membuka
+  keduanya bergantian (permintaan pengguna, Des 2026), jadi perubahan tata letak
+  di salah satunya sebaiknya diikuti di yang lain. Palet status/tera di
+  `views.GAYA_STATUS`/`KATEGORI_TERA`; lightbox, carousel, dan form unggah
+  memakai atribut `data-*` + satu pendengar klik, dan foto tetap `<a href>` biasa
+  sehingga tetap bisa dibuka kalau skripnya gagal.
 
 **Pembacaan stand sementara disembunyikan** (permintaan pengguna, Des 2026):
 `KWH_PEMBACAAN_AKTIF` di `.env`, bawaan `False`. Satu-satunya pembacanya
