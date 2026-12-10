@@ -7,7 +7,14 @@
     .kwh-kartu { background:#fff; border:1px solid var(--border-color); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
     .kwh-kartu h6 { font-size:14px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:6px; }
     .kwh-spek { display:grid; grid-template-columns: 1fr 1fr; gap:12px 16px; }
-    .kwh-foto { width:100%; max-height:240px; object-fit:cover; border-radius:10px; border:1px solid var(--border-color); }
+    .kwh-galeri { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
+    .kwh-galeri figure { position:relative; margin:0; border:1px solid var(--border-color); border-radius:10px; overflow:hidden; background:#f8fafc; }
+    .kwh-galeri img { display:block; width:100%; aspect-ratio: 4 / 3; object-fit:cover; }
+    .kwh-galeri figcaption { padding:6px 8px; font-size:12px; line-height:1.35; }
+    .kwh-galeri figcaption .meta { color:#94a3b8; font-size:11px; }
+    .kwh-galeri .hapus { position:absolute; top:6px; right:6px; margin:0; }
+    .kwh-galeri .hapus button { border:0; border-radius:6px; width:28px; height:28px; background:rgba(15,23,42,.6); color:#fff; font-size:13px; }
+    .kwh-galeri .hapus button:hover { background:#dc2626; }
     .kwh-selisih { font-size:11.5px; display:block; }
     .kwh-turun { background:#fff7ed; }
 </style>
@@ -46,13 +53,12 @@
     {# ── Kiri: identitas & spesifikasi ── #}
     <div class="col-lg-4">
         <div class="kwh-kartu">
-            {% if meter.foto %}
-            <a href="{{ meter.foto.url }}" target="_blank" rel="noopener"><img src="{{ meter.foto.url }}" alt="Foto {{ meter.nama }}" class="kwh-foto mb-3"></a>
-            {% endif %}
             <h6><i class="bi bi-info-circle text-primary"></i>Identitas</h6>
             <div class="kwh-spek">
                 <div><div class="kwh-label">Lokasi</div><div class="kwh-nilai">{{ meter.lokasi.nama }}</div></div>
                 <div><div class="kwh-label">Branch</div><div class="kwh-nilai">{{ meter.lokasi.branch.nama|default:"—" }}</div></div>
+                <div style="grid-column: span 2;"><div class="kwh-label">Pemilik Aset</div>
+                    <div class="kwh-nilai">{% if meter.pemilik %}{{ meter.pemilik.nama }}{% if meter.pemilik.keterangan %} <span class="text-muted" style="font-size:12px;">— {{ meter.pemilik.keterangan }}</span>{% endif %}{% else %}<span class="text-muted">Belum ditentukan</span>{% endif %}</div></div>
                 <div><div class="kwh-label">Nomor / ID</div><div class="kwh-nilai kwh-mono">{{ meter.nomor_meter|default:"—" }}</div></div>
                 <div><div class="kwh-label">Media Baca</div><div class="kwh-nilai">{{ meter.get_komunikasi_display }}</div></div>
                 <div><div class="kwh-label">Merk</div><div class="kwh-nilai">{{ meter.merk }}</div></div>
@@ -97,8 +103,53 @@
         </div>
     </div>
 
-    {# ── Kanan: input & riwayat pembacaan ── #}
+    {# ── Kanan: foto peralatan (+ pembacaan bila fiturnya aktif) ── #}
     <div class="col-lg-8">
+        <div class="kwh-kartu" id="foto">
+            <h6><i class="bi bi-images text-info"></i>Foto Peralatan <span class="text-muted fw-normal">({{ foto_list|length }})</span></h6>
+            {% if foto_list %}
+            <div class="kwh-galeri mb-3">
+                {% for f in foto_list %}
+                <figure>
+                    <a href="{{ f.foto.url }}" target="_blank" rel="noopener" title="Buka ukuran penuh">
+                        <img src="{{ f.url_kecil }}" alt="{{ f.keterangan|default:meter.nama }}" loading="lazy">
+                    </a>
+                    <figcaption>
+                        <div>{{ f.keterangan|default:"Tanpa keterangan" }}</div>
+                        <div class="meta">{{ f.diunggah_pada|date:"d M Y" }}{% if f.diunggah_oleh %} &middot; {{ f.diunggah_oleh.get_full_name|default:f.diunggah_oleh.username }}{% endif %}</div>
+                    </figcaption>
+                    <form method="post" action="{% url 'kwh_meter:foto_hapus' f.pk %}" class="hapus"
+                          onsubmit="return confirmSubmit(this, 'Hapus foto ini? Administrator masih bisa memulihkannya.');">
+                        {% csrf_token %}
+                        <button type="submit" title="Hapus foto"><i class="bi bi-trash"></i></button>
+                    </form>
+                </figure>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="kwh-kosong mb-2"><i class="bi bi-camera"></i>Belum ada foto peralatan.</div>
+            {% endif %}
+            <form method="post" action="{% url 'kwh_meter:foto_tambah' meter.pk %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label class="form-label kwh-label" for="{{ form_foto.foto.id_for_label }}">Tambah foto (bisa beberapa)</label>
+                        {{ form_foto.foto }}
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label kwh-label" for="{{ form_foto.keterangan.id_for_label }}">Keterangan</label>
+                        {{ form_foto.keterangan }}
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-upload me-1"></i>Unggah</button>
+                    </div>
+                </div>
+                <div class="form-text" style="font-size:11.5px;">JPG/PNG/WebP, maks 10 MB per foto, 10 foto sekali unggah. Keterangan berlaku untuk semua foto yang diunggah bersamaan.</div>
+                <datalist id="saran-ket-foto">{% for s in saran_keterangan_foto %}<option value="{{ s }}">{% endfor %}</datalist>
+            </form>
+        </div>
+
+        {% if pembacaan_aktif %}
         <div class="kwh-kartu" id="input-baca">
             <h6><i class="bi bi-pencil-square text-warning"></i>Input Pembacaan Stand</h6>
             {% if terakhir %}
@@ -191,6 +242,7 @@
             </ul>
         </nav>
         {% endif %}
+        {% endif %} {# end pembacaan_aktif #}
     </div>
 </div>
 

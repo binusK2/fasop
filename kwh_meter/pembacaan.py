@@ -6,9 +6,26 @@ tempat aturannya adalah modul ini, dipakai halaman detail meter. Kalau suatu
 saat dibutuhkan ekspor atau API, panggil fungsi yang sama supaya angka di layar
 dan di berkas tidak bisa berbeda.
 """
+from django.conf import settings
 from django.db.models import Count, Q
 
 from .models import PembacaanKwh
+
+
+def pembacaan_aktif():
+    """
+    Apakah fitur pembacaan stand ditampilkan (KWH_PEMBACAAN_AKTIF di .env).
+
+    Sementara dimatikan (bawaan False) atas permintaan pengguna: input &
+    riwayat pembacaan, progres "belum dibaca bulan ini", dan filternya hilang
+    dari semua halaman, dan URL pembacaan menjawab 404 supaya tidak ada data
+    yang masuk tanpa terlihat. Datanya sendiri tidak disentuh — menyalakannya
+    lagi cukup mengubah .env lalu restart.
+
+    Satu-satunya tempat membaca setting ini; jangan membaca settings langsung
+    di view/template, supaya tidak ada halaman yang tertinggal saat dinyalakan.
+    """
+    return bool(getattr(settings, 'KWH_PEMBACAAN_AKTIF', False))
 
 LABEL_STAND = {
     'kwh_ekspor':   ('kWh Ekspor', 'kWh'),

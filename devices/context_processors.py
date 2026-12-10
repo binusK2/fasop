@@ -158,12 +158,14 @@ def user_permissions(request):
             'user_is_opsis':          False,
             'user_is_meter':          False,
             'user_bisa_kelola_kwh':   False,
+            'kwh_pembacaan_aktif':    False,
         }
 
     from devices.permissions import (
         can_edit, can_delete, can_soft_delete, can_manage_lokasi,
         is_viewer_only, is_operator, is_dispatcher, is_meter, can_kelola_kwh,
     )
+    from kwh_meter.pembacaan import pembacaan_aktif as _kwh_pembacaan_aktif
     try:
         _is_opsis = request.user.profile.role == 'opsis'
     except Exception:
@@ -181,6 +183,9 @@ def user_permissions(request):
         # user_bisa_kelola_kwh memunculkan menu kWh Meter untuk Teknisi & superuser.
         'user_is_meter':          is_meter(request.user),
         'user_bisa_kelola_kwh':   can_kelola_kwh(request.user),
+        # Sidebar role Meter dirender di semua halaman (termasuk notifikasi),
+        # jadi saklar pembacaan kWh harus ikut context processor, bukan view.
+        'kwh_pembacaan_aktif':    _kwh_pembacaan_aktif(),
     }
 
 

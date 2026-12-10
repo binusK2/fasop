@@ -1,11 +1,13 @@
 from datetime import timedelta
 
 from django import forms
+from django.db import models
 from django.utils import timezone
 
 from devices.models import SiteLocation
 
-from .models import KwhMeter, PembacaanKwh
+from .foto import MultiFotoField
+from .models import FotoKwhMeter, KwhMeter, PembacaanKwh, PemilikAset
 
 
 def _gaya(form):
@@ -27,16 +29,36 @@ class KwhMeterForm(forms.ModelForm):
         empty_label='— Pilih lokasi —',
         help_text='Master lokasi yang sama dengan Peralatan.',
     )
+    pemilik = forms.ModelChoiceField(
+        queryset=PemilikAset.objects.none(),   # diisi di __init__
+        required=False,
+        label='Pemilik Aset',
+        empty_label='— Belum ditentukan —',
+        help_text='Aset ini dimiliki oleh siapa. Pilihannya diatur Administrator di site admin.',
+    )
+    # Bukan field model: berkasnya disimpan sebagai FotoKwhMeter oleh view
+    # (kwh_meter.foto.simpan_foto) setelah meternya tersimpan.
+    foto_baru = MultiFotoField(
+        label='Foto Peralatan',
+        help_text='Bisa pilih beberapa sekaligus (JPG/PNG/WebP, maks 10 MB per foto). '
+                  'Foto yang sudah ada dikelola di halaman detail.',
+    )
+    keterangan_foto = forms.CharField(
+        max_length=200, required=False, label='Keterangan Foto',
+        help_text='Berlaku untuk semua foto yang dipilih di atas.',
+        widget=forms.TextInput(attrs={'list': 'saran-ket-foto',
+                                      'placeholder': 'mis. Tampak depan'}),
+    )
 
     class Meta:
         model = KwhMeter
         fields = [
-            'lokasi', 'nama', 'fungsi', 'status_operasi', 'nomor_meter',
+            'lokasi', 'nama', 'pemilik', 'fungsi', 'status_operasi', 'nomor_meter',
             'merk', 'tipe', 'serial_number', 'jenis_meter', 'fasa', 'kelas_akurasi',
             'tegangan_nominal', 'arus_nominal', 'rasio_ct', 'rasio_pt', 'faktor_kali',
             'konstanta', 'komunikasi',
             'tahun_pasang', 'tanggal_tera', 'tera_berikutnya', 'nomor_segel',
-            'keterangan', 'foto',
+            'keterangan',
         ]
         widgets = {
             'tanggal_tera': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
@@ -52,6 +74,15 @@ class KwhMeterForm(forms.ModelForm):
         # TomSelect (base.html) memasang pencarian ke .select-lokasi.
         self.fields['lokasi'].widget.attrs['class'] = 'form-select form-select-sm select-lokasi'
         self.fields['kelas_akurasi'].choices = [('', '—')] + list(KwhMeter.KELAS_CHOICES)
+        # Hanya pemilik aktif yang ditawarkan, tapi pemilik lama yang sudah
+        # dinonaktifkan tetap terpilih saat meternya diedit — kalau tidak,
+        # menyimpan form akan diam-diam mengosongkan pemiliknya.
+        pemilik = PemilikAset.objects.filter(aktif=True)
+        if self.instance.pk and self.instance.pemilik_id:
+            pemilik = PemilikAset.objects.filter(
+                models.Q(aktif=True) | models.Q(pk=self.instance.pemilik_id))
+        self.fields['pemilik'].queryset = pemilik.order_by('urutan', 'nama')
+        self.saran_keterangan_foto = FotoKwhMeter.SARAN_KETERANGAN
 
     def clean_serial_number(self):
         sn = (self.cleaned_data.get('serial_number') or '').strip()

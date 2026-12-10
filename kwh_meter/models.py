@@ -24,9 +24,24 @@ def _bersih(teks, bawaan):
 
 
 def foto_meter_upload(instance, filename):
+    # Tidak dipakai lagi oleh model (KwhMeter.foto dipindah ke FotoKwhMeter),
+    # tapi migrasi 0001 merujuknya — jangan dihapus.
     ext = os.path.splitext(filename)[1].lower() or '.jpg'
     tgl = timezone.localtime(timezone.now()).strftime('%Y%m%d_%H%M%S')
     return f'kwh_meter/aset/{_bersih(instance.nama, "KWH")}_{tgl}{ext}'
+
+
+def foto_aset_upload(instance, filename):
+    ext = os.path.splitext(filename)[1].lower() or '.jpg'
+    tgl = timezone.localtime(timezone.now()).strftime('%Y%m%d_%H%M%S')
+    nama = instance.meter.nama if instance.meter_id else 'KWH'
+    return f'kwh_meter/foto/{_bersih(nama, "KWH")}_{tgl}{ext}'
+
+
+def foto_aset_thumb_upload(instance, filename):
+    tgl = timezone.localtime(timezone.now()).strftime('%Y%m%d_%H%M%S')
+    nama = instance.meter.nama if instance.meter_id else 'KWH'
+    return f'kwh_meter/foto/kecil/{_bersih(nama, "KWH")}_{tgl}.jpg'
 
 
 def foto_baca_upload(instance, filename):
@@ -34,6 +49,32 @@ def foto_baca_upload(instance, filename):
     tgl = timezone.localtime(timezone.now()).strftime('%Y%m%d_%H%M%S')
     nama = instance.meter.nama if instance.meter_id else 'KWH'
     return f'kwh_meter/baca/{_bersih(nama, "KWH")}_{tgl}{ext}'
+
+
+
+class PemilikAset(models.Model):
+    """
+    Pilihan "aset ini dimiliki oleh siapa" untuk kWh Meter.
+
+    Daftarnya diisi Administrator di site admin (kWh Meter → Pemilik Aset),
+    bukan di kode — menambah pemilik baru tidak butuh migrasi maupun deploy.
+    Pemilik yang tidak dipakai lagi cukup dinonaktifkan: ia hilang dari form,
+    tapi meter yang sudah menunjuknya tetap menampilkan namanya.
+    """
+    nama = models.CharField(max_length=150, unique=True, verbose_name='Nama Pemilik')
+    keterangan = models.CharField(max_length=255, blank=True, verbose_name='Keterangan')
+    urutan = models.PositiveIntegerField(default=0, verbose_name='Urutan Tampil',
+                                         help_text='Angka kecil tampil lebih dulu di pilihan form.')
+    aktif = models.BooleanField(default=True, verbose_name='Aktif',
+                                help_text='Hilangkan centang supaya tidak muncul lagi di form.')
+
+    class Meta:
+        verbose_name = 'Pemilik Aset'
+        verbose_name_plural = 'Pemilik Aset'
+        ordering = ['urutan', 'nama']
+
+    def __str__(self):
+        return self.nama
 
 
 class KwhMeter(models.Model):
@@ -99,6 +140,11 @@ class KwhMeter(models.Model):
         max_length=150, verbose_name='Nama / Bay',
         help_text='Contoh: kWh Meter Penghantar Tello - Sungguminasa 1',
     )
+    pemilik = models.ForeignKey(
+        PemilikAset, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='kwh_meter_set', verbose_name='Pemilik Aset',
+        help_text='Aset ini dimiliki oleh siapa. Pilihannya diatur Administrator di site admin.',
+    )
     fungsi = models.CharField(max_length=20, choices=FUNGSI_CHOICES, default='transaksi',
                               db_index=True, verbose_name='Fungsi')
     nomor_meter = models.CharField(max_length=60, blank=True, verbose_name='Nomor / ID Meter',
@@ -135,7 +181,6 @@ class KwhMeter(models.Model):
     status_operasi = models.CharField(max_length=20, choices=STATUS_CHOICES, default='operasi',
                                       db_index=True, verbose_name='Status Operasi')
     keterangan = models.TextField(blank=True, verbose_name='Keterangan')
-    foto = models.ImageField(upload_to=foto_meter_upload, null=True, blank=True, verbose_name='Foto')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -176,6 +221,51 @@ class KwhMeter(models.Model):
     @property
     def status_warna(self):
         return {'operasi': 'success', 'gangguan': 'danger'}.get(self.status_operasi, 'secondary')
+
+
+class FotoKwhMeter(models.Model):
+    """
+    Foto peralatan kWh Meter (bisa banyak per meter: tampak depan, nameplate,
+    segel, wiring, ...).
+
+    Hapus dari halaman detail = SOFT DELETE, sama seperti devices.DeviceEviden:
+    berkasnya dibiarkan di disk supaya foto yang terhapus tidak sengaja bisa
+    dipulihkan dari site admin. Berkas (dan thumbnail-nya) baru dibuang saat
+    barisnya dihapus permanen — lihat kwh_meter/signals.py. Tidak ada manager
+    penyaring: query baru wajib menambah is_deleted=False sendiri.
+    """
+    # Saran isian keterangan di form (datalist) — teks tetap bebas.
+    SARAN_KETERANGAN = (
+        'Tampak depan', 'Nameplate / pelat nama', 'Layar meter', 'Segel',
+        'Terminal / wiring', 'Panel / lemari meter', 'CT / PT',
+    )
+
+    meter = models.ForeignKey(KwhMeter, on_delete=models.CASCADE, related_name='foto_set',
+                              verbose_name='kWh Meter')
+    foto = models.ImageField(upload_to=foto_aset_upload, verbose_name='Foto')
+    thumbnail = models.ImageField(upload_to=foto_aset_thumb_upload, null=True, blank=True,
+                                  editable=False)
+    keterangan = models.CharField(max_length=200, blank=True, verbose_name='Keterangan')
+    diunggah_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+', verbose_name='Diunggah oleh')
+    diunggah_pada = models.DateTimeField(auto_now_add=True, verbose_name='Diunggah pada')
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Foto kWh Meter'
+        verbose_name_plural = 'Foto kWh Meter'
+        ordering = ['diunggah_pada', 'pk']
+
+    def __str__(self):
+        return f'Foto {self.keterangan or self.pk} — {self.meter.nama}'
+
+    @property
+    def url_kecil(self):
+        """Thumbnail bila ada (galeri), kalau tidak foto aslinya."""
+        return (self.thumbnail or self.foto).url
 
 
 class PembacaanKwh(models.Model):

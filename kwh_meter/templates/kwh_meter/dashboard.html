@@ -29,7 +29,18 @@
     .kwh-legend li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
     .kwh-legend .titik { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
     .kwh-legend .n { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-weight: 600; }
-    @media (max-width: 575px) { .kwh-tera { grid-template-columns: 1fr; } }
+    .kwh-pemilik { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
+    .kwh-pemilik li + li { margin-top: 10px; }
+    .kwh-pemilik .baris { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .kwh-pemilik .n { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+    .kwh-pemilik .bar { height: 7px; border-radius: 4px; background: #f1f5f9; overflow: hidden; }
+    .kwh-pemilik .bar > div { height: 100%; background: #0ea5e9; }
+    .kwh-pemilik .kosong .bar > div { background: #cbd5e1; }
+    .kwh-foto-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px; }
+    .kwh-foto-mini a { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color); text-decoration: none; color: inherit; }
+    .kwh-foto-mini img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+    .kwh-foto-mini span { display: block; padding: 3px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 575px) { .kwh-tera { grid-template-columns: 1fr; } .kwh-foto-mini { grid-template-columns: repeat(2, 1fr); } }
 </style>
 {% endblock %}
 
@@ -38,7 +49,7 @@
 <div class="kwh-hero">
     <div>
         <h2><i class="bi bi-lightning-charge-fill me-1"></i>Aset kWh Meter</h2>
-        <p>{{ total }} meter di {{ jml_lokasi }} lokasi &middot; pembacaan {{ bulan_ini }}</p>
+        <p>{{ total }} meter di {{ jml_lokasi }} lokasi{% if pembacaan_aktif %} &middot; pembacaan {{ bulan_ini }}{% endif %}</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-outline-light btn-sm">
@@ -82,9 +93,10 @@
     </div>
 </div>
 
-{# ── Pembacaan bulan ini & masa tera ── #}
+{# ── Pembacaan bulan ini (bila aktif), kelengkapan foto & masa tera ── #}
 <div class="row g-3 mb-3">
-    <div class="col-lg-6">
+    {% if pembacaan_aktif %}
+    <div class="col-lg-4">
         <div class="kwh-panel">
             <h6><i class="bi bi-clipboard-data text-warning"></i>Pembacaan {{ bulan_ini }}</h6>
             <div class="d-flex align-items-end justify-content-between mb-2">
@@ -106,7 +118,28 @@
             {% endif %}
         </div>
     </div>
-    <div class="col-lg-6">
+    {% endif %}
+    <div class="{% if pembacaan_aktif %}col-lg-4{% else %}col-lg-6{% endif %}">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-images text-info"></i>Kelengkapan Foto</h6>
+            <div class="d-flex align-items-end justify-content-between mb-2">
+                <div>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;">{{ ada_foto }}</span>
+                    <span class="text-muted" style="font-size:13px;">/ {{ total }} meter sudah punya foto</span>
+                </div>
+                <span class="fw-bold" style="font-size:15px;">{{ pct_foto }}%</span>
+            </div>
+            <div class="kwh-progress mb-3"><div style="width:{{ pct_foto }}%;"></div></div>
+            {% if tanpa_foto %}
+            <a href="{% url 'kwh_meter:meter_list' %}?foto=belum" class="btn btn-outline-info btn-sm">
+                <i class="bi bi-camera me-1"></i>{{ tanpa_foto }} meter belum ada foto
+            </a>
+            {% elif total %}
+            <span class="text-success" style="font-size:13px;"><i class="bi bi-check2-all me-1"></i>Semua meter sudah punya foto.</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="{% if pembacaan_aktif %}col-lg-4{% else %}col-lg-6{% endif %}">
         <div class="kwh-panel">
             <h6><i class="bi bi-patch-check text-primary"></i>Masa Tera</h6>
             <div class="kwh-tera">
@@ -126,13 +159,13 @@
 
 {# ── Komposisi ── #}
 <div class="row g-3 mb-3">
-    <div class="col-lg-6">
+    <div class="col-lg-4">
         <div class="kwh-panel">
             <h6><i class="bi bi-pie-chart text-secondary"></i>Komposisi per Fungsi</h6>
             {% if per_fungsi %}
             <div class="row g-2 align-items-center">
-                <div class="col-sm-6"><div class="kwh-chart"><canvas id="chart-fungsi"></canvas></div></div>
-                <div class="col-sm-6">
+                <div class="col-sm-6 col-lg-12"><div class="kwh-chart" style="height:170px;"><canvas id="chart-fungsi"></canvas></div></div>
+                <div class="col-sm-6 col-lg-12">
                     <ul class="kwh-legend">
                         {% for r in per_fungsi %}
                         <li>
@@ -149,7 +182,33 @@
             {% endif %}
         </div>
     </div>
-    <div class="col-lg-6">
+    <div class="col-lg-4">
+        <div class="kwh-panel">
+            <h6><i class="bi bi-building text-info"></i>Kepemilikan Aset</h6>
+            {% if per_pemilik %}
+            <ul class="kwh-pemilik">
+                {% for r in per_pemilik %}
+                <li class="{% if not r.id %}kosong{% endif %}">
+                    <div class="baris">
+                        <a href="{% url 'kwh_meter:meter_list' %}?pemilik={% if r.id %}{{ r.id }}{% else %}kosong{% endif %}"
+                           class="text-reset text-decoration-none {% if not r.id %}text-muted{% endif %}">{{ r.nama }}</a>
+                        <span class="n">{{ r.total }} <span class="text-muted fw-normal">({{ r.pct }}%)</span></span>
+                    </div>
+                    <div class="bar"><div style="width:{{ r.pct }}%;"></div></div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.</div>
+            {% endif %}
+            {% if user.is_superuser %}
+            <div class="mt-3" style="font-size:11.5px;">
+                <a href="{% url 'admin:kwh_meter_pemilikaset_changelist' %}" class="text-decoration-none"><i class="bi bi-gear me-1"></i>Atur pilihan pemilik</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-4">
         <div class="kwh-panel">
             <h6><i class="bi bi-bar-chart text-secondary"></i>Merk Terbanyak</h6>
             {% if per_merk %}
@@ -165,7 +224,7 @@
 <div class="table-card mb-3">
     <div class="table-header">
         <h6><i class="bi bi-geo-alt me-1"></i>Rekap per Lokasi</h6>
-        <span class="text-muted" style="font-size:12px;">Belum dibaca = meter operasi tanpa pembacaan di {{ bulan_ini }}</span>
+        {% if pembacaan_aktif %}<span class="text-muted" style="font-size:12px;">Belum dibaca = meter operasi tanpa pembacaan di {{ bulan_ini }}</span>{% endif %}
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -176,7 +235,7 @@
                     <th class="text-end">Jumlah</th>
                     <th class="text-end">Operasi</th>
                     <th class="text-end">Gangguan</th>
-                    <th class="text-end">Belum Dibaca</th>
+                    {% if pembacaan_aktif %}<th class="text-end">Belum Dibaca</th>{% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -187,14 +246,16 @@
                 <td class="text-end kwh-mono">{{ r.total }}</td>
                 <td class="text-end kwh-mono">{{ r.operasi }}</td>
                 <td class="text-end kwh-mono">{% if r.gangguan %}<span class="text-danger fw-bold">{{ r.gangguan }}</span>{% else %}0{% endif %}</td>
+                {% if pembacaan_aktif %}
                 <td class="text-end kwh-mono">
                     {% if r.belum_baca %}
                     <a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ r.lokasi_id }}&baca=belum" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none">{{ r.belum_baca }}</a>
                     {% else %}<span class="text-success"><i class="bi bi-check2"></i></span>{% endif %}
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
-            <tr><td colspan="6"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.
+            <tr><td colspan="{% if pembacaan_aktif %}6{% else %}5{% endif %}"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.
                 <a href="{% url 'kwh_meter:meter_create' %}">Tambahkan yang pertama</a>.</div></td></tr>
             {% endfor %}
             </tbody>
@@ -229,6 +290,23 @@
         </div>
     </div>
     <div class="col-lg-6">
+        {% if not pembacaan_aktif %}
+        <div class="table-card h-100">
+            <div class="table-header"><h6><i class="bi bi-images me-1"></i>Foto Terbaru</h6></div>
+            {% if foto_terbaru %}
+            <div class="kwh-foto-mini">
+                {% for f in foto_terbaru %}
+                <a href="{% url 'kwh_meter:meter_detail' f.meter_id %}#foto" title="{{ f.meter.nama }} — {{ f.keterangan|default:'tanpa keterangan' }}">
+                    <img src="{{ f.url_kecil }}" alt="{{ f.meter.nama }}" loading="lazy">
+                    <span>{{ f.meter.nama }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="kwh-kosong"><i class="bi bi-camera"></i>Belum ada foto peralatan.</div>
+            {% endif %}
+        </div>
+        {% else %}
         <div class="table-card h-100">
             <div class="table-header"><h6><i class="bi bi-clock-history me-1"></i>Pembacaan Terbaru</h6></div>
             <div class="table-responsive">
@@ -249,6 +327,7 @@
                 </table>
             </div>
         </div>
+        {% endif %}
     </div>
 </div>
 

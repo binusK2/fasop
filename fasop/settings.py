@@ -648,3 +648,9 @@ DCMON_MSSQL_TABLE   = config('DCMON_MSSQL_TABLE', default='dbo.SYS_DCMON')
 DCMON_RETENSI_HARI  = config('DCMON_RETENSI_HARI', default=30, cast=int)   # riwayat SnapDcmon
 DCMON_REFRESH_DETIK = config('DCMON_REFRESH_DETIK', default=5, cast=int)   # auto-refresh halaman
 
+# -------------------------------------------------------------------
+# kWh Meter (kwh_meter/) — fitur pembacaan stand sementara disembunyikan.
+# False = input & riwayat pembacaan, progres "belum dibaca", dan filternya
+# hilang dari semua halaman, URL pembacaan 404. Data lama tidak disentuh.
+# -------------------------------------------------------------------
+KWH_PEMBACAAN_AKTIF = config('KWH_PEMBACAAN_AKTIF', default=False, cast=bool)

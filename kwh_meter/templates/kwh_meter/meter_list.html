@@ -12,6 +12,7 @@
         <div style="font-size:12.5px;color:#64748b;margin-top:2px;">
             {{ jumlah }} meter{% if ada_filter %} sesuai penyaring{% endif %}
             {% if f.baca == 'belum' %}&middot; belum dibaca sejak {{ label_awal_bulan }}{% endif %}
+            {% if f.foto == 'belum' %}&middot; belum ada foto{% endif %}
         </div>
     </div>
     <div class="d-flex gap-2">
@@ -41,7 +42,15 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-6 col-md-3 col-xl-2">
+            <div class="col-12 col-md-6 col-xl-3">
+                <label class="form-label kwh-label">Pemilik Aset</label>
+                <select name="pemilik" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    {% for p in pemilik_list %}<option value="{{ p.id }}" {% if f.pemilik == p.id|stringformat:"s" %}selected{% endif %}>{{ p.nama }}{% if not p.aktif %} (nonaktif){% endif %}</option>{% endfor %}
+                    <option value="kosong" {% if f.pemilik == 'kosong' %}selected{% endif %}>Belum ditentukan</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-6 col-xl-3">
                 <label class="form-label kwh-label">Fungsi</label>
                 <select name="fungsi" class="form-select form-select-sm">
                     <option value="">Semua</option>
@@ -64,7 +73,16 @@
                     <option value="kosong" {% if f.tera == 'kosong' %}selected{% endif %}>Belum diisi</option>
                 </select>
             </div>
-            <div class="col-6 col-md-3 col-xl-3">
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label kwh-label">Foto</label>
+                <select name="foto" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    <option value="ada" {% if f.foto == 'ada' %}selected{% endif %}>Sudah ada foto</option>
+                    <option value="belum" {% if f.foto == 'belum' %}selected{% endif %}>Belum ada foto</option>
+                </select>
+            </div>
+            {% if pembacaan_aktif %}
+            <div class="col-6 col-md-3 col-xl-2">
                 <label class="form-label kwh-label">Dibaca bulan ini</label>
                 <select name="baca" class="form-select form-select-sm">
                     <option value="">Semua</option>
@@ -72,6 +90,7 @@
                     <option value="sudah" {% if f.baca == 'sudah' %}selected{% endif %}>Sudah dibaca</option>
                 </select>
             </div>
+            {% endif %}
             <div class="col-12 col-xl-auto d-flex gap-2">
                 <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Terapkan</button>
                 {% if ada_filter %}<a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>{% endif %}
@@ -92,8 +111,11 @@
                     <th>Serial</th>
                     <th>Status</th>
                     <th>Tera Berikutnya</th>
+                    <th class="text-center">Foto</th>
+                    {% if pembacaan_aktif %}
                     <th>Pembacaan Terakhir</th>
                     <th></th>
+                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -103,7 +125,10 @@
                     <a href="{% url 'kwh_meter:meter_detail' m.pk %}" class="fw-semibold text-decoration-none">{{ m.nama }}</a>
                     {% if m.nomor_meter %}<div class="text-muted kwh-mono" style="font-size:11.5px;">{{ m.nomor_meter }}</div>{% endif %}
                 </td>
-                <td>{{ m.lokasi.nama }}</td>
+                <td>
+                    {{ m.lokasi.nama }}
+                    <div class="text-muted" style="font-size:11.5px;">{% if m.pemilik %}{{ m.pemilik.nama }}{% else %}Pemilik belum ditentukan{% endif %}</div>
+                </td>
                 <td>
                     <span class="kwh-badge-fungsi">
                         <span class="titik" style="background:{{ m.warna_fungsi }};"></span>
@@ -122,6 +147,12 @@
                         {% endwith %}
                     {% else %}<span class="text-muted">—</span>{% endif %}
                 </td>
+                <td class="text-center" style="white-space:nowrap;">
+                    {% if m.jml_foto %}
+                    <a href="{% url 'kwh_meter:meter_detail' m.pk %}#foto" class="text-decoration-none" title="{{ m.jml_foto }} foto"><i class="bi bi-camera"></i> {{ m.jml_foto }}</a>
+                    {% else %}<span class="text-muted" title="Belum ada foto">—</span>{% endif %}
+                </td>
+                {% if pembacaan_aktif %}
                 <td style="white-space:nowrap;font-size:12.5px;">
                     {% if m.baca_terakhir %}
                         <span class="{% if m.baca_terakhir < awal_bulan %}text-muted{% else %}text-success{% endif %}">{{ m.baca_terakhir|date:"d M Y H:i" }}</span>
@@ -132,9 +163,10 @@
                         <i class="bi bi-pencil-square"></i> Baca
                     </a>
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
-            <tr><td colspan="9">
+            <tr><td colspan="{% if pembacaan_aktif %}10{% else %}8{% endif %}">
                 <div class="kwh-kosong"><i class="bi bi-inbox"></i>
                     {% if ada_filter %}Tidak ada kWh Meter yang cocok dengan penyaring.{% else %}Belum ada kWh Meter terdaftar.{% endif %}
                 </div>

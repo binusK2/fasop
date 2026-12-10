@@ -69,7 +69,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `auditlog/` | Custom (not django-auditlog) superuser audit log; entries are created by explicit `log_action()` calls in views, not signals |
 | `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
-| `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, dan input pembacaan stand. Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
+| `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -274,6 +274,7 @@ API_KEY=              # For /api/v1/ integrations
 
 CSP_MODE=enforce      # enforce (default) | report-only | off — see "Header Keamanan" below
 PROXY_TEPERCAYA=127.0.0.1,::1   # proxy yang X-Forwarded-For-nya dipercaya (alamat/CIDR) — see "IP Klien" below
+KWH_PEMBACAAN_AKTIF=False   # kWh Meter: tampilkan input & riwayat pembacaan stand (sementara mati)
 HELPDESK_WA=6285156357878   # WhatsApp admin di landing page "/" — TERLIHAT PUBLIK; kosong = tombolnya hilang
 GOOGLE_SITE_VERIFICATION=   # nama berkas verifikasi Google Search Console, mis. google1a2b3c4d5e6f7a8b.html
                              # (boleh beberapa, dipisah koma) — lihat "Landing Page"
@@ -378,6 +379,45 @@ tuple itu. Yang perlu diketahui saat mengubahnya:
 - "Belum dibaca bulan ini" = meter **operasi** tanpa pembacaan sejak tanggal 1
   bulan berjalan (zona waktu lokal). Dashboard dan filter daftar `?baca=belum`
   memakai definisi yang sama.
+
+**Pembacaan stand sementara disembunyikan** (permintaan pengguna, Des 2026):
+`KWH_PEMBACAAN_AKTIF` di `.env`, bawaan `False`. Satu-satunya pembacanya
+`kwh_meter.pembacaan.pembacaan_aktif()` — view, dan sidebar lewat context
+processor (`kwh_pembacaan_aktif`, karena sidebar role Meter juga dirender di
+halaman notifikasi). Selama mati: input & riwayat di detail, progres "belum
+dibaca", kolom/filter `?baca=` di daftar, dan menu "Belum Dibaca Bulan Ini"
+hilang; `?baca=` dari tautan lama **diabaikan**, bukan diam-diam menyaring; URL
+pembacaan menjawab **404** supaya tidak ada data yang masuk tanpa terlihat.
+Data `PembacaanKwh` tidak disentuh — menyalakannya cukup `.env` + restart.
+Tes pembacaan memakai `@override_settings(KWH_PEMBACAAN_AKTIF=True)`, dan tes
+sidebar menguji kedua keadaan.
+
+**Foto peralatan (`FotoKwhMeter`, banyak per meter)** — menggantikan kolom
+`KwhMeter.foto` tunggal (migrasi `0002` memindahkan isinya ke galeri). Diunggah
+dari halaman detail atau form tambah/edit meter, keduanya lewat
+`kwh_meter/foto.py` (`MultiFotoField` + `simpan_foto`):
+
+- **Isi berkas divalidasi Pillow dan formatnya dibatasi JPEG/MPO/PNG/WebP**,
+  maks 10 foto × 10 MB sekali unggah; satu berkas salah = tidak ada yang
+  disimpan. EPS/BMP/TIFF ditolak walau Pillow bisa membukanya. Jangan membuat
+  `FotoKwhMeter` dari berkas unggahan tanpa lewat field itu — `objects.create()`
+  tidak menjalankan validator (pelajaran BA `.exe`).
+- Thumbnail 480 px dibuat saat unggah (`devices.photo_utils.make_thumbnail`)
+  dan dipakai galeri/dashboard (`url_kecil`, jatuh ke foto asli bila gagal).
+- **Hapus = soft delete** (siapa pun yang boleh mengelola kWh), berkas tetap di
+  disk, dipulihkan dari Admin → Foto kWh Meter → "Pulihkan". Berkas + thumbnail
+  baru dibuang saat barisnya dihapus permanen (`kwh_meter/signals.py`,
+  `on_commit`). Query baru wajib `is_deleted=False` sendiri.
+- Dashboard "Kelengkapan Foto" dan filter daftar `?foto=belum|ada` memakai
+  aturan yang sama (`views._punya_foto()`): foto yang terhapus tidak dihitung.
+
+**Pemilik Aset (`PemilikAset`)** — pilihan "aset ini dimiliki oleh siapa",
+diisi Administrator di **Admin → kWh Meter → Pemilik Aset** (nama, keterangan,
+urutan, aktif), bukan di kode. `KwhMeter.pemilik` opsional (`PROTECT`: pemilik
+yang masih dipakai tidak bisa dihapus — nonaktifkan saja). Form hanya
+menawarkan pemilik **aktif**, kecuali pemilik lama meter yang sedang diedit
+tetap ada di pilihan; tanpa itu menyimpan form akan diam-diam mengosongkan
+pemiliknya. Dashboard "Kepemilikan Aset" dan filter `?pemilik=<id>|kosong`.
 
 ---
 
