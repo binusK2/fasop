@@ -12,14 +12,21 @@ kwh_meter.tests.MeterAksesTest memeriksanya, supaya menu tidak memantul.
         Dashboard Aset
     </a>
     <a href="{% url 'kwh_meter:meter_list' %}"
-       class="sidebar-link {% if url_name == 'meter_list' and request.GET.baca != 'belum' or url_name == 'meter_detail' or url_name == 'meter_edit' or url_name == 'pembacaan_edit' or url_name == 'pembacaan_tambah' %}active{% endif %}">
+       class="sidebar-link {% if url_name == 'meter_list' and request.GET.baca != 'belum' and request.GET.foto != 'belum' or url_name == 'meter_detail' or url_name == 'meter_edit' or url_name == 'pembacaan_edit' or url_name == 'pembacaan_tambah' %}active{% endif %}">
         <span class="si-icon"><i class="bi bi-lightning-charge"></i></span>
         Daftar kWh Meter
     </a>
+    {% if kwh_pembacaan_aktif %}
     <a href="{% url 'kwh_meter:meter_list' %}?baca=belum"
        class="sidebar-link {% if url_name == 'meter_list' and request.GET.baca == 'belum' %}active{% endif %}">
         <span class="si-icon"><i class="bi bi-clipboard-data"></i></span>
         Belum Dibaca Bulan Ini
+    </a>
+    {% endif %}
+    <a href="{% url 'kwh_meter:meter_list' %}?foto=belum"
+       class="sidebar-link {% if url_name == 'meter_list' and request.GET.foto == 'belum' %}active{% endif %}">
+        <span class="si-icon"><i class="bi bi-camera"></i></span>
+        Belum Ada Foto
     </a>
     <a href="{% url 'kwh_meter:meter_create' %}"
        class="sidebar-link {% if url_name == 'meter_create' %}active{% endif %}">

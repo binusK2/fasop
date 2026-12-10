@@ -32,13 +32,14 @@
     {% csrf_token %}
 
     <div class="kwh-seksi">
-        <h6><i class="bi bi-geo-alt text-primary"></i>Identitas &amp; Lokasi</h6>
+        <h6><i class="bi bi-geo-alt text-primary"></i>Identitas, Lokasi &amp; Kepemilikan</h6>
         <div class="row g-3">
             {% include 'kwh_meter/_field.html' with field=form.lokasi kolom='col-md-6' %}
             {% include 'kwh_meter/_field.html' with field=form.nama kolom='col-md-6' %}
-            {% include 'kwh_meter/_field.html' with field=form.fungsi %}
-            {% include 'kwh_meter/_field.html' with field=form.status_operasi %}
-            {% include 'kwh_meter/_field.html' with field=form.nomor_meter %}
+            {% include 'kwh_meter/_field.html' with field=form.pemilik kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.nomor_meter kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.fungsi kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.status_operasi kolom='col-md-6' %}
         </div>
     </div>
 
@@ -78,10 +79,24 @@
     </div>
 
     <div class="kwh-seksi">
-        <h6><i class="bi bi-card-text text-secondary"></i>Keterangan &amp; Foto</h6>
+        <h6><i class="bi bi-images text-info"></i>Foto Peralatan</h6>
         <div class="row g-3">
-            {% include 'kwh_meter/_field.html' with field=form.keterangan kolom='col-md-8' %}
-            {% include 'kwh_meter/_field.html' with field=form.foto %}
+            {% include 'kwh_meter/_field.html' with field=form.foto_baru kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.keterangan_foto kolom='col-md-6' %}
+        </div>
+        <datalist id="saran-ket-foto">{% for s in form.saran_keterangan_foto %}<option value="{{ s }}">{% endfor %}</datalist>
+        {% if mode == 'edit' and jml_foto %}
+        <div class="form-text mt-2" style="font-size:12px;">
+            <i class="bi bi-info-circle me-1"></i>Meter ini sudah punya {{ jml_foto }} foto — lihat &amp; hapus di
+            <a href="{% url 'kwh_meter:meter_detail' meter.pk %}#foto">halaman detail</a>.
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-card-text text-secondary"></i>Keterangan</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.keterangan kolom='col-12' %}
         </div>
     </div>
 

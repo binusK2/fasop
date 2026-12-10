@@ -1,17 +1,23 @@
 """
-kWh Meter — dashboard aset, daftar, CRUD meter, dan input pembacaan stand.
+kWh Meter — dashboard aset, daftar, CRUD meter, foto peralatan, dan input
+pembacaan stand (pembacaan sementara disembunyikan, lihat
+kwh_meter.pembacaan.pembacaan_aktif).
 
 Semua view dijaga require_can_kelola_kwh (superuser, Teknisi, Meter —
 aturannya di UserProfile.bisa_kelola_kwh). Role Meter sendiri dikurung ke
 /kwh-meter/ oleh devices.middleware.MeterAccessMiddleware.
 """
 from datetime import timedelta
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -19,9 +25,11 @@ from auditlog.utils import log_action as _audit
 from devices.models import SiteLocation
 from devices.permissions import can_delete, require_can_kelola_kwh, require_can_delete
 
+from .foto import FotoUnggahForm, simpan_foto
 from .forms import KwhMeterForm, PembacaanKwhForm
-from .models import KwhMeter, PembacaanKwh
-from .pembacaan import LABEL_STAND, dengan_selisih, kolom_aktif, pembacaan_sebelum
+from .models import FotoKwhMeter, KwhMeter, PembacaanKwh, PemilikAset
+from .pembacaan import (LABEL_STAND, dengan_selisih, kolom_aktif, pembacaan_aktif,
+                        pembacaan_sebelum)
 
 PER_HALAMAN = 25
 PER_HALAMAN_BACA = 20
@@ -43,6 +51,25 @@ def _awal_bulan():
 
 def _label_bulan(waktu):
     return f'{BULAN[waktu.month - 1]} {waktu.year}'
+
+
+def _foto_aktif():
+    return FotoKwhMeter.objects.filter(is_deleted=False, meter__is_deleted=False)
+
+
+def _punya_foto():
+    """Exists() 'meter ini punya minimal satu foto' — dipakai dashboard & filter daftar."""
+    return Exists(FotoKwhMeter.objects.filter(meter=OuterRef('pk'), is_deleted=False))
+
+
+def _perlu_pembacaan(view):
+    """URL pembacaan menjawab 404 selama fiturnya disembunyikan."""
+    @wraps(view)
+    def _bungkus(request, *args, **kwargs):
+        if not pembacaan_aktif():
+            raise Http404('Fitur pembacaan kWh Meter sedang dinonaktifkan.')
+        return view(request, *args, **kwargs)
+    return _bungkus
 
 
 def _dengan_baca_terakhir(qs):
@@ -69,9 +96,15 @@ def dashboard(request):
     status = dict(qs.values_list('status_operasi').annotate(n=Count('id')))
     total = sum(status.values())
 
-    operasi = qs.filter(status_operasi='operasi')
-    sudah_baca = operasi.filter(pembacaan_set__waktu_baca__gte=awal_bulan).distinct().count()
     jml_operasi = status.get('operasi', 0)
+    aktif_baca = pembacaan_aktif()
+    sudah_baca = 0
+    if aktif_baca:
+        sudah_baca = (qs.filter(status_operasi='operasi',
+                                pembacaan_set__waktu_baca__gte=awal_bulan)
+                      .distinct().count())
+
+    ada_foto = qs.filter(_punya_foto()).count()
 
     tera_lewat = qs.filter(tera_berikutnya__lt=hari_ini).count()
     tera_segera = qs.filter(tera_berikutnya__gte=hari_ini, tera_berikutnya__lte=batas_segera).count()
@@ -86,6 +119,17 @@ def dashboard(request):
     ]
     per_merk = list(qs.values('merk').annotate(n=Count('id')).order_by('-n', 'merk')[:8])
 
+    # Kepemilikan aset: pilihan dari site admin (PemilikAset) + "Belum ditentukan".
+    per_pemilik = [
+        {'id': r['pemilik_id'], 'nama': r['pemilik__nama'] or 'Belum ditentukan',
+         'total': r['n'], 'pct': round(r['n'] / total * 100) if total else 0}
+        for r in (qs.values('pemilik_id', 'pemilik__nama', 'pemilik__urutan')
+                  .annotate(n=Count('id'))
+                  .order_by('pemilik__urutan', 'pemilik__nama'))
+    ]
+    # "Belum ditentukan" selalu di bawah, apa pun urutan NULL di database.
+    per_pemilik.sort(key=lambda r: r['id'] is None)
+
     # Rekap per lokasi: jumlah, gangguan, dan meter operasi yang belum dibaca bulan ini.
     per_lokasi = (
         qs.values('lokasi_id', 'lokasi__nama', 'lokasi__branch__nama')
@@ -93,21 +137,26 @@ def dashboard(request):
             total=Count('id', distinct=True),
             operasi=Count('id', filter=Q(status_operasi='operasi'), distinct=True),
             gangguan=Count('id', filter=Q(status_operasi='gangguan'), distinct=True),
-            sudah_baca=Count('id', distinct=True, filter=Q(
-                status_operasi='operasi', pembacaan_set__waktu_baca__gte=awal_bulan)),
         )
         .order_by('lokasi__nama')
     )
-    per_lokasi = [{**r, 'belum_baca': r['operasi'] - r['sudah_baca']} for r in per_lokasi]
+    if aktif_baca:
+        per_lokasi = per_lokasi.annotate(sudah_baca=Count('id', distinct=True, filter=Q(
+            status_operasi='operasi', pembacaan_set__waktu_baca__gte=awal_bulan)))
+    per_lokasi = [{**r, 'belum_baca': r['operasi'] - r.get('sudah_baca', 0)} for r in per_lokasi]
 
     perhatian = (
         qs.filter(Q(status_operasi='gangguan') | Q(tera_berikutnya__lt=hari_ini))
         .select_related('lokasi').order_by('tera_berikutnya', 'lokasi__nama')[:10]
     )
-    baca_terbaru = (
-        PembacaanKwh.objects.filter(meter__is_deleted=False)
-        .select_related('meter', 'meter__lokasi', 'dibaca_oleh')[:8]
-    )
+    baca_terbaru = []
+    if aktif_baca:
+        baca_terbaru = (
+            PembacaanKwh.objects.filter(meter__is_deleted=False)
+            .select_related('meter', 'meter__lokasi', 'dibaca_oleh')[:8]
+        )
+    foto_terbaru = (_foto_aktif().select_related('meter', 'meter__lokasi')
+                    .order_by('-diunggah_pada', '-pk')[:8])
 
     return render(request, 'kwh_meter/dashboard.html', {
         'total': total,
@@ -121,6 +170,12 @@ def dashboard(request):
         'tera_segera': tera_segera,
         'tera_kosong': tera_kosong,
         'tera_segera_hari': KwhMeter.TERA_SEGERA_HARI,
+        'pembacaan_aktif': aktif_baca,
+        'ada_foto': ada_foto,
+        'tanpa_foto': total - ada_foto,
+        'pct_foto': round(ada_foto / total * 100) if total else 0,
+        'per_pemilik': per_pemilik,
+        'foto_terbaru': foto_terbaru,
         'jml_lokasi': len(per_lokasi),
         'per_fungsi': per_fungsi,
         'per_merk': per_merk,
@@ -168,6 +223,18 @@ def meter_list(request):
     if status in dict(KwhMeter.STATUS_CHOICES):
         qs = qs.filter(status_operasi=status)
 
+    pemilik = request.GET.get('pemilik', '').strip()
+    if pemilik == 'kosong':
+        qs = qs.filter(pemilik__isnull=True)
+    elif pemilik.isdigit():
+        qs = qs.filter(pemilik_id=int(pemilik))
+
+    foto = request.GET.get('foto', '').strip()
+    if foto == 'belum':
+        qs = qs.filter(~_punya_foto())
+    elif foto == 'ada':
+        qs = qs.filter(_punya_foto())
+
     hari_ini = timezone.localdate()
     tera = request.GET.get('tera', '').strip()
     if tera == 'lewat':
@@ -178,9 +245,17 @@ def meter_list(request):
     elif tera == 'kosong':
         qs = qs.filter(tera_berikutnya__isnull=True)
 
-    qs = _dengan_baca_terakhir(qs)
-    baca = request.GET.get('baca', '').strip()
+    jml_foto = (FotoKwhMeter.objects.filter(meter=OuterRef('pk'), is_deleted=False)
+                .order_by().values('meter').annotate(n=Count('pk')).values('n'))
+    qs = qs.select_related('pemilik').annotate(jml_foto=Coalesce(Subquery(jml_foto), 0))
+
+    aktif_baca = pembacaan_aktif()
     awal_bulan = _awal_bulan()
+    # Selama pembacaan disembunyikan, ?baca= diabaikan — tautan lama tidak
+    # boleh menyaring daftar dengan kriteria yang tidak terlihat di layar.
+    baca = request.GET.get('baca', '').strip() if aktif_baca else ''
+    if aktif_baca:
+        qs = _dengan_baca_terakhir(qs)
     if baca == 'belum':
         qs = qs.filter(status_operasi='operasi').filter(
             Q(baca_terakhir__isnull=True) | Q(baca_terakhir__lt=awal_bulan))
@@ -197,9 +272,11 @@ def meter_list(request):
         'lokasi_list': SiteLocation.objects.order_by('nama').only('id', 'nama'),
         'fungsi_choices': KwhMeter.FUNGSI_CHOICES,
         'status_choices': KwhMeter.STATUS_CHOICES,
+        'pemilik_list': PemilikAset.objects.order_by('urutan', 'nama'),
         'f': {'q': q, 'lokasi': lokasi, 'fungsi': fungsi, 'status': status,
-              'tera': tera, 'baca': baca},
-        'ada_filter': any([q, lokasi, fungsi, status, tera, baca]),
+              'tera': tera, 'baca': baca, 'pemilik': pemilik, 'foto': foto},
+        'ada_filter': any([q, lokasi, fungsi, status, tera, baca, pemilik, foto]),
+        'pembacaan_aktif': aktif_baca,
         'querystring': salinan.urlencode(),
         'awal_bulan': awal_bulan,
         'label_awal_bulan': f'1 {_label_bulan(awal_bulan)}',
@@ -222,8 +299,11 @@ def meter_create(request):
         meter = form.save(commit=False)
         meter.created_by = request.user
         meter.save()
+        foto = simpan_foto(meter, form.cleaned_data['foto_baru'],
+                           form.cleaned_data['keterangan_foto'], request.user)
         _audit(request, 'create', 'kwh_meter', 'kWh Meter', meter.pk, str(meter),
-               f'Fungsi: {meter.get_fungsi_display()} | Merk: {meter.merk}')
+               f'Fungsi: {meter.get_fungsi_display()} | Merk: {meter.merk}'
+               f' | Pemilik: {meter.pemilik or "-"} | Foto: {len(foto)}')
         messages.success(request, f'kWh Meter "{meter.nama}" berhasil ditambahkan.')
         return redirect('kwh_meter:meter_detail', hid=meter.pk)
     return render(request, 'kwh_meter/meter_form.html', {'form': form, 'mode': 'create'})
@@ -236,18 +316,35 @@ def meter_edit(request, hid):
     form = KwhMeterForm(request.POST or None, request.FILES or None, instance=meter)
     if request.method == 'POST' and form.is_valid():
         form.save()
+        foto = simpan_foto(meter, form.cleaned_data['foto_baru'],
+                           form.cleaned_data['keterangan_foto'], request.user)
         _audit(request, 'update', 'kwh_meter', 'kWh Meter', meter.pk, str(meter),
-               f'Diubah: {_ringkas_perubahan(form)}')
+               f'Diubah: {_ringkas_perubahan(form)}'
+               + (f' | Foto baru: {len(foto)}' if foto else ''))
         messages.success(request, f'kWh Meter "{meter.nama}" berhasil diperbarui.')
         return redirect('kwh_meter:meter_detail', hid=meter.pk)
-    return render(request, 'kwh_meter/meter_form.html', {'form': form, 'mode': 'edit', 'meter': meter})
+    return render(request, 'kwh_meter/meter_form.html', {
+        'form': form, 'mode': 'edit', 'meter': meter,
+        'jml_foto': meter.foto_set.filter(is_deleted=False).count(),
+    })
 
 
 @login_required
 @require_can_kelola_kwh
 def meter_detail(request, hid):
-    meter = get_object_or_404(KwhMeter.objects.select_related('lokasi', 'lokasi__branch', 'created_by'),
-                              pk=hid, is_deleted=False)
+    meter = get_object_or_404(
+        KwhMeter.objects.select_related('lokasi', 'lokasi__branch', 'created_by', 'pemilik'),
+        pk=hid, is_deleted=False)
+    konteks = {
+        'meter': meter,
+        'foto_list': meter.foto_set.filter(is_deleted=False).select_related('diunggah_oleh'),
+        'form_foto': FotoUnggahForm(),
+        'saran_keterangan_foto': FotoKwhMeter.SARAN_KETERANGAN,
+        'pembacaan_aktif': pembacaan_aktif(),
+    }
+    if not konteks['pembacaan_aktif']:
+        return render(request, 'kwh_meter/meter_detail.html', konteks)
+
     kolom = kolom_aktif(meter)
     halaman = Paginator(meter.pembacaan_set.select_related('dibaca_oleh'),
                         PER_HALAMAN_BACA).get_page(request.GET.get('page'))
@@ -262,7 +359,7 @@ def meter_detail(request, hid):
             dengan_selisih(meter, [terakhir], kolom)
 
     return render(request, 'kwh_meter/meter_detail.html', {
-        'meter': meter,
+        **konteks,
         'halaman': halaman,
         'baris': baris,
         'kolom': [{'field': f, 'label': LABEL_STAND[f][0], 'satuan': LABEL_STAND[f][1]} for f in kolom],
@@ -289,11 +386,50 @@ def meter_delete(request, hid):
 
 
 # ════════════════════════════════════════════════════════════════════
-# PEMBACAAN STAND
+# FOTO PERALATAN
 # ════════════════════════════════════════════════════════════════════
 
 @login_required
 @require_can_kelola_kwh
+@require_POST
+def foto_tambah(request, hid):
+    meter = get_object_or_404(KwhMeter, pk=hid, is_deleted=False)
+    form = FotoUnggahForm(request.POST, request.FILES)
+    if form.is_valid():
+        foto = simpan_foto(meter, form.cleaned_data['foto'], form.cleaned_data['keterangan'],
+                           request.user)
+        _audit(request, 'create', 'kwh_meter', 'Foto kWh Meter', meter.pk, str(meter),
+               f'{len(foto)} foto | {form.cleaned_data["keterangan"] or "tanpa keterangan"}')
+        messages.success(request, f'{len(foto)} foto berhasil diunggah.')
+    else:
+        for pesan in form.errors.get('foto', []) + form.errors.get('keterangan', []):
+            messages.error(request, pesan)
+    return redirect(f"{reverse('kwh_meter:meter_detail', args=[meter.pk])}#foto")
+
+
+@login_required
+@require_can_kelola_kwh
+@require_POST
+def foto_hapus(request, hid):
+    """Soft delete — berkasnya tetap di disk dan bisa dipulihkan dari site admin."""
+    foto = get_object_or_404(FotoKwhMeter.objects.select_related('meter'),
+                             pk=hid, is_deleted=False, meter__is_deleted=False)
+    foto.is_deleted = True
+    foto.deleted_by = request.user
+    foto.deleted_at = timezone.now()
+    foto.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
+    _audit(request, 'delete', 'kwh_meter', 'Foto kWh Meter', foto.pk, str(foto), 'Soft delete')
+    messages.success(request, 'Foto dihapus. Administrator dapat memulihkannya.')
+    return redirect(f"{reverse('kwh_meter:meter_detail', args=[foto.meter_id])}#foto")
+
+
+# ════════════════════════════════════════════════════════════════════
+# PEMBACAAN STAND — URL-nya 404 selama pembacaan_aktif() False
+# ════════════════════════════════════════════════════════════════════
+
+@login_required
+@require_can_kelola_kwh
+@_perlu_pembacaan
 @require_POST
 def pembacaan_tambah(request, hid):
     meter = get_object_or_404(KwhMeter, pk=hid, is_deleted=False)
@@ -317,6 +453,7 @@ def pembacaan_tambah(request, hid):
 
 @login_required
 @require_can_kelola_kwh
+@_perlu_pembacaan
 def pembacaan_edit(request, hid):
     baca = get_object_or_404(PembacaanKwh.objects.select_related('meter', 'meter__lokasi'),
                              pk=hid, meter__is_deleted=False)
@@ -334,6 +471,7 @@ def pembacaan_edit(request, hid):
 
 @login_required
 @require_can_kelola_kwh
+@_perlu_pembacaan
 @require_can_delete
 @require_POST
 def pembacaan_hapus(request, hid):

@@ -1,18 +1,24 @@
 """
-Tes kWh Meter: akses role Meter/Teknisi/lainnya, CRUD aset, pembacaan stand,
-dan angka dashboard.
+Tes kWh Meter: akses role Meter/Teknisi/lainnya, CRUD aset, foto peralatan,
+pemilik aset, pembacaan stand (aktif maupun disembunyikan), dan angka dashboard.
 
 Yang paling dijaga adalah kesepakatan menu ↔ MeterAccessMiddleware (pelajaran
 role UP2D & Dispatcher): tautan sidebar role Meter yang dipantulkan middleware
 gagal diam-diam — diklik, lalu kembali ke dashboard tanpa pesan apa pun.
 """
+import io
+import os
 import re
+import shutil
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models import ProtectedError
 from django.http import HttpResponse
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -20,8 +26,19 @@ from auditlog.models import AuditLog
 from devices.middleware import MeterAccessMiddleware
 from devices.models import SiteLocation
 
-from .models import KwhMeter, PembacaanKwh
+from .models import FotoKwhMeter, KwhMeter, PembacaanKwh, PemilikAset
 from .pembacaan import dengan_selisih
+
+BACA_AKTIF = override_settings(KWH_PEMBACAAN_AKTIF=True)
+BACA_MATI = override_settings(KWH_PEMBACAAN_AKTIF=False)
+
+
+def gambar(nama='foto.jpg', fmt='JPEG', ukuran=(640, 480)):
+    """Berkas gambar sungguhan (Pillow), supaya validasi isi ikut teruji."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new('RGB', ukuran, (200, 120, 40)).save(buf, format=fmt)
+    return SimpleUploadedFile(nama, buf.getvalue(), content_type='image/jpeg')
 
 
 def buat_user(role='meter', superuser=False, nama=None):
@@ -83,13 +100,19 @@ class MeterAksesTest(DasarKwh):
 
     def test_semua_tautan_sidebar_meter_lolos_middleware(self):
         u = self._masuk()
-        isi = self.client.get(reverse('kwh_meter:dashboard_aset')).content.decode()
-        sidebar = isi[isi.index('<div id="sidebar">'):isi.index('<!-- MAIN CONTENT -->')]
-        tautan = set(re.findall(r'href="(/[^"]*)"', sidebar))
-        self.assertTrue(tautan)
-        for t in sorted(tautan):
-            self.assertTrue(self._lolos(u, t), f'{t} dipantulkan middleware')
-        self.assertNotIn(reverse('device_list'), sidebar, 'menu Peralatan bocor ke role Meter')
+        # Dua keadaan saklar pembacaan menggambar menu yang berbeda — keduanya diuji.
+        for aktif in (False, True):
+            with self.subTest(pembacaan_aktif=aktif), override_settings(KWH_PEMBACAAN_AKTIF=aktif):
+                isi = self.client.get(reverse('kwh_meter:dashboard_aset')).content.decode()
+                sidebar = isi[isi.index('<div id="sidebar">'):isi.index('<!-- MAIN CONTENT -->')]
+                tautan = set(re.findall(r'href="(/[^"]*)"', sidebar))
+                self.assertTrue(tautan)
+                for t in sorted(tautan):
+                    self.assertTrue(self._lolos(u, t), f'{t} dipantulkan middleware')
+                self.assertNotIn(reverse('device_list'), sidebar,
+                                 'menu Peralatan bocor ke role Meter')
+                self.assertEqual('?baca=belum' in sidebar, aktif)
+                self.assertIn('?foto=belum', sidebar)
 
     def test_pencarian_global_peralatan_disembunyikan(self):
         self._masuk()
@@ -206,6 +229,7 @@ class MeterCrudTest(DasarKwh):
 # PEMBACAAN
 # ════════════════════════════════════════════════════════════════════
 
+@BACA_AKTIF
 class PembacaanTest(DasarKwh):
 
     def _baca(self, meter, jam_lalu, **stand):
@@ -298,6 +322,7 @@ class PembacaanTest(DasarKwh):
 
 class DashboardTest(DasarKwh):
 
+    @BACA_AKTIF
     def test_angka_dashboard(self):
         self._masuk()
         hari_ini = timezone.localdate()
@@ -323,6 +348,7 @@ class DashboardTest(DasarKwh):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, 'Belum ada kWh Meter')
 
+    @BACA_AKTIF
     def test_filter_belum_dibaca(self):
         self._masuk()
         sudah = self._meter(nama='Sudah Dibaca')
@@ -339,3 +365,250 @@ class DashboardTest(DasarKwh):
         self._meter(nama='Lain', lokasi=self.gi2)
         r = self.client.get(reverse('kwh_meter:meter_list'), {'lokasi': self.gi.pk, 'tera': 'lewat'})
         self.assertEqual([m.nama for m in r.context['halaman']], ['Lewat'])
+
+
+# ════════════════════════════════════════════════════════════════════
+# PEMBACAAN DISEMBUNYIKAN (KWH_PEMBACAAN_AKTIF=False, bawaan)
+# ════════════════════════════════════════════════════════════════════
+
+@BACA_MATI
+class PembacaanDisembunyikanTest(DasarKwh):
+
+    def test_bawaan_setting_adalah_mati(self):
+        from django.conf import settings as dj
+        from .pembacaan import pembacaan_aktif
+        with override_settings():
+            del dj.KWH_PEMBACAAN_AKTIF
+            self.assertFalse(pembacaan_aktif())
+
+    def test_detail_tanpa_input_dan_riwayat(self):
+        self._masuk()
+        m = self._meter()
+        PembacaanKwh.objects.create(meter=m, kwh_ekspor=123)
+        r = self.client.get(reverse('kwh_meter:meter_detail', args=[m.pk]))
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, 'id="input-baca"')
+        self.assertNotContains(r, 'Riwayat Pembacaan')
+        self.assertNotContains(r, reverse('kwh_meter:pembacaan_tambah', args=[m.pk]))
+        self.assertContains(r, 'id="foto"')
+
+    def test_url_pembacaan_404_dan_tidak_menyimpan(self):
+        self._masuk(superuser=True)
+        m = self._meter()
+        b = PembacaanKwh.objects.create(meter=m, kwh_ekspor=1)
+        r = self.client.post(reverse('kwh_meter:pembacaan_tambah', args=[m.pk]),
+                             {'waktu_baca': '2026-01-05T08:00', 'kwh_ekspor': '5'})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(PembacaanKwh.objects.count(), 1)
+        self.assertEqual(self.client.get(reverse('kwh_meter:pembacaan_edit', args=[b.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('kwh_meter:pembacaan_hapus', args=[b.pk])).status_code, 404)
+        self.assertTrue(PembacaanKwh.objects.filter(pk=b.pk).exists(), 'data lama tidak boleh tersentuh')
+
+    def test_dashboard_dan_daftar_tanpa_pembacaan(self):
+        self._masuk()
+        self._meter(nama='Satu')
+        self._meter(nama='Dua')
+        r = self.client.get(reverse('kwh_meter:dashboard_aset'))
+        self.assertFalse(r.context['pembacaan_aktif'])
+        self.assertNotContains(r, 'meter operasi sudah dibaca')
+        self.assertNotContains(r, 'Belum Dibaca')
+        self.assertContains(r, 'Kelengkapan Foto')
+        # ?baca= dari tautan lama diabaikan, bukan diam-diam menyaring.
+        r = self.client.get(reverse('kwh_meter:meter_list') + '?baca=belum')
+        self.assertEqual(r.context['jumlah'], 2)
+        self.assertNotContains(r, 'name="baca"')
+        self.assertNotContains(r, '#input-baca')
+
+
+# ════════════════════════════════════════════════════════════════════
+# FOTO PERALATAN
+# ════════════════════════════════════════════════════════════════════
+
+class FotoTest(DasarKwh):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._media = tempfile.mkdtemp(prefix='kwh-foto-tes-')
+        cls._override = override_settings(MEDIA_ROOT=cls._media)
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        shutil.rmtree(cls._media, ignore_errors=True)
+        super().tearDownClass()
+
+    def _unggah(self, meter, berkas, keterangan=''):
+        return self.client.post(reverse('kwh_meter:foto_tambah', args=[meter.pk]),
+                                {'foto': berkas, 'keterangan': keterangan})
+
+    def test_unggah_beberapa_foto_dengan_thumbnail(self):
+        self._masuk()
+        m = self._meter()
+        r = self._unggah(m, [gambar('a.jpg'), gambar('b.png', 'PNG')], 'Nameplate')
+        self.assertRedirects(r, reverse('kwh_meter:meter_detail', args=[m.pk]) + '#foto',
+                             fetch_redirect_response=False)
+        foto = list(m.foto_set.all())
+        self.assertEqual(len(foto), 2)
+        for f in foto:
+            self.assertEqual(f.keterangan, 'Nameplate')
+            self.assertTrue(f.thumbnail, 'thumbnail tidak dibuat')
+            self.assertTrue(os.path.exists(f.foto.path))
+        self.assertTrue(AuditLog.objects.filter(app_label='kwh_meter',
+                                                model_name='Foto kWh Meter').exists())
+        isi = self.client.get(reverse('kwh_meter:meter_detail', args=[m.pk]))
+        self.assertContains(isi, foto[0].thumbnail.url)
+
+    def test_berkas_bukan_gambar_ditolak(self):
+        self._masuk()
+        m = self._meter()
+        palsu = SimpleUploadedFile('foto.jpg', b'MZ\x90\x00 bukan gambar', content_type='image/jpeg')
+        r = self._unggah(m, [gambar('ok.jpg'), palsu])
+        self.assertEqual(m.foto_set.count(), 0, 'satu berkas salah = tidak ada yang disimpan')
+        pesan = [str(x) for x in r.wsgi_request._messages]
+        self.assertTrue(any('bukan berkas gambar' in p for p in pesan), pesan)
+
+    def test_format_selain_foto_biasa_ditolak(self):
+        # Pillow bisa membuka BMP (dan EPS, lewat Ghostscript), tapi browser tidak
+        # menampilkannya — ditolak walau namanya .jpg.
+        self._masuk()
+        m = self._meter()
+        self._unggah(m, [gambar('foto.jpg', 'BMP')])
+        self.assertEqual(m.foto_set.count(), 0)
+
+    def test_maksimal_sepuluh_foto_sekali_unggah(self):
+        self._masuk()
+        m = self._meter()
+        self._unggah(m, [gambar(f'{i}.jpg', ukuran=(8, 8)) for i in range(11)])
+        self.assertEqual(m.foto_set.count(), 0)
+
+    def test_foto_saat_tambah_meter(self):
+        self._masuk()
+        data = {'lokasi': self.gi.pk, 'nama': 'kWh Baru', 'fungsi': 'trafo',
+                'status_operasi': 'operasi', 'merk': 'EDMI', 'jenis_meter': 'elektronik',
+                'fasa': '3', 'faktor_kali': '1', 'komunikasi': 'manual',
+                'foto_baru': [gambar('depan.jpg'), gambar('segel.jpg')],
+                'keterangan_foto': 'Tampak depan'}
+        r = self.client.post(reverse('kwh_meter:meter_create'), data)
+        m = KwhMeter.objects.get(nama='kWh Baru')
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(m.foto_set.filter(keterangan='Tampak depan').count(), 2)
+
+    def test_hapus_foto_soft_delete_dan_berkas_tetap(self):
+        u = self._masuk()
+        m = self._meter()
+        self._unggah(m, [gambar()])
+        f = m.foto_set.get()
+        self.assertEqual(self.client.get(reverse('kwh_meter:foto_hapus', args=[f.pk])).status_code, 405)
+        self.client.post(reverse('kwh_meter:foto_hapus', args=[f.pk]))
+        f.refresh_from_db()
+        self.assertTrue(f.is_deleted)
+        self.assertEqual(f.deleted_by, u)
+        self.assertTrue(os.path.exists(f.foto.path), 'berkas harus tetap ada supaya bisa dipulihkan')
+        isi = self.client.get(reverse('kwh_meter:meter_detail', args=[m.pk]))
+        self.assertNotContains(isi, f.foto.url)
+
+    def test_hapus_permanen_membuang_berkas(self):
+        self._masuk()
+        m = self._meter()
+        self._unggah(m, [gambar()])
+        f = m.foto_set.get()
+        jalur = [f.foto.path, f.thumbnail.path]
+        with self.captureOnCommitCallbacks(execute=True):
+            f.delete()
+        for p in jalur:
+            self.assertFalse(os.path.exists(p), p)
+
+    def test_dashboard_dan_filter_foto(self):
+        self._masuk()
+        ada = self._meter(nama='Ada Foto')
+        self._meter(nama='Tanpa Foto')
+        terhapus = self._meter(nama='Fotonya Terhapus')
+        self._unggah(ada, [gambar()])
+        self._unggah(terhapus, [gambar()])
+        terhapus.foto_set.update(is_deleted=True)
+
+        c = self.client.get(reverse('kwh_meter:dashboard_aset')).context
+        self.assertEqual((c['ada_foto'], c['tanpa_foto']), (1, 2))
+        r = self.client.get(reverse('kwh_meter:meter_list') + '?foto=belum')
+        self.assertEqual(sorted(m.nama for m in r.context['halaman']), ['Fotonya Terhapus', 'Tanpa Foto'])
+        r = self.client.get(reverse('kwh_meter:meter_list') + '?foto=ada')
+        self.assertEqual([(m.nama, m.jml_foto) for m in r.context['halaman']], [('Ada Foto', 1)])
+
+    def test_role_lain_tidak_bisa_unggah(self):
+        self._masuk(role='viewer')
+        m = self._meter()
+        self.assertEqual(self._unggah(m, [gambar()]).status_code, 403)
+        self.assertEqual(FotoKwhMeter.objects.count(), 0)
+
+
+# ════════════════════════════════════════════════════════════════════
+# PEMILIK ASET
+# ════════════════════════════════════════════════════════════════════
+
+class PemilikAsetTest(DasarKwh):
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.up2b = PemilikAset.objects.create(nama='PLN UP2B Sulbagsel', urutan=1)
+        cls.uid = PemilikAset.objects.create(nama='PLN UID Sulselrabar', urutan=2)
+        cls.lama = PemilikAset.objects.create(nama='Pemilik Lama', aktif=False)
+
+    def test_form_hanya_menawarkan_pemilik_aktif(self):
+        self._masuk()
+        r = self.client.get(reverse('kwh_meter:meter_create'))
+        pilihan = list(r.context['form'].fields['pemilik'].queryset)
+        self.assertEqual(pilihan, [self.up2b, self.uid])
+
+    def test_pemilik_nonaktif_tetap_terpilih_saat_edit(self):
+        self._masuk()
+        m = self._meter(pemilik=self.lama)
+        r = self.client.get(reverse('kwh_meter:meter_edit', args=[m.pk]))
+        self.assertIn(self.lama, r.context['form'].fields['pemilik'].queryset)
+        data = {'lokasi': self.gi.pk, 'nama': m.nama, 'fungsi': m.fungsi, 'pemilik': self.lama.pk,
+                'status_operasi': 'operasi', 'merk': 'X', 'jenis_meter': 'elektronik',
+                'fasa': '3', 'faktor_kali': '1', 'komunikasi': 'manual'}
+        self.client.post(reverse('kwh_meter:meter_edit', args=[m.pk]), data)
+        m.refresh_from_db()
+        self.assertEqual((m.merk, m.pemilik), ('X', self.lama))
+
+    def test_simpan_dan_tampil_di_detail(self):
+        self._masuk()
+        data = {'lokasi': self.gi.pk, 'nama': 'kWh IBT', 'fungsi': 'ibt', 'pemilik': self.uid.pk,
+                'status_operasi': 'operasi', 'merk': 'EDMI', 'jenis_meter': 'elektronik',
+                'fasa': '3', 'faktor_kali': '1', 'komunikasi': 'manual'}
+        self.client.post(reverse('kwh_meter:meter_create'), data)
+        m = KwhMeter.objects.get(nama='kWh IBT')
+        self.assertEqual(m.pemilik, self.uid)
+        self.assertContains(self.client.get(reverse('kwh_meter:meter_detail', args=[m.pk])),
+                            'PLN UID Sulselrabar')
+
+    def test_dashboard_dan_filter_pemilik(self):
+        self._masuk()
+        self._meter(nama='A', pemilik=self.uid)
+        self._meter(nama='B', pemilik=self.up2b)
+        self._meter(nama='C', pemilik=self.up2b)
+        self._meter(nama='D')
+        rekap = self.client.get(reverse('kwh_meter:dashboard_aset')).context['per_pemilik']
+        self.assertEqual([(r['nama'], r['total']) for r in rekap],
+                         [('PLN UP2B Sulbagsel', 2), ('PLN UID Sulselrabar', 1), ('Belum ditentukan', 1)])
+        daftar = reverse('kwh_meter:meter_list')
+        r = self.client.get(daftar, {'pemilik': self.up2b.pk})
+        self.assertEqual(sorted(m.nama for m in r.context['halaman']), ['B', 'C'])
+        r = self.client.get(daftar, {'pemilik': 'kosong'})
+        self.assertEqual([m.nama for m in r.context['halaman']], ['D'])
+
+    def test_pemilik_yang_dipakai_tidak_bisa_dihapus(self):
+        self._meter(pemilik=self.uid)
+        with self.assertRaises(ProtectedError):
+            self.uid.delete()
+
+    def test_halaman_admin_terbuka(self):
+        self._masuk(superuser=True)
+        for nama in ('admin:kwh_meter_pemilikaset_changelist', 'admin:kwh_meter_fotokwhmeter_changelist',
+                     'admin:kwh_meter_kwhmeter_changelist'):
+            self.assertEqual(self.client.get(reverse(nama)).status_code, 200, nama)
+        m = self._meter(pemilik=self.uid)
+        self.assertEqual(self.client.get(reverse('admin:kwh_meter_kwhmeter_change', args=[m.pk])).status_code, 200)
