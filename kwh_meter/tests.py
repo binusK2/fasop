@@ -612,3 +612,57 @@ class PemilikAsetTest(DasarKwh):
             self.assertEqual(self.client.get(reverse(nama)).status_code, 200, nama)
         m = self._meter(pemilik=self.uid)
         self.assertEqual(self.client.get(reverse('admin:kwh_meter_kwhmeter_change', args=[m.pk])).status_code, 200)
+
+
+# ════════════════════════════════════════════════════════════════════
+# HALAMAN DETAIL — tata letak mengikuti Device Detail (Peralatan)
+# ════════════════════════════════════════════════════════════════════
+
+class DetailMeterTest(DasarKwh):
+    def _buka(self, m):
+        return self.client.get(reverse('kwh_meter:meter_detail', args=[m.pk]))
+
+    def test_bagian_bagian_seperti_device_detail(self):
+        self._masuk()
+        m = self._meter(faktor_kali=Decimal('3000000.0000'), rasio_ct='2000/1 A')
+        r = self._buka(m)
+        for teks in ('id="modalHapusMeter"', 'Spesifikasi Meter', 'id="foto"',
+                     'Status Tera &amp; Segel', 'data-kembali', 'id="lightbox"'):
+            self.assertContains(r, teks)
+        # Faktor kali tanpa nol di belakang koma, rasio apa adanya.
+        self.assertContains(r, '>3000000<')
+        self.assertContains(r, '2000/1 A')
+        # Tombol hapus meter tetap POST ke meter_delete (soft delete).
+        self.assertContains(r, f'action="{reverse("kwh_meter:meter_delete", args=[m.pk])}"')
+
+    def test_status_tera_dan_sisa_hari(self):
+        self._masuk()
+        hari_ini = timezone.localdate()
+        lewat = self._meter(nama='Lewat', tera_berikutnya=hari_ini - timedelta(days=12))
+        r = self._buka(lewat)
+        self.assertContains(r, 'Lewat jadwal tera')
+        self.assertContains(r, 'hr lewat')
+        self.assertEqual(r.context['hari_tera_abs'], 12)
+        self.assertEqual(r.context['sisa_hari_tera'], -12)
+
+        kosong = self._meter(nama='Kosong')
+        r = self._buka(kosong)
+        self.assertContains(r, 'Jadwal tera belum diisi')
+        self.assertIsNone(r.context['sisa_hari_tera'])
+
+    def test_umur_dari_tahun_pasang(self):
+        self._masuk()
+        tahun = timezone.localdate().year
+        r = self._buka(self._meter(tahun_pasang=tahun - 16))
+        self.assertEqual(r.context['umur'], 16)
+        self.assertContains(r, '16 Tahun')
+        # Tahun pasang di masa depan (salah ketik) tidak menghasilkan umur negatif.
+        r = self._buka(self._meter(nama='Masa depan', tahun_pasang=tahun + 1))
+        self.assertIsNone(r.context['umur'])
+
+    def test_tanpa_foto_menawarkan_unggah(self):
+        self._masuk()
+        r = self._buka(self._meter())
+        self.assertContains(r, 'data-buka-unggah')
+        self.assertContains(r, 'Belum ada foto peralatan')
+        self.assertNotContains(r, 'id="fotoCarousel"')
