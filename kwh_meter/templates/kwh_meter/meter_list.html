@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}Daftar kWh Meter — FASOP{% endblock %}
+{% block page_title %}Daftar kWh Meter{% endblock %}
+
+{% block extra_head %}{% include 'kwh_meter/_gaya.html' %}{% endblock %}
+
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0" style="font-size:20px;font-weight:700;"><i class="bi bi-lightning-charge text-warning me-1"></i>Daftar kWh Meter</h2>
+        <div style="font-size:12.5px;color:#64748b;margin-top:2px;">
+            {{ jumlah }} meter{% if ada_filter %} sesuai penyaring{% endif %}
+            {% if f.baca == 'belum' %}&middot; belum dibaca sejak {{ label_awal_bulan }}{% endif %}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'kwh_meter:dashboard_aset' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-speedometer2 me-1"></i>Dashboard
+        </a>
+        <a href="{% url 'kwh_meter:meter_create' %}{% if f.lokasi %}?lokasi={{ f.lokasi }}{% endif %}" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Tambah kWh Meter
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-6 col-xl-3">
+                <label class="form-label kwh-label">Cari</label>
+                <input type="text" name="q" class="form-control form-control-sm" value="{{ f.q }}"
+                       placeholder="Nama, nomor, serial, merk...">
+            </div>
+            <div class="col-12 col-md-6 col-xl-3">
+                <label class="form-label kwh-label">Lokasi</label>
+                <select name="lokasi" class="form-select form-select-sm select-lokasi" data-placeholder="Semua lokasi">
+                    <option value="">Semua lokasi</option>
+                    {% for l in lokasi_list %}
+                    <option value="{{ l.id }}" {% if f.lokasi == l.id|stringformat:"s" %}selected{% endif %}>{{ l.nama }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label kwh-label">Fungsi</label>
+                <select name="fungsi" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    {% for v, l in fungsi_choices %}<option value="{{ v }}" {% if f.fungsi == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label kwh-label">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    {% for v, l in status_choices %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-2">
+                <label class="form-label kwh-label">Tera</label>
+                <select name="tera" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    <option value="lewat" {% if f.tera == 'lewat' %}selected{% endif %}>Lewat</option>
+                    <option value="segera" {% if f.tera == 'segera' %}selected{% endif %}>Segera</option>
+                    <option value="kosong" {% if f.tera == 'kosong' %}selected{% endif %}>Belum diisi</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-3">
+                <label class="form-label kwh-label">Dibaca bulan ini</label>
+                <select name="baca" class="form-select form-select-sm">
+                    <option value="">Semua</option>
+                    <option value="belum" {% if f.baca == 'belum' %}selected{% endif %}>Belum dibaca</option>
+                    <option value="sudah" {% if f.baca == 'sudah' %}selected{% endif %}>Sudah dibaca</option>
+                </select>
+            </div>
+            <div class="col-12 col-xl-auto d-flex gap-2">
+                <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Terapkan</button>
+                {% if ada_filter %}<a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>{% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Nama / Bay</th>
+                    <th>Lokasi</th>
+                    <th>Fungsi</th>
+                    <th>Merk / Tipe</th>
+                    <th>Serial</th>
+                    <th>Status</th>
+                    <th>Tera Berikutnya</th>
+                    <th>Pembacaan Terakhir</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for m in halaman %}
+            <tr>
+                <td>
+                    <a href="{% url 'kwh_meter:meter_detail' m.pk %}" class="fw-semibold text-decoration-none">{{ m.nama }}</a>
+                    {% if m.nomor_meter %}<div class="text-muted kwh-mono" style="font-size:11.5px;">{{ m.nomor_meter }}</div>{% endif %}
+                </td>
+                <td>{{ m.lokasi.nama }}</td>
+                <td>
+                    <span class="kwh-badge-fungsi">
+                        <span class="titik" style="background:{{ m.warna_fungsi }};"></span>
+                        {{ m.get_fungsi_display }}
+                    </span>
+                </td>
+                <td>{{ m.merk }}{% if m.tipe %}<span class="text-muted"> / {{ m.tipe }}</span>{% endif %}</td>
+                <td class="kwh-mono" style="font-size:12.5px;">{{ m.serial_number|default:"—" }}</td>
+                <td><span class="badge bg-{{ m.status_warna }}-subtle text-{{ m.status_warna }}-emphasis border border-{{ m.status_warna }}-subtle">{{ m.get_status_operasi_display }}</span></td>
+                <td style="white-space:nowrap;">
+                    {% if m.tera_berikutnya %}
+                        {% with st=m.status_tera %}
+                        <span class="{% if st == 'lewat' %}text-danger fw-semibold{% elif st == 'segera' %}text-warning-emphasis fw-semibold{% endif %}">
+                            {% if st == 'lewat' %}<i class="bi bi-exclamation-circle me-1"></i>{% endif %}{{ m.tera_berikutnya|date:"d M Y" }}
+                        </span>
+                        {% endwith %}
+                    {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
+                <td style="white-space:nowrap;font-size:12.5px;">
+                    {% if m.baca_terakhir %}
+                        <span class="{% if m.baca_terakhir < awal_bulan %}text-muted{% else %}text-success{% endif %}">{{ m.baca_terakhir|date:"d M Y H:i" }}</span>
+                    {% else %}<span class="text-muted">Belum pernah</span>{% endif %}
+                </td>
+                <td class="text-end" style="white-space:nowrap;">
+                    <a href="{% url 'kwh_meter:meter_detail' m.pk %}#input-baca" class="btn btn-outline-warning btn-sm py-0 px-2" title="Input pembacaan">
+                        <i class="bi bi-pencil-square"></i> Baca
+                    </a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="9">
+                <div class="kwh-kosong"><i class="bi bi-inbox"></i>
+                    {% if ada_filter %}Tidak ada kWh Meter yang cocok dengan penyaring.{% else %}Belum ada kWh Meter terdaftar.{% endif %}
+                </div>
+            </td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if halaman.paginator.num_pages > 1 %}
+<nav class="mt-3 d-flex justify-content-center">
+    <ul class="pagination pagination-sm mb-0">
+        {% if halaman.has_previous %}
+        <li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ halaman.previous_page_number }}">&laquo;</a></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Halaman {{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+        {% if halaman.has_next %}
+        <li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ halaman.next_page_number }}">&raquo;</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'edit' %}Edit{% else %}Tambah{% endif %} kWh Meter — FASOP{% endblock %}
+{% block page_title %}{% if mode == 'edit' %}Edit kWh Meter{% else %}Tambah kWh Meter{% endif %}{% endblock %}
+
+{% block extra_head %}{% include 'kwh_meter/_gaya.html' %}
+<style>
+    .kwh-seksi { background:#fff; border:1px solid var(--border-color); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
+    .kwh-seksi h6 { font-size:14px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:6px; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0" style="font-size:20px;font-weight:700;">
+            <i class="bi bi-lightning-charge text-warning me-1"></i>{% if mode == 'edit' %}Edit {{ meter.nama }}{% else %}Tambah kWh Meter{% endif %}
+        </h2>
+        <div style="font-size:12.5px;color:#64748b;margin-top:2px;">Kolom bertanda <span class="text-danger">*</span> wajib diisi.</div>
+    </div>
+    <a href="{% if mode == 'edit' %}{% url 'kwh_meter:meter_detail' meter.pk %}{% else %}{% url 'kwh_meter:meter_list' %}{% endif %}"
+       class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+
+{% if form.non_field_errors %}
+<div class="alert alert-danger py-2" style="font-size:13px;">{{ form.non_field_errors|join:" " }}</div>
+{% elif form.errors %}
+<div class="alert alert-danger py-2" style="font-size:13px;">Periksa kembali isian yang ditandai merah.</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-geo-alt text-primary"></i>Identitas &amp; Lokasi</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.lokasi kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.nama kolom='col-md-6' %}
+            {% include 'kwh_meter/_field.html' with field=form.fungsi %}
+            {% include 'kwh_meter/_field.html' with field=form.status_operasi %}
+            {% include 'kwh_meter/_field.html' with field=form.nomor_meter %}
+        </div>
+    </div>
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-cpu text-secondary"></i>Spesifikasi Meter</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.merk %}
+            {% include 'kwh_meter/_field.html' with field=form.tipe %}
+            {% include 'kwh_meter/_field.html' with field=form.serial_number %}
+            {% include 'kwh_meter/_field.html' with field=form.jenis_meter kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.fasa kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.kelas_akurasi kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.komunikasi kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.tegangan_nominal kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.arus_nominal kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.konstanta kolom='col-md-3' %}
+            {% include 'kwh_meter/_field.html' with field=form.tahun_pasang kolom='col-md-3' %}
+        </div>
+    </div>
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-diagram-2 text-secondary"></i>Rasio &amp; Faktor Kali</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.rasio_ct %}
+            {% include 'kwh_meter/_field.html' with field=form.rasio_pt %}
+            {% include 'kwh_meter/_field.html' with field=form.faktor_kali %}
+        </div>
+    </div>
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-patch-check text-success"></i>Tera &amp; Segel</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.tanggal_tera %}
+            {% include 'kwh_meter/_field.html' with field=form.tera_berikutnya %}
+            {% include 'kwh_meter/_field.html' with field=form.nomor_segel %}
+        </div>
+    </div>
+
+    <div class="kwh-seksi">
+        <h6><i class="bi bi-card-text text-secondary"></i>Keterangan &amp; Foto</h6>
+        <div class="row g-3">
+            {% include 'kwh_meter/_field.html' with field=form.keterangan kolom='col-md-8' %}
+            {% include 'kwh_meter/_field.html' with field=form.foto %}
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Simpan</button>
+        <a href="{% if mode == 'edit' %}{% url 'kwh_meter:meter_detail' meter.pk %}{% else %}{% url 'kwh_meter:meter_list' %}{% endif %}"
+           class="btn btn-outline-secondary">Batal</a>
+    </div>
+</form>
+
+{% endblock %}

@@ -48,6 +48,9 @@ urlpatterns = [
     # Gudang — alat uji & spare part
     path('gudang/', include('gudang.urls')),
 
+    # kWh Meter — sistem aset terpisah dari Peralatan (role Meter, Teknisi, superuser)
+    path('kwh-meter/', include('kwh_meter.urls')),
+
     # Inservice Inspection — role Operator
     path('inspection/', include('inspection.urls')),
 

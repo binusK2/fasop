@@ -329,6 +329,42 @@ class VendorAccessMiddleware:
         return self.get_response(request)
 
 
+class MeterAccessMiddleware:
+    """Membatasi role Meter hanya ke kWh Meter (/kwh-meter/).
+
+    kWh Meter adalah sistem aset yang sengaja terpisah dari Peralatan
+    (Device) milik Teknisi; akun Meter tidak perlu — dan tidak boleh —
+    menelusuri inventaris peralatan, pemeliharaan, maupun OPSIS. Pola sama
+    dengan VendorAccessMiddleware: dibatasi per PREFIX URL, jadi halaman baru
+    di luar /kwh-meter/ otomatis ikut tertutup.
+
+    "/" (dashboard utama, tujuan LOGIN_REDIRECT_URL) sengaja TIDAK diizinkan:
+    akun Meter dipantulkan ke dashboard kWh Meter tepat setelah login.
+    """
+
+    ALLOWED_PREFIXES = (
+        '/kwh-meter/',
+        '/notifikasi/',
+        '/maintenance/profile/',
+    ) + PREFIX_UMUM
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.user.is_authenticated and not request.user.is_superuser:
+            try:
+                role = request.user.profile.role
+            except Exception:
+                role = ''
+
+            if role == 'meter':
+                if not any(request.path.startswith(p) for p in self.ALLOWED_PREFIXES):
+                    return redirect('kwh_meter:dashboard_aset')
+
+        return self.get_response(request)
+
+
 class SingleSessionMiddleware:
     """
     Middleware single active session per user.

@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block title %}{{ meter.nama }} — kWh Meter — FASOP{% endblock %}
+{% block page_title %}Detail kWh Meter{% endblock %}
+
+{% block extra_head %}{% include 'kwh_meter/_gaya.html' %}
+<style>
+    .kwh-kartu { background:#fff; border:1px solid var(--border-color); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
+    .kwh-kartu h6 { font-size:14px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:6px; }
+    .kwh-spek { display:grid; grid-template-columns: 1fr 1fr; gap:12px 16px; }
+    .kwh-foto { width:100%; max-height:240px; object-fit:cover; border-radius:10px; border:1px solid var(--border-color); }
+    .kwh-selisih { font-size:11.5px; display:block; }
+    .kwh-turun { background:#fff7ed; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <div style="font-size:12px;color:#64748b;">
+            <a href="{% url 'kwh_meter:meter_list' %}" class="text-decoration-none">kWh Meter</a>
+            <i class="bi bi-chevron-right mx-1" style="font-size:10px;"></i>
+            <a href="{% url 'kwh_meter:meter_list' %}?lokasi={{ meter.lokasi_id }}" class="text-decoration-none">{{ meter.lokasi.nama }}</a>
+        </div>
+        <h2 class="mb-1" style="font-size:20px;font-weight:700;">{{ meter.nama }}</h2>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <span class="kwh-badge-fungsi"><span class="titik" style="background:{{ meter.warna_fungsi }};"></span>{{ meter.get_fungsi_display }}</span>
+            <span class="badge bg-{{ meter.status_warna }}-subtle text-{{ meter.status_warna }}-emphasis border border-{{ meter.status_warna }}-subtle">{{ meter.get_status_operasi_display }}</span>
+            {% with st=meter.status_tera %}
+            {% if st == 'lewat' %}<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle"><i class="bi bi-exclamation-circle me-1"></i>Tera lewat</span>
+            {% elif st == 'segera' %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Tera segera</span>{% endif %}
+            {% endwith %}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'kwh_meter:meter_edit' meter.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Edit</a>
+        <form method="post" action="{% url 'kwh_meter:meter_delete' meter.pk %}" class="d-inline"
+              onsubmit="return confirmSubmit(this, 'Hapus kWh Meter &quot;{{ meter.nama|escapejs }}&quot;? Administrator masih bisa memulihkannya.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3">
+    {# ── Kiri: identitas & spesifikasi ── #}
+    <div class="col-lg-4">
+        <div class="kwh-kartu">
+            {% if meter.foto %}
+            <a href="{{ meter.foto.url }}" target="_blank" rel="noopener"><img src="{{ meter.foto.url }}" alt="Foto {{ meter.nama }}" class="kwh-foto mb-3"></a>
+            {% endif %}
+            <h6><i class="bi bi-info-circle text-primary"></i>Identitas</h6>
+            <div class="kwh-spek">
+                <div><div class="kwh-label">Lokasi</div><div class="kwh-nilai">{{ meter.lokasi.nama }}</div></div>
+                <div><div class="kwh-label">Branch</div><div class="kwh-nilai">{{ meter.lokasi.branch.nama|default:"—" }}</div></div>
+                <div><div class="kwh-label">Nomor / ID</div><div class="kwh-nilai kwh-mono">{{ meter.nomor_meter|default:"—" }}</div></div>
+                <div><div class="kwh-label">Media Baca</div><div class="kwh-nilai">{{ meter.get_komunikasi_display }}</div></div>
+                <div><div class="kwh-label">Merk</div><div class="kwh-nilai">{{ meter.merk }}</div></div>
+                <div><div class="kwh-label">Tipe</div><div class="kwh-nilai">{{ meter.tipe|default:"—" }}</div></div>
+                <div style="grid-column: span 2;"><div class="kwh-label">Serial Number</div><div class="kwh-nilai kwh-mono">{{ meter.serial_number|default:"—" }}</div></div>
+            </div>
+        </div>
+
+        <div class="kwh-kartu">
+            <h6><i class="bi bi-cpu text-secondary"></i>Spesifikasi</h6>
+            <div class="kwh-spek">
+                <div><div class="kwh-label">Jenis</div><div class="kwh-nilai">{{ meter.get_jenis_meter_display }}</div></div>
+                <div><div class="kwh-label">Fasa</div><div class="kwh-nilai">{{ meter.get_fasa_display }}</div></div>
+                <div><div class="kwh-label">Kelas Akurasi</div><div class="kwh-nilai">{{ meter.kelas_akurasi|default:"—" }}</div></div>
+                <div><div class="kwh-label">Tahun Pasang</div><div class="kwh-nilai">{{ meter.tahun_pasang|default:"—" }}</div></div>
+                <div><div class="kwh-label">Tegangan</div><div class="kwh-nilai">{{ meter.tegangan_nominal|default:"—" }}</div></div>
+                <div><div class="kwh-label">Arus</div><div class="kwh-nilai">{{ meter.arus_nominal|default:"—" }}</div></div>
+                <div><div class="kwh-label">Rasio CT</div><div class="kwh-nilai">{{ meter.rasio_ct|default:"—" }}</div></div>
+                <div><div class="kwh-label">Rasio PT</div><div class="kwh-nilai">{{ meter.rasio_pt|default:"—" }}</div></div>
+                <div><div class="kwh-label">Faktor Kali</div><div class="kwh-nilai kwh-mono">{{ meter.faktor_kali|floatformat:"-4" }}</div></div>
+                <div><div class="kwh-label">Konstanta</div><div class="kwh-nilai">{{ meter.konstanta|default:"—" }}</div></div>
+            </div>
+        </div>
+
+        <div class="kwh-kartu">
+            <h6><i class="bi bi-patch-check text-success"></i>Tera &amp; Segel</h6>
+            <div class="kwh-spek">
+                <div><div class="kwh-label">Tera Terakhir</div><div class="kwh-nilai">{{ meter.tanggal_tera|date:"d M Y"|default:"—" }}</div></div>
+                <div><div class="kwh-label">Tera Berikutnya</div>
+                    <div class="kwh-nilai {% if meter.status_tera == 'lewat' %}text-danger fw-semibold{% elif meter.status_tera == 'segera' %}text-warning-emphasis fw-semibold{% endif %}">{{ meter.tera_berikutnya|date:"d M Y"|default:"—" }}</div></div>
+                <div style="grid-column: span 2;"><div class="kwh-label">Nomor Segel</div><div class="kwh-nilai">{{ meter.nomor_segel|default:"—" }}</div></div>
+            </div>
+            {% if meter.keterangan %}
+            <hr class="my-3">
+            <div class="kwh-label mb-1">Keterangan</div>
+            <div class="kwh-nilai" style="white-space:pre-line;font-size:13px;">{{ meter.keterangan }}</div>
+            {% endif %}
+            <div class="text-muted mt-3" style="font-size:11.5px;">
+                Ditambahkan {{ meter.created_at|date:"d M Y H:i" }}{% if meter.created_by %} oleh {{ meter.created_by.get_full_name|default:meter.created_by.username }}{% endif %}
+                &middot; diperbarui {{ meter.updated_at|date:"d M Y H:i" }}
+            </div>
+        </div>
+    </div>
+
+    {# ── Kanan: input & riwayat pembacaan ── #}
+    <div class="col-lg-8">
+        <div class="kwh-kartu" id="input-baca">
+            <h6><i class="bi bi-pencil-square text-warning"></i>Input Pembacaan Stand</h6>
+            {% if terakhir %}
+            <div class="alert alert-light border py-2 mb-3" style="font-size:12.5px;">
+                Pembacaan terakhir <strong>{{ terakhir.waktu_baca|date:"d M Y H:i" }}</strong>:
+                {% for k in terakhir.kolom_isi %}{% if k.stand is not None %}<span class="me-2">{{ k.label }} <span class="kwh-mono fw-semibold">{{ k.stand|floatformat:3 }}</span></span>{% endif %}{% endfor %}
+            </div>
+            {% endif %}
+            <form method="post" action="{% url 'kwh_meter:pembacaan_tambah' meter.pk %}" enctype="multipart/form-data" novalidate>
+                {% csrf_token %}
+                <div class="row g-3">
+                    {% include 'kwh_meter/_field.html' with field=form_baca.waktu_baca kolom='col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.kwh_ekspor kolom='col-6 col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.kwh_impor kolom='col-6 col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.foto kolom='col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_ekspor kolom='col-6 col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.kvarh_impor kolom='col-6 col-md-4' %}
+                    {% include 'kwh_meter/_field.html' with field=form_baca.catatan kolom='col-12' %}
+                </div>
+                <button type="submit" class="btn btn-warning btn-sm mt-3"><i class="bi bi-save me-1"></i>Simpan Pembacaan</button>
+                <span class="text-muted ms-2" style="font-size:12px;">Isi minimal satu stand. Angka diambil apa adanya dari layar meter.</span>
+            </form>
+        </div>
+
+        <div class="table-card">
+            <div class="table-header">
+                <h6><i class="bi bi-clock-history me-1"></i>Riwayat Pembacaan <span class="text-muted fw-normal">({{ jml_baca }})</span></h6>
+                <span class="text-muted" style="font-size:11.5px;">
+                    {% if faktor_satu %}Selisih = stand sekarang − stand sebelumnya
+                    {% else %}Pemakaian = selisih stand × faktor kali {{ meter.faktor_kali|floatformat:"-4" }}{% endif %}
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Waktu Baca</th>
+                            {% for c in kolom %}<th class="text-end">{{ c.label }}</th>{% endfor %}
+                            <th>Oleh</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for b in baris %}
+                    <tr class="{% if b.stand_turun %}kwh-turun{% endif %}">
+                        <td style="white-space:nowrap;">
+                            {{ b.waktu_baca|date:"d M Y H:i" }}
+                            {% if b.stand_turun %}<div class="text-warning-emphasis" style="font-size:11px;"><i class="bi bi-exclamation-triangle me-1"></i>Stand turun — periksa input / meter diganti</div>{% endif %}
+                            {% if b.catatan %}<div class="text-muted" style="font-size:11.5px;">{{ b.catatan|truncatechars:60 }}</div>{% endif %}
+                        </td>
+                        {% for k in b.kolom_isi %}
+                        <td class="text-end kwh-mono">
+                            {% if k.stand is not None %}{{ k.stand|floatformat:3 }}{% else %}<span class="text-muted">—</span>{% endif %}
+                            {% if k.primer is not None %}
+                            <span class="kwh-selisih {% if k.turun %}text-danger{% else %}text-success{% endif %}">
+                                {% if not k.turun %}+{% endif %}{{ k.primer|floatformat:2 }}
+                            </span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td style="font-size:12.5px;">
+                            {% if b.dibaca_oleh %}{{ b.dibaca_oleh.get_full_name|default:b.dibaca_oleh.username }}{% else %}—{% endif %}
+                            {% if b.foto %}<a href="{{ b.foto.url }}" target="_blank" rel="noopener" class="ms-1" title="Foto layar meter"><i class="bi bi-image"></i></a>{% endif %}
+                        </td>
+                        <td class="text-end" style="white-space:nowrap;">
+                            <a href="{% url 'kwh_meter:pembacaan_edit' b.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Koreksi pembacaan"><i class="bi bi-pencil"></i></a>
+                            {% if bisa_hapus_baca %}
+                            <form method="post" action="{% url 'kwh_meter:pembacaan_hapus' b.pk %}" class="d-inline"
+                                  onsubmit="return confirmSubmit(this, 'Hapus permanen pembacaan ini? Tidak bisa dipulihkan.');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hapus permanen"><i class="bi bi-trash"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="{{ kolom|length|add:3 }}"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada pembacaan untuk meter ini.</div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if halaman.paginator.num_pages > 1 %}
+        <nav class="mt-3 d-flex justify-content-center">
+            <ul class="pagination pagination-sm mb-0">
+                {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ halaman.previous_page_number }}">&laquo; Lebih baru</a></li>{% endif %}
+                <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+                {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="?page={{ halaman.next_page_number }}">Lebih lama &raquo;</a></li>{% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}
