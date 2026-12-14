@@ -21,11 +21,16 @@ def get_profile(user):
 
 
 def can_access_streaming(user):
-    """Hanya Teknisi & Asisten Manager (+ superuser) yang bisa buka menu Live Streaming."""
+    """
+    Teknisi & Asisten Manager (+ superuser) bisa buka menu Live Streaming.
+    Management ikut, tapi hanya sebagai PENONTON: memulai siaran
+    (can_start_stream), menjadi Pengawas (can_join_as_pengawas), dan
+    sinkron kamera (can_manage_ezviz) sengaja tidak memasukkannya.
+    """
     if user.is_superuser:
         return True
     p = get_profile(user)
-    return bool(p and p.role in ('technician', 'asisten_manager'))
+    return bool(p and p.role in ('technician', 'asisten_manager', 'management'))
 
 
 def can_start_stream(user):

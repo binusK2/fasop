@@ -89,6 +89,7 @@ MIDDLEWARE = [
     'devices.middleware.DispatcherAccessMiddleware',
     'devices.middleware.VendorAccessMiddleware',
     'devices.middleware.MeterAccessMiddleware',
+    'devices.middleware.KunciTulisMiddleware',      # role Management: lihat-saja
     'devices.middleware.SingleSessionMiddleware',
 ]
 

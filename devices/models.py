@@ -254,6 +254,7 @@ class UserProfile(models.Model):
         ('up2d',             'UP2D — Dashboard Beban Sistem'),
         ('vendor',           'Vendor — Asesmen Optik (Hanya Asesmen)'),
         ('meter',            'Meter — Peralatan kWh Meter (Hanya kWh Meter)'),
+        ('management',       'Management — Lihat Semua Menu (Tanpa Approval / Ubah Data)'),
     )
     user         = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role         = models.CharField(max_length=30, choices=ROLE_CHOICES, default='technician', verbose_name='Peran')
@@ -306,6 +307,51 @@ class UserProfile(models.Model):
     def is_dispatcher(self):
         return self.role == 'dispatcher'
 
+    # ── Management (lihat semua, ubah tidak) ──────────────────────
+    # Tiga pertanyaan yang SENGAJA dipisah:
+    #   tulis_dikunci     -> SEMUA aksi tulis akun ini ditolak di server oleh
+    #                        devices.middleware.KunciTulisMiddleware (POST apa
+    #                        pun, plus halaman form yang hanya dijaga login).
+    #                        Template menyembunyikan tombol aksinya lewat
+    #                        flag user_tulis_dikunci yang membaca tuple yang
+    #                        sama, jadi tombol dan penolakan tidak bisa berbeda.
+    #   hanya_lihat       -> akun lihat-saja (Viewer + yang tulisnya dikunci):
+    #                        is_viewer_only() dan lencana "VIEW ONLY".
+    #   bisa_lihat_semua  -> boleh MEMBUKA halaman informasi yang biasanya
+    #                        dibatasi role (Approval, Form Offline, Galeri Foto,
+    #                        kWh Meter, Inspeksi, Live Streaming, Respons
+    #                        Pembangkit & Logsheet OPSIS) — lihat saja.
+    # Viewer belum masuk KUNCI_TULIS_ROLE: perilakunya sengaja tidak diubah
+    # bersama lahirnya role Management.
+    #
+    # Jangan pernah menambahkan 'management' ke tuple TULIS/approval di bawah
+    # (SOFT_DELETE_ROLE, OPSIS_ROLE_TULIS, OPSIS_ROLE_EWS, ASESMEN_ROLE_ISI,
+    # KWH_ROLE_KELOLA, can_edit, can_manage_lokasi). Middleware memang menolak
+    # POST-nya, tapi tombolnya akan digambar dan pengguna baru tahu ditolak
+    # setelah mengisi form.
+    KUNCI_TULIS_ROLE = ('management',)
+    HANYA_LIHAT_ROLE = ('viewer',) + KUNCI_TULIS_ROLE
+    LIHAT_SEMUA_ROLE = ('management',)
+
+    @property
+    def is_management(self):
+        return self.role == 'management'
+
+    @property
+    def tulis_dikunci(self):
+        """Semua aksi tulis ditolak di server (KunciTulisMiddleware)."""
+        return not self.user.is_superuser and self.role in self.KUNCI_TULIS_ROLE
+
+    @property
+    def hanya_lihat(self):
+        """Akun lihat-saja (Viewer, Management) — tidak untuk mengubah data."""
+        return not self.user.is_superuser and self.role in self.HANYA_LIHAT_ROLE
+
+    @property
+    def bisa_lihat_semua(self):
+        """Boleh membuka halaman informasi yang biasanya dibatasi role, lihat-saja."""
+        return self.user.is_superuser or self.role in self.LIHAT_SEMUA_ROLE
+
     # ── Permission shortcuts ──────────────────────────────────────
     @property
     def can_delete(self):
@@ -341,7 +387,7 @@ class UserProfile(models.Model):
     # ulang oleh view (lewat devices.permissions) dan template. Sebelumnya
     # tuple role-nya disalin di lima tempat lintas dua app; begitu salah satu
     # tertinggal saat diubah, gejalanya menu tampil tapi halamannya menolak.
-    OPSIS_ROLE_LIHAT   = ('opsis', 'opsis_view', 'asisten_manager')
+    OPSIS_ROLE_LIHAT   = ('opsis', 'opsis_view', 'asisten_manager', 'management')
     OPSIS_ROLE_TULIS   = ('opsis', 'asisten_manager')
     OPSIS_ROLE_EWS     = ('technician', 'asisten_manager')
 
@@ -367,6 +413,8 @@ class UserProfile(models.Model):
     # oleh view (devices.permissions.can_kelola_kwh) dan sidebar — alasan
     # yang sama dengan tuple OPSIS di atas.
     KWH_ROLE_KELOLA = ('meter', 'technician')
+    # Membuka dashboard/daftar/detail saja. Mengelola selalu juga boleh melihat.
+    KWH_ROLE_LIHAT = KWH_ROLE_KELOLA + LIHAT_SEMUA_ROLE
 
     @property
     def is_meter(self):
@@ -374,8 +422,13 @@ class UserProfile(models.Model):
 
     @property
     def bisa_kelola_kwh(self):
-        """Membuka, menambah, menyunting, dan soft-delete kWh Meter + input pembacaan."""
+        """Menambah, menyunting, dan soft-delete kWh Meter + foto + input pembacaan."""
         return self.user.is_superuser or self.role in self.KWH_ROLE_KELOLA
+
+    @property
+    def bisa_lihat_kwh(self):
+        """Membuka dashboard, daftar, dan detail kWh Meter (tanpa mengubah)."""
+        return self.user.is_superuser or self.role in self.KWH_ROLE_LIHAT
 
     @property
     def bisa_lihat_opsis(self):

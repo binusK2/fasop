@@ -142,6 +142,10 @@ def user_permissions(request):
     Inject permission flags ke semua template.
     Pakai: {{ user_can_edit }}, {{ user_can_delete }}, {{ user_is_viewer }}
 
+    user_is_viewer = akun lihat-saja (Viewer DAN Management) — lencana
+    "VIEW ONLY". user_tulis_dikunci = aksi tulis ditolak di server
+    (role Management) — tombol tulis wajib disembunyikan.
+
     user_can_delete = hapus PERMANEN (fiber optic, foto lapangan, icon, dst)
     -- superuser saja. user_can_soft_delete = khusus tombol Hapus Peralatan,
     Hapus Pemeliharaan, dan hapus Eviden Tambahan di Device Detail
@@ -158,13 +162,19 @@ def user_permissions(request):
             'user_is_opsis':          False,
             'user_is_meter':          False,
             'user_bisa_kelola_kwh':   False,
+            'user_bisa_lihat_kwh':    False,
+            'user_tulis_dikunci':     False,
+            'user_lihat_semua':       False,
+            'user_bisa_streaming':    False,
             'kwh_pembacaan_aktif':    False,
         }
 
     from devices.permissions import (
         can_edit, can_delete, can_soft_delete, can_manage_lokasi,
         is_viewer_only, is_operator, is_dispatcher, is_meter, can_kelola_kwh,
+        can_lihat_kwh, tulis_dikunci, can_lihat_semua,
     )
+    from streaming.permissions import can_access_streaming
     from kwh_meter.pembacaan import pembacaan_aktif as _kwh_pembacaan_aktif
     try:
         _is_opsis = request.user.profile.role == 'opsis'
@@ -183,6 +193,17 @@ def user_permissions(request):
         # user_bisa_kelola_kwh memunculkan menu kWh Meter untuk Teknisi & superuser.
         'user_is_meter':          is_meter(request.user),
         'user_bisa_kelola_kwh':   can_kelola_kwh(request.user),
+        # Menu kWh Meter tampil untuk yang boleh MELIHAT (termasuk Management);
+        # tombol Tambah/Edit/Hapus di halamannya tetap user_bisa_kelola_kwh.
+        'user_bisa_lihat_kwh':    can_lihat_kwh(request.user),
+        # Management: semua menu informasi terlihat, tanpa satu pun aksi tulis.
+        # user_tulis_dikunci = aksi tulisnya ditolak KunciTulisMiddleware —
+        # sembunyikan tombol/tautan tulis yang tidak dijaga flag izin lain.
+        # user_lihat_semua membuka menu yang biasanya khusus AM (Approval);
+        # tombol aksinya tetap dijaga flag izinnya masing-masing.
+        'user_tulis_dikunci':     tulis_dikunci(request.user),
+        'user_lihat_semua':       can_lihat_semua(request.user),
+        'user_bisa_streaming':    can_access_streaming(request.user),
         # Sidebar role Meter dirender di semua halaman (termasuk notifikasi),
         # jadi saklar pembacaan kWh harus ikut context processor, bukan view.
         'kwh_pembacaan_aktif':    _kwh_pembacaan_aktif(),

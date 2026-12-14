@@ -42,9 +42,21 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
   <div>
     <h2 class="mb-0" style="font-size:18px;font-weight:700;">Galeri Foto Lapangan</h2>
+    {% if user_can_edit %}
     <p class="text-muted mb-0" style="font-size:12px;">Pilih foto lalu arahkan ke <strong>Foto perangkat</strong> atau <strong>Eviden</strong>.</p>
+    {% else %}
+    <p class="text-muted mb-0" style="font-size:12px;">Foto lapangan yang diunggah tim — klik foto untuk memperbesar.</p>
+    {% endif %}
   </div>
+  {% comment %}
+  Halaman ini juga dibuka role Management (lihat-saja, require_can_edit_atau_lihat_semua):
+  semua pemicu aksi (upload, pilih foto, action bar, simpan keterangan) DAN form aksinya
+  (assign, hapus massal, pindah folder) dijaga user_can_edit. Skrip di bawah karena itu
+  wajib aman-null terhadap elemen form tersebut.
+  {% endcomment %}
+  {% if user_can_edit %}
   <a href="{% url 'foto_lapangan_upload' %}" class="btn btn-sm btn-primary"><i class="bi bi-cloud-arrow-up me-1"></i>Upload Foto</a>
+  {% endif %}
 </div>
 
 <div class="fl-layout">
@@ -93,9 +105,11 @@
     </div>
 
     <div class="d-flex align-items-center gap-3 mb-2" style="font-size:12px;">
+      {% if user_can_edit %}
       <label class="d-flex align-items-center gap-1" style="cursor:pointer;">
         <input type="checkbox" id="check-all"> Pilih semua di halaman ini
       </label>
+      {% endif %}
       {% if folder and folder != '__none__' %}
       <span class="text-muted">Folder: <strong>{{ folder }}</strong></span>
       {% endif %}
@@ -109,7 +123,7 @@
        data-caption="{{ fl.caption|escapejs }}"
        data-caption-url="{% url 'foto_lapangan_edit_caption' fl.pk %}"
        data-delete-url="{% url 'foto_lapangan_delete' fl.pk %}">
-    <input type="checkbox" class="fl-check form-check-input" value="{{ fl.pk }}">
+    {% if user_can_edit %}<input type="checkbox" class="fl-check form-check-input" value="{{ fl.pk }}">{% endif %}
     {% if fl.status == 'assigned' %}
       <span class="fl-badge ok" title="{{ fl.assigned_device.nama }} · {{ fl.get_assigned_as_display }}"><i class="bi bi-check-lg"></i></span>
     {% else %}
@@ -132,6 +146,7 @@
 </div>
 
 <!-- Action bar (muncul saat ada yang dipilih) -->
+{% if user_can_edit %}
 <div class="fl-actionbar" id="actionbar">
   <span id="sel-count" style="font-size:13px;font-weight:600;">0 dipilih</span>
   <div class="ms-auto d-flex gap-2">
@@ -146,6 +161,7 @@
     </button>
   </div>
 </div>
+{% endif %}
 
 <!-- Pagination -->
 {% if page_obj.has_other_pages %}
@@ -163,12 +179,13 @@
 {% else %}
 <div class="text-center text-muted py-5">
   <i class="bi bi-images" style="font-size:40px;"></i>
-  <p class="mt-2" style="font-size:13px;">Belum ada foto di sini. <a href="{% url 'foto_lapangan_upload' %}">Upload foto lapangan</a>.</p>
+  <p class="mt-2" style="font-size:13px;">Belum ada foto di sini.{% if user_can_edit %} <a href="{% url 'foto_lapangan_upload' %}">Upload foto lapangan</a>.{% endif %}</p>
 </div>
 {% endif %}
   </div><!-- /fl-main -->
 </div><!-- /fl-layout -->
 
+{% if user_can_edit %}
 <!-- ═══ Offcanvas Assign ═══ -->
 <div class="offcanvas offcanvas-end" tabindex="-1" id="assignCanvas">
   <div class="offcanvas-header">
@@ -251,6 +268,8 @@
   </div>
 </div>
 
+{% endif %}{# user_can_edit: assign / hapus massal / pindah folder #}
+
 <!-- ═══ Lightbox ═══ -->
 <div class="modal fade" id="lightbox" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -259,19 +278,25 @@
         <img id="lb-img" src="" style="max-width:100%;max-height:70vh;border-radius:6px;">
       </div>
       <div class="modal-footer py-2">
+        {% if user_can_edit %}
         <form method="post" id="lb-caption-form" class="d-flex gap-2 w-100">
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ request.get_full_path }}">
           <input type="text" name="caption" id="lb-caption" class="form-control form-control-sm" placeholder="Keterangan foto (jadi keterangan eviden)…">
           <button class="btn btn-sm btn-outline-primary" type="submit">Simpan</button>
         </form>
+        {% else %}
+        <div id="lb-caption-teks" class="w-100 text-start text-muted" style="font-size:13px;"></div>
+        {% endif %}
       </div>
     </div>
   </div>
 </div>
 
 <script>
-const CSRF = document.querySelector('#assign-form [name=csrfmiddlewaretoken]').value;
+// Form aksi (assign, hapus massal, pindah folder) tidak dirender untuk yang
+// hanya boleh melihat (Management) — semua akses ke elemennya harus aman-null.
+const CSRF = document.querySelector('#assign-form [name=csrfmiddlewaretoken]')?.value;
 const selected = new Set();
 
 function refreshBar(){
@@ -317,7 +342,7 @@ function openAssign(){
 }
 
 let searchTimer = null;
-document.getElementById('dev-search').addEventListener('input', function(){
+document.getElementById('dev-search')?.addEventListener('input', function(){
   clearTimeout(searchTimer);
   const q = this.value.trim();
   searchTimer = setTimeout(() => doDeviceSearch(q), 250);
@@ -385,9 +410,14 @@ function openMoveFolder(){
 // ── Lightbox ──
 function openLightbox(card){
   document.getElementById('lb-img').src = card.dataset.full;
-  document.getElementById('lb-caption').value = card.dataset.caption || '';
-  const f = document.getElementById('lb-caption-form');
-  f.action = card.dataset.captionUrl;
+  const isian = document.getElementById('lb-caption');
+  if (isian) {
+    isian.value = card.dataset.caption || '';
+    document.getElementById('lb-caption-form').action = card.dataset.captionUrl;
+  } else {
+    // Lihat-saja (Management): keterangan ditampilkan sebagai teks.
+    document.getElementById('lb-caption-teks').textContent = card.dataset.caption || 'Tanpa keterangan';
+  }
   new bootstrap.Modal('#lightbox').show();
 }
 

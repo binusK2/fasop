@@ -19,11 +19,13 @@
                 <div style="font-size:16px;font-weight:700;color:#f1f5f9;">{{ device.nama }}</div>
                 <div style="font-size:12px;color:#94a3b8;">{{ device.lokasi }} — {{ device.jenis }}</div>
             </div>
+            {% if not user_tulis_dikunci %}
             <div class="ms-auto">
                 <a href="{% url 'inspection_form' device.pk %}" class="btn btn-sm btn-primary">
                     <i class="bi bi-clipboard2-plus me-1"></i>Inspeksi Baru
                 </a>
             </div>
+            {% endif %}
         </div>
     </div>
 </div>

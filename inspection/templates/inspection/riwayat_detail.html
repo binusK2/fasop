@@ -37,7 +37,7 @@
 </div>
 {% endif %}
 
-{% if not user_is_operator and not insp.is_flagged %}
+{% if user_can_edit and not insp.is_flagged %}
 <!-- Modal Flag -->
 <div class="modal fade" id="modalFlag" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -147,7 +147,7 @@
                 <a href="{% url 'inspection_riwayat_device' insp.device.pk %}" class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:#cbd5e1;border:1px solid rgba(255,255,255,0.12);font-size:12px;">
                     <i class="bi bi-arrow-left me-1"></i>Kembali
                 </a>
-                {% if not user_is_operator %}
+                {% if user_can_edit %}
                     {% if insp.is_flagged %}
                     <form method="post" action="{% url 'inspection_unflag' insp.pk %}" class="m-0">
                         {% csrf_token %}

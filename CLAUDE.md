@@ -117,6 +117,7 @@ SecurityMiddleware → HtmlContentSecurityPolicyMiddleware → PermissionsPolicy
 → DispatcherAccessMiddleware      # restricts dispatcher role to telecom testing + /opsis/ + /device-mon/
 → VendorAccessMiddleware          # restricts vendor role to Asesmen Optik
 → MeterAccessMiddleware           # restricts meter role to /kwh-meter/
+→ KunciTulisMiddleware            # management role: lihat-saja (tolak semua POST + halaman form)
 → SingleSessionMiddleware         # one active session per user (except Operator)
 ```
 
@@ -132,6 +133,7 @@ Roles are stored in `UserProfile` (ForeignKey to User). Middleware enforces rout
 | Teknisi | Create/edit devices and maintenance; **soft-delete** Peralatan & Pemeliharaan (see below) |
 | Asisten Manager (AM) | Approve maintenance, manage locations, **full OPSIS access** (see below) |
 | Viewer | Read-only |
+| Management | **Lihat semua menu** (termasuk Approval, Form Offline, Foto Lapangan, Inspeksi, kWh Meter, Live Streaming, Respons Pembangkit/Logsheet) — tanpa approval, tanda tangan, tambah, ubah, maupun hapus. Lihat "Role Management" di bawah |
 | Operator | `/inspection/` only; shared session allowed |
 | Opsis | `/opsis/` only |
 | Opsis View | `/opsis/` only, lihat-saja (multi-sesi) |
@@ -159,6 +161,57 @@ Logsheet tidak pernah berbeda aturan dengan Respons Pembangkit.
 View supaya hanya bisa keluar-masuk `/opsis/*`, bukan menentukan siapa yang
 boleh masuk. AM tidak terkena middleware itu dan tetap punya akses penuh ke
 seluruh FASOP.
+
+### Role Management — lihat semua, ubah tidak ada
+
+Tiga konsep di `UserProfile` yang sengaja terpisah, masing-masing satu tuple:
+
+| Tuple → properti | Arti | Isi |
+|---|---|---|
+| `KUNCI_TULIS_ROLE` → `tulis_dikunci` | semua penulisan ditolak di server (`KunciTulisMiddleware`) | management |
+| `LIHAT_SEMUA_ROLE` → `bisa_lihat_semua` | membuka halaman info yang biasanya dibatasi role, untuk dilihat saja | management |
+| `HANYA_LIHAT_ROLE` → `hanya_lihat` | lencana "VIEW ONLY", `is_viewer_only()` | viewer + management |
+
+Management ditambahkan ke tuple LIHAT (`OPSIS_ROLE_LIHAT`, `KWH_ROLE_LIHAT`,
+`can_access_streaming`) dan **tidak pernah** ke tuple TULIS/approval
+(`SOFT_DELETE_ROLE`, `OPSIS_ROLE_TULIS`, `OPSIS_ROLE_EWS`, `ASESMEN_ROLE_ISI`,
+`KWH_ROLE_KELOLA`, pengawas/mulai streaming) — dijaga `devices/tests_management.py`.
+Halaman yang dulu hanya untuk satu role dibuka lewat pembungkus "atau lihat
+semua": `require_can_edit_atau_lihat_semua` (Foto Lapangan), `require_can_lihat_kwh`
+(dashboard/daftar/detail kWh), `inspection.views.require_inspeksi_lihat`, dan
+`can_lihat_semua()` di gerbang inline (Approval, Form Offline, dashboard
+Inspeksi). Formnya sendiri tetap dijaga aturan tulis yang lama.
+
+**Penolakan dipegang middleware, bukan tombol.** Banyak view tulis FASOP hanya
+dijaga `@login_required` (`maintenance_edit`, `maintenance_update_status`,
+`ba_create`, `ba_upload`, `gudang:mutasi_create`, `scada_av_upload`, aksi
+gudang bongkar, …) — Viewer pun sebenarnya bisa memakainya. Karena itu
+`KunciTulisMiddleware` (di `devices/middleware.py`) menolak **setiap** metode
+tak-aman untuk role terkunci, kecuali nama view di `BOLEH_TULIS` (aksi akun
+sendiri: logout, ganti password, tutup pengumuman, profil, tandai notifikasi
+dibaca, heartbeat penonton streaming), dan menolak GET ke `HALAMAN_FORM`
+(form yang hanya dijaga login). JSON 403 untuk `/api/`/XHR, `403.html` untuk
+lainnya. Konsekuensinya:
+
+- **View tulis baru otomatis tertutup** bagi Management tanpa perlu diingat.
+- **Fitur baru yang memang boleh dipakai Management (aksi akun sendiri) wajib
+  ditambahkan ke `BOLEH_TULIS`** — kalau tidak, ia menjawab 403. Tes menolak
+  nama view yang salah ketik di kedua daftar.
+- **Form baru yang hanya dijaga `@login_required` ditambahkan ke
+  `HALAMAN_FORM`**, supaya Management tidak membuka form yang pasti ditolak
+  saat disimpan. Form yang sudah dijaga role tidak perlu.
+- **Viewer sengaja tidak dikunci** (tidak di `KUNCI_TULIS_ROLE`) — perilakunya
+  sama seperti sebelum Management lahir. Menguncinya cukup menambahkan
+  `'viewer'` ke tuple itu.
+
+**Tombol tulis disembunyikan di template**: tautan ke view yang hanya dijaga
+login memakai `{% if not user_tulis_dikunci %}` (Viewer tetap melihatnya
+seperti dulu); tautan ke view yang dijaga role memakai `user_can_edit` /
+`user_can_delete` / `user_can_soft_delete` / `user_bisa_kelola_kwh` sesuai
+penjaga view-nya. Modal & form tersembunyi ikut dibungkus, bukan hanya
+pemicunya. `test_halaman_menu_tanpa_aksi_tulis` membuka setiap menu sidebar
+Management dan gagal kalau ada form POST atau tautan ke halaman ubah yang
+tersisa; `test_semua_tautan_sidebar_terbuka` menuntut setiap menu 200.
 
 ### Maintenance Signature Workflow
 
@@ -359,7 +412,10 @@ Aturan role-nya satu tuple, `UserProfile.KWH_ROLE_KELOLA` →
 `bisa_kelola_kwh` → `devices.permissions.can_kelola_kwh` /
 `require_can_kelola_kwh`, dan flag template `user_is_meter` /
 `user_bisa_kelola_kwh`. AM dan Viewer belum termasuk — menambahkannya cukup di
-tuple itu. Yang perlu diketahui saat mengubahnya:
+tuple itu. Role **Management** hanya MELIHAT (dashboard, daftar,
+detail) lewat tuple terpisah `KWH_ROLE_LIHAT` → `bisa_lihat_kwh` →
+`can_lihat_kwh` / `require_can_lihat_kwh`, flag `user_bisa_lihat_kwh`; semua
+tombol ubah di halaman kWh tetap dijaga `user_bisa_kelola_kwh`. Yang perlu diketahui saat mengubahnya:
 
 - **Tautan sidebar role Meter wajib lolos `MeterAccessMiddleware`.** Tes
   `test_semua_tautan_sidebar_meter_lolos_middleware` membuka sidebar dan

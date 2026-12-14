@@ -47,11 +47,32 @@ def require_operator(view_func):
     return wrapper
 
 
+def require_inspeksi_lihat(view_func):
+    """
+    Halaman BACA inspeksi (pilih lokasi, daftar perangkat, riwayat, hasil
+    harian, ekspor): role require_operator + Management (lihat-saja).
+
+    Form inspeksi sendiri (inspection_form) tetap require_operator — role
+    Management melihat hasilnya, tidak mengisinya. Tombol "Inspeksi" di
+    daftar perangkat karena itu dijaga user_tulis_dikunci.
+    """
+    from functools import wraps
+    from devices.permissions import can_lihat_semua
+    dijaga = require_operator(view_func)
+
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if request.user.is_authenticated and can_lihat_semua(request.user):
+            return view_func(request, *args, **kwargs)
+        return dijaga(request, *args, **kwargs)
+    return wrapper
+
+
 # ─────────────────────────────────────────────────────────────────────
 # PILIH LOKASI
 # ─────────────────────────────────────────────────────────────────────
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_lokasi(request):
     """Halaman utama — pilih lokasi GI untuk inspeksi."""
     jenis_names = list(INSPECTABLE_JENIS.keys())
@@ -105,7 +126,7 @@ def inspection_lokasi(request):
 # DAFTAR PERANGKAT DI LOKASI
 # ─────────────────────────────────────────────────────────────────────
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_device_list(request, lokasi):
     """Daftar perangkat inspectable di lokasi tertentu."""
     try:
@@ -463,7 +484,7 @@ def _kirim_notif_jika_perlu(insp, jenis_key, post_data):
 # RIWAYAT INSPEKSI
 # ─────────────────────────────────────────────────────────────────────
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_riwayat(request, pk):
     """Detail riwayat satu inspeksi."""
     insp = get_object_or_404(Inspection, pk=pk)
@@ -642,7 +663,7 @@ def inspection_delete(request, pk):
 
 
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_riwayat_device(request, device_pk):
     """Riwayat semua inspeksi untuk satu device + trend kondisi."""
     import json as _json
@@ -748,7 +769,7 @@ def inspection_api_last(request):
 @login_required
 def inspection_flag(request, pk):
     """Flag inspection — hanya Engineer/AM/Superuser."""
-    from devices.permissions import can_edit
+    from devices.permissions import can_edit, can_lihat_semua
     if not (request.user.is_superuser or can_edit(request.user)):
         from django.http import JsonResponse
         return JsonResponse({'error': 'Tidak punya akses'}, status=403)
@@ -794,7 +815,7 @@ def inspection_flag(request, pk):
 @login_required
 def inspection_unflag(request, pk):
     """Hapus flag inspection."""
-    from devices.permissions import can_edit
+    from devices.permissions import can_edit, can_lihat_semua
     if not (request.user.is_superuser or can_edit(request.user)):
         from django.http import HttpResponseForbidden
         return HttpResponseForbidden()
@@ -817,9 +838,9 @@ def inspection_unflag(request, pk):
 def inspection_export_ultg(request):
     """Export laporan inspeksi per ULTG — sheet terpisah per jenis perangkat."""
     from devices.models import ULTG
-    from devices.permissions import can_edit
+    from devices.permissions import can_edit, can_lihat_semua
 
-    if not (request.user.is_superuser or can_edit(request.user)):
+    if not (can_edit(request.user) or can_lihat_semua(request.user)):
         from django.http import HttpResponseForbidden
         return HttpResponseForbidden()
 
@@ -973,9 +994,9 @@ def inspection_export_ultg(request):
 @login_required
 def inspection_dashboard(request):
     """Dashboard Inservice Inspection untuk Engineer dan AM — semua ULTG/GI."""
-    from devices.permissions import can_edit
+    from devices.permissions import can_edit, can_lihat_semua
     # Hanya engineer, AM, superuser — bukan operator murni
-    if not (request.user.is_superuser or can_edit(request.user)):
+    if not (can_edit(request.user) or can_lihat_semua(request.user)):
         return redirect('inspection_lokasi')
 
     from devices.models import ULTG
@@ -1127,8 +1148,8 @@ def inspection_dashboard_ultg(request, pk):
     """Detail progres satu ULTG — daftar peralatan terinspeksi (terbaru dulu)
     di panel utama, dan panel samping peralatan dalam kondisi alarm.
     Klik peralatan alarm → detail inspeksi (inspection_riwayat)."""
-    from devices.permissions import can_edit
-    if not (request.user.is_superuser or can_edit(request.user)):
+    from devices.permissions import can_edit, can_lihat_semua
+    if not (can_edit(request.user) or can_lihat_semua(request.user)):
         return redirect('inspection_lokasi')
 
     from devices.models import ULTG
@@ -1202,7 +1223,7 @@ def _lokasi_ultg_user(request):
 
 
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_harian(request):
     """Hasil inspeksi satu hari, dikelompokkan per jenis peralatan.
 
@@ -1257,7 +1278,7 @@ def inspection_harian(request):
 
 
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_harian_export(request):
     """Unduh laporan harian (semua jenis peralatan) sebagai satu file Excel."""
     tanggal = _tanggal_dari_request(request)
@@ -1276,7 +1297,7 @@ def inspection_harian_export(request):
 # EXPORT LAPORAN EXCEL
 # ─────────────────────────────────────────────────────────────────────
 @login_required
-@require_operator
+@require_inspeksi_lihat
 def inspection_export(request):
     """Export laporan inspeksi ke Excel."""
     lokasi    = request.GET.get('lokasi', '')
@@ -1413,6 +1434,19 @@ def inspection_export(request):
 # PENGUJIAN TELEKOMUNIKASI
 # ─────────────────────────────────────────────────────────────────────
 
+def _bisa_uji_telecom(user):
+    """Boleh mengisi pengujian Radio/VoIP: Dispatcher, AM, superuser.
+    Dipakai decorator di bawah DAN tombol "Pengujian Baru" di dashboard/riwayat,
+    supaya tombolnya tidak tergambar untuk yang akan ditolak."""
+    if user.is_superuser:
+        return True
+    try:
+        role = user.profile.role
+    except Exception:
+        role = ''
+    return role in ('dispatcher', 'asisten_manager')
+
+
 def _require_dispatcher_or_above(view_func):
     """Dispatcher, AM, superuser."""
     from functools import wraps
@@ -1421,13 +1455,7 @@ def _require_dispatcher_or_above(view_func):
         if not request.user.is_authenticated:
             from django.contrib.auth.views import redirect_to_login
             return redirect_to_login(request.get_full_path())
-        if request.user.is_superuser:
-            return view_func(request, *args, **kwargs)
-        try:
-            role = request.user.profile.role
-        except Exception:
-            role = ''
-        if role in ('dispatcher', 'asisten_manager'):
+        if _bisa_uji_telecom(request.user):
             return view_func(request, *args, **kwargs)
         return render(request, '403.html',
                       {'message': 'Halaman ini hanya untuk Dispatcher / Asisten Manager.'}, status=403)
@@ -1596,6 +1624,7 @@ def pengujian_telecom_dashboard(request):
     all_bulan   = _stats(base_qs.filter(tanggal__gte=month_start, jenis='all'))
 
     return render(request, 'inspection/pengujian_telecom_dashboard.html', {
+        'bisa_uji':       _bisa_uji_telecom(request.user),
         'stats_hari_ini': stats_hari_ini,
         'stats_minggu':   stats_minggu,
         'stats_bulan':    stats_bulan,
@@ -1635,6 +1664,7 @@ def pengujian_telecom_list(request):
     return render(request, 'inspection/pengujian_telecom_list.html', {
         'pengujian_list': qs,
         'jenis_filter':   jenis_filter,
+        'bisa_uji':       _bisa_uji_telecom(request.user),
     })
 
 

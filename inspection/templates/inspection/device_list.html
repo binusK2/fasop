@@ -79,11 +79,17 @@
                             style="opacity:1;cursor:default;">
                         <i class="bi bi-check2-circle me-1"></i>Sudah diinspeksi hari ini
                     </button>
-                    {% else %}
+                    {% elif not user_tulis_dikunci %}
                     <a href="{% url 'inspection_form' item.device.pk %}"
                        class="btn btn-primary btn-sm flex-fill">
                         <i class="bi bi-clipboard2-plus me-1"></i>Inspeksi
                     </a>
+                    {% else %}
+                    {# Management: hanya melihat — tidak ada tombol isi inspeksi. #}
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" disabled
+                            style="opacity:1;cursor:default;">
+                        <i class="bi bi-hourglass-split me-1"></i>Belum diinspeksi hari ini
+                    </button>
                     {% endif %}
                     <a href="{% url 'inspection_riwayat_device' item.device.pk %}"
                        class="btn btn-outline-secondary btn-sm">

@@ -72,6 +72,15 @@ def can_kelola_kwh(user):
     return p.bisa_kelola_kwh if p else False
 
 
+def can_lihat_kwh(user):
+    """Membuka dashboard/daftar/detail kWh Meter — pengelola + Management.
+    Aturannya di UserProfile.bisa_lihat_kwh."""
+    if user.is_superuser:
+        return True
+    p = get_profile(user)
+    return p.bisa_lihat_kwh if p else False
+
+
 def can_manage_lokasi(user):
     """Superuser dan AM."""
     if user.is_superuser:
@@ -80,11 +89,34 @@ def can_manage_lokasi(user):
     return p.can_manage_lokasi if p else False
 
 
-def is_viewer_only(user):
+def tulis_dikunci(user):
+    """Semua aksi tulis akun ini ditolak KunciTulisMiddleware (role Management).
+    Aturannya di UserProfile.tulis_dikunci / KUNCI_TULIS_ROLE."""
     if user.is_superuser:
         return False
     p = get_profile(user)
-    return p.is_viewer if p else False
+    return bool(p and p.tulis_dikunci)
+
+
+def can_lihat_semua(user):
+    """
+    Boleh MEMBUKA halaman informasi yang biasanya dibatasi role (Approval,
+    Form Offline, Galeri Foto, Inspeksi, ...) — superuser dan Management.
+    Ini izin melihat, bukan izin bertindak: setiap tombol aksi di halaman itu
+    tetap dijaga izinnya sendiri. Aturannya di UserProfile.bisa_lihat_semua.
+    """
+    if user.is_superuser:
+        return True
+    p = get_profile(user)
+    return p.bisa_lihat_semua if p else False
+
+
+def is_viewer_only(user):
+    """Akun lihat-saja: Viewer dan Management (UserProfile.hanya_lihat)."""
+    if user.is_superuser:
+        return False
+    p = get_profile(user)
+    return p.hanya_lihat if p else False
 
 
 def is_operator(user):
@@ -171,6 +203,27 @@ def require_can_kelola_kwh(view_func):
     def wrapper(request, *args, **kwargs):
         if not can_kelola_kwh(request.user):
             return _forbidden(request, 'Halaman kWh Meter hanya untuk role Meter, Teknisi, dan Administrator.')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
+def require_can_lihat_kwh(view_func):
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not can_lihat_kwh(request.user):
+            return _forbidden(request, 'Halaman kWh Meter hanya untuk role Meter, Teknisi, Management, dan Administrator.')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
+def require_can_edit_atau_lihat_semua(view_func):
+    """Halaman yang isinya boleh DILIHAT Management, sementara aksinya tetap
+    hanya untuk yang can_edit (mis. Galeri Foto Lapangan). Tombol aksi di
+    templatenya wajib dijaga user_can_edit."""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not (can_edit(request.user) or can_lihat_semua(request.user)):
+            return _forbidden(request, 'Akun Viewer tidak bisa membuka halaman ini.')
         return view_func(request, *args, **kwargs)
     return wrapper
 

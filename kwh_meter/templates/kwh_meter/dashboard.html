@@ -55,9 +55,11 @@
         <a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-outline-light btn-sm">
             <i class="bi bi-list-ul me-1"></i>Daftar kWh Meter
         </a>
+        {% if user_bisa_kelola_kwh %}
         <a href="{% url 'kwh_meter:meter_create' %}" class="btn btn-light btn-sm">
             <i class="bi bi-plus-lg me-1"></i>Tambah kWh Meter
         </a>
+        {% endif %}
     </div>
 </div>
 
@@ -256,7 +258,7 @@
             </tr>
             {% empty %}
             <tr><td colspan="{% if pembacaan_aktif %}6{% else %}5{% endif %}"><div class="kwh-kosong"><i class="bi bi-inbox"></i>Belum ada kWh Meter.
-                <a href="{% url 'kwh_meter:meter_create' %}">Tambahkan yang pertama</a>.</div></td></tr>
+                {% if user_bisa_kelola_kwh %}<a href="{% url 'kwh_meter:meter_create' %}">Tambahkan yang pertama</a>.{% endif %}</div></td></tr>
             {% endfor %}
             </tbody>
         </table>

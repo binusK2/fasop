@@ -185,7 +185,9 @@
 
                     <td style="padding:10px 12px;white-space:nowrap;">
                         <div class="d-flex gap-1">
-                        {% if item.status == 'di_gudang' %}
+                        {% if user_tulis_dikunci %}
+                        <span class="text-muted" style="font-size:11px;">—</span>
+                        {% elif item.status == 'di_gudang' %}
                         {# Tombol Pasang Kembali #}
                         <button type="button" class="btn btn-sm"
                                 style="font-size:11px;padding:3px 9px;background:rgba(16,185,129,0.12);color:#065f46;border:1px solid rgba(16,185,129,0.35);"
@@ -236,6 +238,7 @@
 </div>
 
 {# ── Modal Pasang Kembali ── #}
+{% if not user_tulis_dikunci %}
 <div class="modal fade" id="modalPasangKembali" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width:480px;">
         <div class="modal-content" style="border-radius:14px;border:none;box-shadow:0 20px 60px rgba(0,0,0,0.15);">
@@ -308,6 +311,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

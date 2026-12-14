@@ -90,7 +90,7 @@
                        style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:5px 12px;text-decoration:none;white-space:nowrap;">
                         <i class="bi bi-file-earmark-text" style="font-size:12px;"></i>Lihat Hasil HAR
                     </a>
-                    {% else %}
+                    {% elif not user_tulis_dikunci %}
                     <a href="{% url 'maintenance_add_device' row.device.id %}?lokasi={{ row.device.lokasi|urlencode }}"
                        style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#065f46;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:5px 12px;text-decoration:none;white-space:nowrap;">
                         <i class="bi bi-plus-circle" style="font-size:12px;"></i>Catat Pemeliharaan

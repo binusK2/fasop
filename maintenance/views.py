@@ -2984,12 +2984,15 @@ def profile_view(request):
 @login_required
 def maintenance_approval(request):
     from django.contrib import messages as dj_messages
+    from devices.permissions import can_lihat_semua
     try:
         is_am = request.user.profile.is_asisten_manager
     except Exception:
         is_am = False
 
-    if not (request.user.is_superuser or is_am):
+    # Management boleh MELIHAT daftar approval; tombol TTD (bisa_ttd_massal,
+    # dan Sign di halaman detail) tetap khusus AM.
+    if not (is_am or can_lihat_semua(request.user)):
         dj_messages.error(request, 'Anda tidak memiliki akses ke halaman Approval.')
         return redirect('maintenance_list')
 
@@ -4041,9 +4044,12 @@ def offline_form_upload(request):
     from fasop.hashids_helper import decode
     from .models import FormOffline
 
+    from devices.permissions import can_lihat_semua
     bisa_upload   = can_edit(request.user)
     bisa_validasi = _is_am(request.user)
-    lihat_semua   = bisa_validasi or request.user.is_superuser
+    # Management melihat semua unggahan (lihat-saja) — superuser termasuk
+    # di can_lihat_semua.
+    lihat_semua   = bisa_validasi or can_lihat_semua(request.user)
 
     form_data, errors = {}, {}
     if request.method == 'POST':
