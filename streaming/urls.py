@@ -30,4 +30,5 @@ urlpatterns = [
     path('<hid:pk>/rekaman/pengawas/', views.serve_talkback_recording, name='talkback_recording_file'),
     path('webhook/mediamtx-auth/', views.mediamtx_auth_webhook, name='mediamtx_auth_webhook'),
     path('webhook/mediamtx-record/', views.mediamtx_record_webhook, name='mediamtx_record_webhook'),
+    path('webhook/kamera-rtmp/', views.kamera_rtmp_webhook, name='kamera_rtmp_webhook'),
 ]

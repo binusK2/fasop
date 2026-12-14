@@ -208,7 +208,9 @@ function buatElemenKotak(data) {
 
     const meta = data.sumber === 'ezviz'
         ? `${data.kamera || 'Kamera Ezviz'} · sejak ${data.mulai}`
-        : `${data.teknisi} · sejak ${data.mulai}`;
+        : data.sumber === 'rtmp'
+            ? `${data.kamera || 'Kamera action'} · sejak ${data.mulai}`
+            : `${data.teknisi} · sejak ${data.mulai}`;
 
     el.innerHTML = `
         ${tag}

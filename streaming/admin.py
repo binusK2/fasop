@@ -2,18 +2,83 @@ from django import forms
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
+from django.contrib.auth.models import User
+from django.db.models import Q
+
 from . import ezviz
-from .models import EzvizToken, KameraEzviz, LiveSession, PengaturanEzviz
+from .models import EzvizToken, KameraEzviz, KameraRtmp, LiveSession, PengaturanEzviz
 
 
 @admin.register(LiveSession)
 class LiveSessionAdmin(admin.ModelAdmin):
-    list_display = ('judul', 'sumber', 'kamera', 'teknisi', 'pengawas', 'status', 'started_at', 'ended_at')
+    list_display = ('judul', 'sumber', 'kamera', 'kamera_rtmp', 'teknisi', 'pengawas', 'status', 'started_at', 'ended_at')
     list_filter = ('status', 'sumber')
-    search_fields = ('judul', 'teknisi__username', 'pengawas__username', 'kamera__nama')
+    search_fields = ('judul', 'teknisi__username', 'pengawas__username', 'kamera__nama', 'kamera_rtmp__nama')
     readonly_fields = ('stream_key', 'pengawas_key', 'view_token', 'started_at', 'ended_at')
-    autocomplete_fields = ('kamera',)
+    autocomplete_fields = ('kamera', 'kamera_rtmp')
     date_hierarchy = 'started_at'
+
+
+@admin.register(KameraRtmp)
+class KameraRtmpAdmin(admin.ModelAdmin):
+    """
+    Kamera action yang mengirim RTMP langsung ke MediaMTX (lihat KameraRtmp).
+    Alamat lengkapnya ditampilkan di halaman ubah — itulah yang dimasukkan ke
+    DJI Mimo (Live Stream → RTMP). Daftarnya hanya menampilkan kunci tersamar:
+    siapa pun yang memegang alamat itu bisa menyiarkan atas nama kamera ini.
+    """
+    list_display = ('nama', 'lokasi', 'pemilik', 'aktif', 'kunci_tersamar', 'terakhir_tersambung')
+    list_filter = ('aktif', 'lokasi')
+    list_editable = ('aktif',)
+    search_fields = ('nama', 'lokasi', 'keterangan', 'pemilik__username')
+    readonly_fields = ('alamat_rtmp_lengkap', 'terakhir_tersambung', 'created_at', 'updated_at')
+    actions = ('aksi_ganti_kunci',)
+    fieldsets = (
+        (None, {'fields': ('nama', 'lokasi', 'pemilik', 'keterangan', 'aktif')}),
+        ('Alamat untuk DJI Mimo', {
+            'fields': ('alamat_rtmp_lengkap',),
+            'description': (
+                'Di DJI Mimo: hubungkan kamera → Live Stream → RTMP → tempel alamat ini. '
+                'Begitu kamera mulai mengirim, sesi live terbuka sendiri di FASOP. '
+                'Port 1935 server MediaMTX harus bisa dijangkau dari jaringan kamera.'
+            ),
+        }),
+        ('Riwayat', {'fields': ('terakhir_tersambung', 'created_at', 'updated_at')}),
+    )
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'pemilik':
+            # Pemilik = atas nama siapa sesinya tercatat. Hanya Teknisi (dan
+            # superuser) yang memang boleh memulai siaran.
+            kwargs['queryset'] = User.objects.filter(
+                Q(is_superuser=True) | Q(profile__role='technician'), is_active=True,
+            ).order_by('username')
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    @admin.display(description='Kunci')
+    def kunci_tersamar(self, obj):
+        return f'{obj.kunci[:4]}…{obj.kunci[-4:]}' if obj.kunci else '—'
+
+    @admin.display(description='Alamat RTMP')
+    def alamat_rtmp_lengkap(self, obj):
+        if not obj.pk:
+            return 'Simpan dulu — alamatnya dibuat setelah kamera tersimpan.'
+        if not obj.alamat_rtmp:
+            return format_html(
+                'MEDIAMTX_RTMP_URL belum diisi di .env, jadi alamat lengkapnya belum bisa disusun. '
+                'Path MediaMTX kamera ini: <code>{}</code>', obj.path_mediamtx,
+            )
+        return format_html('<code style="user-select:all;">{}</code>', obj.alamat_rtmp)
+
+    @admin.action(description='Buat kunci baru (alamat lama di DJI Mimo berhenti diterima)')
+    def aksi_ganti_kunci(self, request, queryset):
+        for kamera in queryset:
+            kamera.ganti_kunci()
+        self.message_user(
+            request,
+            f'{queryset.count()} kamera mendapat kunci baru — masukkan alamat barunya ke DJI Mimo.',
+            messages.WARNING,
+        )
 
 
 @admin.register(KameraEzviz)

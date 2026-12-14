@@ -18,6 +18,10 @@
 #   - ffmpeg (internal, loopback) -> path live-<stream_key>-rec (RTSP,
 #     transcode VP8->H.264 supaya bisa direkam — lihat blok all_others di
 #     bawah dan catatan panjang di bagian "paths:")
+#   - Kamera action (DJI Osmo dkk.) publish -> path kamera/<kunci> (RTMP,
+#     port 1935); relay internal (deploy/kamera_rtmp_relay.sh) membuka sesi
+#     di Django lalu menyalinnya ke live-<stream_key> sesi itu — lihat blok
+#     "~^kamera/.+$" di bawah
 #   Semua permintaan publish/read divalidasi MediaMTX ke Django lewat
 #   authHTTPAddress di bawah — Django yang jadi sumber kebenaran token
 #   (kecuali ffmpeg internal di atas, diizinkan lewat cek loopback IP).
@@ -63,6 +67,17 @@ webrtcICEServers2:
   - url: isi-TURN_URL-yang-sama-dengan-env-django
     username: isi-TURN_USERNAME-yang-sama-dengan-env-django
     password: isi-TURN_PASSWORD-yang-sama-dengan-env-django
+
+# ── RTMP — kamera action (DJI Osmo via DJI Mimo, GoPro, drone, OBS) ──────
+# Sebenarnya sudah menyala secara bawaan MediaMTX; ditulis eksplisit supaya
+# jelas bahwa port ini DIPAKAI. Kamera di lapangan harus bisa menjangkau
+# TCP 1935 server ini dari internet — dan itu TIDAK bisa lewat Cloudflare
+# Tunnel yang dipakai WHIP/WHEP (tunnel hanya meneruskan HTTP/HTTPS untuk
+# klien biasa). Butuh IP publik + port forward TCP 1935, atau VPN.
+# Alamat publiknya diisi di .env Django sebagai MEDIAMTX_RTMP_URL
+# (mis. rtmp://203.0.113.10:1935) — itulah yang ditampilkan FASOP ke teknisi.
+rtmp: true
+rtmpAddress: :1935
 
 # ── Auth eksternal — MediaMTX minta izin ke Django untuk tiap publish/read ──
 authMethod: http
@@ -173,6 +188,24 @@ paths:
       curl -s -X POST "http://127.0.0.1:8000/streaming/webhook/mediamtx-record/?key=isi-MEDIAMTX_AUTH_SECRET-yang-sama-dengan-env-django"
       -H "Content-Type: application/json"
       -d "{\"path\":\"$MTX_PATH\",\"segment_path\":\"$MTX_SEGMENT_PATH\"}"
+
+  # Kamera action (lihat streaming.models.KameraRtmp). Path ini TIDAK
+  # direkam dan TIDAK dibaca penonton — begitu kamera siap, relay di bawah
+  # meminta Django membuka sesi live, lalu menyalin videonya ke
+  # live-<stream_key> sesi itu (audio AAC -> Opus untuk WebRTC). Dari sana
+  # rekaman (blok all_others) dan WHEP penonton berjalan seperti sesi kamera
+  # HP biasa. Blok ini WAJIB di atas all_others, kalau tidak ffmpeg rekaman
+  # ikut jalan di path kamera mentah.
+  #
+  # Path skrip diisi setup_streaming.sh (/GANTI/PATH/KE/REPO/FASOP/deploy ->
+  # folder deploy repo ini), secret-nya juga. MediaMTX menghentikan skrip
+  # (dan ffmpeg di dalamnya) sendiri begitu kamera berhenti mengirim.
+  "~^kamera/.+$":
+    record: false
+    runOnReady: >
+      bash /GANTI/PATH/KE/REPO/FASOP/deploy/kamera_rtmp_relay.sh
+      $MTX_PATH $RTSP_PORT isi-MEDIAMTX_AUTH_SECRET-yang-sama-dengan-env-django
+    runOnReadyRestart: no
 
   all_others:
     record: false

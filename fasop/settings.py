@@ -344,6 +344,14 @@ MEDIAMTX_WHIP_URL    = config('MEDIAMTX_WHIP_URL',    default='http://localhost:
 MEDIAMTX_WHEP_URL    = config('MEDIAMTX_WHEP_URL',    default='http://localhost:8889')
 MEDIAMTX_AUTH_SECRET = config('MEDIAMTX_AUTH_SECRET', default='')
 
+# Alamat RTMP MediaMTX yang dijangkau KAMERA ACTION (DJI Osmo dkk., lewat
+# aplikasi DJI Mimo) — mis. rtmp://203.0.113.10:1935. Bukan alamat WHIP/WHEP:
+# RTMP adalah TCP mentah di port 1935, jadi tidak bisa lewat Cloudflare
+# Tunnel yang dipakai WHIP/WHEP; butuh IP publik + port forward (atau VPN).
+# Kosong = alamat RTMP tidak ditampilkan di FASOP (fitur kamera action
+# praktis mati). Lihat "Live Streaming — Sumber Kamera Action (RTMP)" di CLAUDE.md.
+MEDIAMTX_RTMP_URL    = config('MEDIAMTX_RTMP_URL',    default='')
+
 # STUN/TURN untuk WebRTC (WHIP/WHEP) — WAJIB isi TURN di production karena HP
 # teknisi di lapangan umumnya di belakang CGNAT operator seluler.
 # Format JSON, contoh:

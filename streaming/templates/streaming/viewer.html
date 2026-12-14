@@ -16,9 +16,30 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div>
         <h2 class="mb-0" style="font-size:20px;font-weight:700;">{{ session.judul }}</h2>
-        <p class="text-muted mb-0" style="font-size:13px;">Teknisi: {{ session.teknisi.profile.get_display_name|default:session.teknisi.username }} · Anda menonton sebagai viewer (tanpa talkback).</p>
+        <p class="text-muted mb-0" style="font-size:13px;">
+            {% if session.is_rtmp %}
+            <i class="bi bi-camera-reels me-1"></i>Kamera action: {{ session.kamera_rtmp|default:"kamera dihapus" }} · PJ {{ session.teknisi.profile.get_display_name|default:session.teknisi.username }}
+            {% else %}
+            Teknisi: {{ session.teknisi.profile.get_display_name|default:session.teknisi.username }} · Anda menonton sebagai viewer (tanpa talkback).
+            {% endif %}
+        </p>
     </div>
-    <a href="{% url 'streaming:list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+    <div class="d-flex gap-2">
+        {% if bisa_akhiri %}
+        {% comment %}
+        Sesi kamera action dibuka kameranya sendiri, jadi tombol akhirinya ada di
+        sini, di halaman yang memang dibuka pemiliknya (dia tidak punya halaman
+        siaran). Mengakhiri juga menghentikan relay di server; kamera baru
+        membuka sesi lagi saat siarannya dimulai ulang dari DJI Mimo.
+        {% endcomment %}
+        <form method="post" action="{% url 'streaming:end' pk=session.pk %}"
+              onsubmit="return confirmSubmit(this, 'Akhiri sesi live kamera ini? Siaran baru terbuka lagi saat live dimulai ulang dari DJI Mimo.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle me-1"></i>Akhiri Sesi</button>
+        </form>
+        {% endif %}
+        <a href="{% url 'streaming:list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+    </div>
 </div>
 
 <div class="row g-3">
@@ -63,6 +84,10 @@ let   IS_LIVE      = {{ session.is_live|yesno:"true,false" }};
 const STATUS_URL   = '{% url "streaming:status" pk=session.pk %}';
 const HEARTBEAT_URL = '{% url "streaming:heartbeat" pk=session.pk %}';
 const CSRF_TOKEN   = document.querySelector('meta[name="csrf-token"]').content;
+// Siapa yang mengirim video — supaya pesan "belum terhubung" menyebut hal
+// yang benar untuk diperiksa (kamera action dinyalakan dari DJI Mimo, bukan
+// dari halaman siaran teknisi).
+const PENGIRIM     = {% if session.is_rtmp %}'kamera'{% else %}'teknisi'{% endif %};
 
 const remoteVideo = document.getElementById('remote-video');
 const statusMsg   = document.getElementById('status-msg');
@@ -83,7 +108,7 @@ async function startWatching() {
     } catch (err) {
         console.error(err);
         if (ended) return;
-        statusMsg.textContent = 'Belum bisa terhubung — teknisi mungkin belum mulai kirim video. Mencoba lagi...';
+        statusMsg.textContent = 'Belum bisa terhubung — ' + PENGIRIM + ' mungkin belum mulai kirim video. Mencoba lagi...';
         watchTimer = setTimeout(startWatching, 4000);
     }
 }
@@ -114,7 +139,7 @@ function siaranTerputus(terputus) {
         badge.style.background = terputus ? '#f59e0b' : '#ef4444';
     }
     if (terputus) {
-        statusMsg.textContent = 'Siaran terputus — teknisi sedang tidak mengirim video. '
+        statusMsg.textContent = 'Siaran terputus — ' + PENGIRIM + ' sedang tidak mengirim video. '
             + 'Halaman ini akan menyambung sendiri begitu videonya kembali.';
     }
 }

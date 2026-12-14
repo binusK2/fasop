@@ -67,7 +67,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `common_enemy/` | Cross-cutting multi-site issue tickets (SCADA/telkom/prosis), auto-numbered `CE-YYYYMM-XXXX` |
 | `dokumentasi/` | Relay setting & wiring-diagram document repository with uploader→checker approval workflow |
 | `auditlog/` | Custom (not django-auditlog) superuser audit log; entries are created by explicit `log_action()` calls in views, not signals |
-| `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
+| `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** atau **kamera action lewat RTMP** (sesinya terbuka otomatis, lihat "Live Streaming — Sumber Kamera Action (RTMP)") alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
@@ -364,6 +364,9 @@ MEDIAMTX_WHIP_URL=            # public MediaMTX WHIP endpoint (browser publish),
 MEDIAMTX_WHEP_URL=            # public MediaMTX WHEP endpoint (browser playback), usually same as above
 MEDIAMTX_AUTH_SECRET=         # shared secret, must match key= in mediamtx.yml's authHTTPAddress + the
                                # "mtx-internal" ffmpeg RTSP credential in runOnReady
+MEDIAMTX_RTMP_URL=            # alamat RTMP publik MediaMTX untuk kamera action, mis. rtmp://203.0.113.10:1935
+                               # — TCP 1935 harus terbuka dari internet (tidak bisa lewat Cloudflare Tunnel);
+                               # kosong = alamat kamera tidak ditampilkan. Lihat "Sumber Kamera Action (RTMP)"
 WEBRTC_ICE_SERVERS=            # JSON RTCIceServer list (urls/username/credential) used by the browser
 FASOP_PUBLIC_ORIGIN=          # Django's own public origin, e.g. https://fasop.domain — copied into
                                # mediamtx.yml's webrtcAllowOrigins by deploy/setup_streaming.sh, and
@@ -1160,6 +1163,78 @@ dan menebaknya berarti menyuruh orang menjalankan perintah yang tidak
 menyelesaikan apa pun — persis yang pernah terjadi: `collectstatic` disarankan
 padahal berkasnya sudah lama ada di `staticfiles/` dan masalahnya di sisi
 penyajian.
+
+---
+
+## Live Streaming — Sumber Kamera Action (RTMP) (`streaming.KameraRtmp`)
+
+Sumber ketiga `LiveSession.sumber='rtmp'`: kamera action (DJI Osmo Action
+lewat aplikasi DJI Mimo, juga GoPro/drone/OBS) mengirim **RTMP langsung ke
+MediaMTX**, dan **sesi live terbuka sendiri** begitu kamera mulai mengirim —
+tidak ada yang menekan "Mulai Live". DJI tidak punya API cloud seperti Ezviz;
+satu-satunya jalur live dari kameranya adalah RTMP dari DJI Mimo (BLE SDK
+resminya hanya mengatur rekam/mode/GPS, tanpa streaming). Mode webcam USB
+tidak perlu fitur ini — itu sudah tercakup sumber `perangkat`.
+
+```
+DJI Mimo --RTMP--> MediaMTX kamera/<kunci>
+                     └ runOnReady: deploy/kamera_rtmp_relay.sh
+                         1. POST /streaming/webhook/kamera-rtmp/ aksi=mulai -> stream_key sesi
+                         2. ffmpeg: video disalin, audio AAC->Opus -> live-<stream_key>
+                         3. denyut tiap 10 dtk (aksi=denyut) -> publisher_last_seen
+live-<stream_key> --> WHEP penonton, Multi View, rekaman (all_others) — sama dengan sesi HP
+```
+
+Kamera didaftarkan di **Admin → Streaming → Kamera Action (RTMP)**: nama,
+lokasi, dan **teknisi penanggung jawab** (`pemilik`) — sesi tercatat atas
+namanya. Alamat lengkap (`MEDIAMTX_RTMP_URL` + `kamera/<kunci>`) tampil di
+halaman ubah admin dan di kartu "Kamera Action" halaman Live Streaming, **hanya
+untuk pemiliknya dan superuser**. Dijaga `streaming/tests_kamera_rtmp.py`.
+
+Yang perlu diketahui saat mengubahnya:
+
+- **Kunci di path adalah satu-satunya kredensial kamera.** RTMP tidak menantang
+  user/pass dan DJI Mimo hanya punya satu kolom alamat. Karena itu alamatnya
+  disamarkan di layar, tidak dikirim ke penonton, dan path `kamera/<kunci>`
+  **hanya boleh dibaca relay internal** (`mtx-internal`) — penonton membaca
+  salinannya di `video_path` sesi. Alamat bocor → aksi admin "Buat kunci baru".
+- **Webhook auth menolak publish browser ke `video_path` sesi rtmp.**
+  `stream_key` terlihat di path yang dibaca setiap penonton; tanpa larangan ini
+  penonton mana pun bisa menimpa video kamera dari browsernya. Yang boleh
+  menulis ke sana hanya `mtx-internal`, dan hanya untuk sesi rtmp yang live.
+- **Sesi rtmp memakai ulang aturan sesi perangkat, bukan aturan baru.**
+  `publisher_last_seen` diisi denyut relay, jadi `siaran_aktif`, "Siaran
+  terputus", dan `akhiri_yang_terbengkalai()` berlaku apa adanya. Kamera yang
+  menyambung ulang sebelum `PUBLISHER_ABANDON_SECONDS` **melanjutkan sesi yang
+  sama** (`KameraRtmp.mulai_siaran()`) — sinyal seluler yang putus sebentar
+  tidak boleh melempar penonton ke sesi baru. `aksi=mulai` dikunci
+  `select_for_update` per kamera supaya sambung-ulang beruntun tidak melahirkan
+  dua sesi.
+- **Semua orang, termasuk pemiliknya, MENONTON (`viewer.html`).** Tidak ada
+  halaman siaran — videonya dari DJI Mimo. Tombol **Akhiri Sesi** ada di
+  halaman tonton untuk pemilik & superuser; denyut berikutnya mendapat `410`
+  dan relay berhenti. Kamera baru membuka sesi lagi saat live dimulai ulang
+  dari DJI Mimo.
+- **Tidak ada pengawas/talkback** — teknisinya tidak membuka FASOP, jadi
+  suara pengawas tidak sampai ke siapa pun. `join_pengawas` menolaknya.
+- **`start_session` tidak menerima `sumber=rtmp`** — sesi rtmp hanya lahir dari
+  kamera (jatuh ke `perangkat`).
+- **Audio wajib ditranskode AAC → Opus** (WHEP browser hanya Opus/G711/G722),
+  jadi ffmpeg server butuh `libopus` — `setup_streaming.sh` memeriksanya.
+  Video disalin (`-c:v copy`); kalau kamera mengirim H.264 ber-B-frame dan
+  browser tidak menampilkan gambar, ganti `VIDEO_ARGS` di relay ke baris
+  `libx264` yang sudah disiapkan.
+- **TCP 1935 harus terbuka dari internet** — Cloudflare Tunnel yang dipakai
+  WHIP/WHEP tidak meneruskan RTMP. Butuh IP publik + port forward (atau VPN).
+  Tanpa itu kamera di lapangan tidak pernah sampai ke MediaMTX dan tidak ada
+  jejak apa pun di FASOP.
+- **Blok `"~^kamera/.+$"` di `mediamtx.yml` WAJIB di atas `all_others`**,
+  kalau tidak ffmpeg rekaman ikut jalan di path kamera mentah. Path skrip relay
+  (`/GANTI/PATH/KE/REPO/FASOP/deploy`) dan secret-nya diisi
+  `setup_streaming.sh` — jalankan ulang skrip itu setelah menarik perubahan ini.
+- Relay memanggil Django di `http://127.0.0.1:8000` (sama dengan
+  `authHTTPAddress`); ubah lewat `FASOP_DJANGO_INTERNAL` di lingkungan
+  service MediaMTX kalau gunicorn mendengarkan di alamat lain.
 
 ---
 

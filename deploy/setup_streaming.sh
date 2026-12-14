@@ -92,6 +92,14 @@ echo
 echo "=== 2b/4: Cek ffmpeg (dipakai transcode rekaman VP8 -> H.264) ==="
 if command -v ffmpeg >/dev/null 2>&1; then
     echo "  [ok] ffmpeg ditemukan: $(command -v ffmpeg)"
+    # Relay kamera action (deploy/kamera_rtmp_relay.sh) mentranskode audio
+    # AAC -> Opus; tanpa encoder ini penonton mendapat video tanpa suara.
+    if ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libopus; then
+        echo "  [ok] encoder libopus tersedia (audio kamera action RTMP)"
+    else
+        echo "  [!] ffmpeg tanpa libopus — relay kamera action (RTMP) akan gagal."
+        echo "      Paket ffmpeg Ubuntu/Debian sudah menyertakannya; build lain perlu --enable-libopus."
+    fi
 else
     echo "  [!] ffmpeg BELUM terinstal — rekaman akan gagal total (bukan cuma"
     echo "      audio-only, prosesnya sama sekali tidak jalan tanpa ffmpeg)."
@@ -137,6 +145,8 @@ OUTPUT="$SCRIPT_DIR/mediamtx.generated.yml"
 SED_ARGS=(
     -e "s#isi-MEDIAMTX_AUTH_SECRET-yang-sama-dengan-env-django#${SECRET}#g"
     -e "s#/var/lib/fasop-streaming/recordings#${RECORDINGS_ROOT}#g"
+    # Lokasi deploy/kamera_rtmp_relay.sh (runOnReady path kamera/<kunci>).
+    -e "s#/GANTI/PATH/KE/REPO/FASOP/deploy#${SCRIPT_DIR}#g"
 )
 if [[ -n "$ORIGIN" ]]; then
     SED_ARGS+=(-e "s#isi-FASOP_PUBLIC_ORIGIN-yang-sama-dengan-env-django#${ORIGIN}#g")
@@ -214,4 +224,14 @@ echo "      sudo cp $SERVICE_OUTPUT /etc/systemd/system/mediamtx.service"
 echo "      sudo nano /etc/systemd/system/mediamtx.service   # cek/isi User & Group saja, ExecStart sudah benar"
 echo "      sudo systemctl daemon-reload"
 echo "      sudo systemctl enable --now mediamtx"
+echo ""
+echo " 5. Kamera action (DJI Osmo via DJI Mimo) — hanya kalau fitur ini dipakai:"
+echo "    -> Buka TCP 1935 dari internet ke server ini (port forward / firewall)."
+echo "       TIDAK bisa lewat Cloudflare Tunnel — tunnel hanya meneruskan HTTP(S)."
+echo "    -> $ENV_FILE -> MEDIAMTX_RTMP_URL=rtmp://<ip-atau-domain-publik>:1935"
+echo "       lalu restart gunicorn (alamat lengkap per kamera disusun dari sini)."
+echo "    -> Daftarkan kameranya di Admin -> Streaming -> Kamera Action (RTMP)."
+if [[ -z "$(get_env MEDIAMTX_RTMP_URL || true)" ]]; then
+    echo "    [!] MEDIAMTX_RTMP_URL belum ada di .env — alamat RTMP tidak ditampilkan di FASOP."
+fi
 echo "════════════════════════════════════════════════════════════════════"
