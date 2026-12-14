@@ -448,7 +448,10 @@ def mediamtx_auth_webhook(request):
     Dipanggil server-to-server oleh MediaMTX — BUKAN oleh browser — sehingga
     divalidasi via shared secret di query string, bukan session/login Django.
 
-    Body JSON dari MediaMTX: {user, pass, ip, action, path, protocol, id, query}
+    Body JSON dari MediaMTX: {user, password, token, ip, action, path,
+    protocol, id, query, userAgent} — lihat mediamtx.org/docs/features/authentication.
+    Password ada di field "password", BUKAN "pass" ("pass" hanya nama kunci
+    authInternalUsers di mediamtx.yml dan query string RTMP ?user=&pass=).
     Balas HTTP 2xx untuk mengizinkan, selain itu untuk menolak.
     """
     if request.method != 'POST':
@@ -491,9 +494,16 @@ def mediamtx_auth_webhook(request):
     # aman) karena muxer RTSP publish ffmpeg gagal menangani challenge 401
     # walau kredensial URL sudah benar (keterbatasan ffmpeg, sudah dicoba &
     # selalu gagal "Server returned 401 Unauthorized" di log MediaMTX).
+    #
+    # Field-nya "password". Versi lama membaca payload['pass'] — field yang
+    # tidak pernah dikirim MediaMTX — sehingga cek ini SELALU gagal: ffmpeg
+    # rekaman tidak pernah bisa membaca feed mentah, dan "ffmpeg RTSP publish
+    # 401" di catatan atas besar kemungkinan gejala dari bug yang sama, bukan
+    # keterbatasan ffmpeg. Terbongkar saat relay kamera action ditolak
+    # "403 not allowed" walau secret-nya benar.
     internal = bool(
         settings.MEDIAMTX_AUTH_SECRET and token == 'mtx-internal'
-        and hmac.compare_digest(str(payload.get('pass', '')), str(settings.MEDIAMTX_AUTH_SECRET))
+        and hmac.compare_digest(str(payload.get('password', '')), str(settings.MEDIAMTX_AUTH_SECRET))
     )
 
     # Kamera action (RTMP) — lihat KameraRtmp. Kamera mem-publish ke

@@ -81,7 +81,7 @@ class AuthWebhookKameraTest(TestCase):
         return self.client.post(url, json.dumps(payload), content_type='application/json')
 
     def _internal(self, action, path):
-        return self._auth(user='mtx-internal', **{'pass': SECRET}, action=action, path=path)
+        return self._auth(user='mtx-internal', password=SECRET, action=action, path=path)
 
     def test_kamera_terdaftar_boleh_publish_tanpa_kredensial(self):
         resp = self._auth(user='', action='publish', path=self.kamera.path_mediamtx, protocol='rtmp')
@@ -113,6 +113,32 @@ class AuthWebhookKameraTest(TestCase):
         # Sesi kamera HP tidak berubah perilakunya.
         resp = self._auth(user=self.sesi_hp.stream_key, action='publish', path=self.sesi_hp.video_path)
         self.assertEqual(resp.status_code, 200)
+
+    def test_payload_persis_seperti_dikirim_mediamtx(self):
+        """
+        Bentuk body asli MediaMTX (mediamtx.org/docs/features/authentication):
+        password ada di "password". Versi lama membaca "pass", sehingga
+        mtx-internal SELALU ditolak — relay kamera gagal "403 not allowed" di
+        produksi, dan ffmpeg rekaman sesi HP pun tidak pernah bisa membaca.
+        """
+        def kirim(path):
+            return self._auth(
+                user='mtx-internal', password=SECRET, token='', ip='127.0.0.1',
+                action='read', path=path, protocol='rtsp', id='c0ffee', query='',
+                userAgent='Lavf61.7.100',
+            )
+        self.assertEqual(kirim(self.kamera.path_mediamtx).status_code, 200)
+        # Jalur rekaman sesi kamera HP (runOnReady all_others) memakai cek yang sama.
+        self.assertEqual(kirim(self.sesi_hp.video_path).status_code, 200)
+
+    def test_field_pass_bukan_kredensial(self):
+        """"pass" hanya nama kunci authInternalUsers / query RTMP — bukan field payload HTTP."""
+        resp = self._auth(user='mtx-internal', **{'pass': SECRET}, action='read', path=self.kamera.path_mediamtx)
+        self.assertEqual(resp.status_code, 403)
+
+    def test_secret_salah_ditolak(self):
+        resp = self._auth(user='mtx-internal', password='salah', action='read', path=self.kamera.path_mediamtx)
+        self.assertEqual(resp.status_code, 403)
 
     def test_penonton_tetap_bisa_membaca_video_sesi_rtmp(self):
         resp = self._auth(user=self.sesi_rtmp.view_token, action='read', path=self.sesi_rtmp.video_path)

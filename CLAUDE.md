@@ -1198,6 +1198,12 @@ Yang perlu diketahui saat mengubahnya:
   disamarkan di layar, tidak dikirim ke penonton, dan path `kamera/<kunci>`
   **hanya boleh dibaca relay internal** (`mtx-internal`) — penonton membaca
   salinannya di `video_path` sesi. Alamat bocor → aksi admin "Buat kunci baru".
+- **Password di payload webhook auth MediaMTX ada di field `password`, BUKAN
+  `pass`** (`pass` hanya nama kunci `authInternalUsers` dan query RTMP). Sampai
+  Des 2026 FASOP membaca `pass`, jadi kredensial `mtx-internal` tidak pernah
+  lolos: relay kamera ditolak `403 not allowed` di uji pertama produksi, dan
+  ffmpeg rekaman sesi kamera HP pun tidak bisa membaca feed mentahnya. Dijaga
+  `test_payload_persis_seperti_dikirim_mediamtx`.
 - **Webhook auth menolak publish browser ke `video_path` sesi rtmp.**
   `stream_key` terlihat di path yang dibaca setiap penonton; tanpa larangan ini
   penonton mana pun bisa menimpa video kamera dari browsernya. Yang boleh
