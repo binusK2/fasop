@@ -94,11 +94,19 @@ if command -v ffmpeg >/dev/null 2>&1; then
     echo "  [ok] ffmpeg ditemukan: $(command -v ffmpeg)"
     # Relay kamera action (deploy/kamera_rtmp_relay.sh) mentranskode audio
     # AAC -> Opus; tanpa encoder ini penonton mendapat video tanpa suara.
-    if ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libopus; then
+    #
+    # Daftar encoder DITAMPUNG dulu, jangan dipipe langsung ke `grep -q`:
+    # skrip ini `set -o pipefail`, dan grep -q keluar di kecocokan pertama
+    # sementara ffmpeg masih menulis sisa daftarnya -> ffmpeg kena SIGPIPE,
+    # seluruh pipeline dianggap gagal, dan libopus yang ADA dilaporkan tidak
+    # ada. Itu persis yang terjadi di server produksi pada rilis pertama.
+    FFMPEG_ENCODERS="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+    if grep -q 'libopus' <<<"$FFMPEG_ENCODERS"; then
         echo "  [ok] encoder libopus tersedia (audio kamera action RTMP)"
     else
         echo "  [!] ffmpeg tanpa libopus — relay kamera action (RTMP) akan gagal."
         echo "      Paket ffmpeg Ubuntu/Debian sudah menyertakannya; build lain perlu --enable-libopus."
+        echo "      Pastikan manual: ffmpeg -hide_banner -encoders | grep -i opus"
     fi
 else
     echo "  [!] ffmpeg BELUM terinstal — rekaman akan gagal total (bukan cuma"
