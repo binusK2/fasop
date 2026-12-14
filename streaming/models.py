@@ -1,3 +1,4 @@
+import re
 import secrets
 import time
 from types import SimpleNamespace
@@ -270,6 +271,129 @@ class KameraEzviz(models.Model):
         return f'ezopen://{awalan}{host_ezopen()}/{self.serial}/{self.channel}.{mutu}'
 
 
+def _gen_kunci_kamera():
+    # Heksadesimal, bukan token_urlsafe: kuncinya ikut tertulis di alamat RTMP
+    # yang dimasukkan ke aplikasi DJI Mimo di HP, dan kadang harus diketik
+    # atau dibacakan. 24 karakter hex = 96 bit, tetap mustahil ditebak.
+    return secrets.token_hex(12)
+
+
+class KameraRtmp(models.Model):
+    """
+    Kamera action (DJI Osmo Action, GoPro, drone, encoder apa pun) yang
+    mengirim siaran RTMP LANGSUNG ke MediaMTX FASOP.
+
+    Beda bentuk dari dua sumber lain:
+      - Sesi kamera perangkat dibuka teknisi dari tombol "Mulai Live", lalu
+        browsernya mem-publish lewat WHIP.
+      - Sesi kamera RTMP TIDAK dibuka dari FASOP. Kameranya diberi alamat
+        RTMP tetap (`alamat_rtmp`) sekali saja di aplikasi DJI Mimo; begitu
+        kamera mulai mengirim, MediaMTX menjalankan
+        deploy/kamera_rtmp_relay.sh, yang membuka sesinya sendiri lewat
+        streaming.views.kamera_rtmp_webhook. Itu yang diminta pengguna:
+        "mulai sesi live ketika kamera ready", tanpa ada yang membuka FASOP.
+
+    Kunci di path (`kamera/<kunci>`) adalah satu-satunya kredensial kamera:
+    RTMP tidak punya tantangan kredensial seperti RTSP, dan DJI Mimo hanya
+    menyediakan satu kolom alamat. Path ini TIDAK PERNAH dibaca penonton —
+    yang mereka tonton adalah salinan relay di path sesi (`live-<stream_key>`),
+    jadi kuncinya tidak pernah sampai ke browser siapa pun selain pemiliknya.
+    """
+    AWALAN_PATH = 'kamera/'
+    _POLA_PATH = re.compile(r'^kamera/([A-Za-z0-9_-]+)$')
+
+    nama       = models.CharField(max_length=150, verbose_name='Nama Kamera',
+                                  help_text='Mis. "Osmo Action — Tim HAR ULTG Makassar". Jadi judul sesi yang terbuka otomatis.')
+    lokasi     = models.CharField(max_length=150, blank=True, verbose_name='Lokasi / Unit')
+    pemilik    = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name='kamera_rtmp',
+        verbose_name='Teknisi Penanggung Jawab',
+        help_text='Sesi yang terbuka otomatis dari kamera ini tercatat atas nama teknisi ini, '
+                  'dan hanya dia (selain superuser) yang melihat alamat RTMP-nya di FASOP.',
+    )
+    kunci      = models.CharField(max_length=64, unique=True, editable=False, default=_gen_kunci_kamera,
+                                  verbose_name='Kunci Siaran')
+    aktif      = models.BooleanField(default=True, verbose_name='Aktif',
+                                     help_text='Kamera nonaktif ditolak MediaMTX saat mencoba mengirim siaran.')
+    keterangan = models.CharField(max_length=250, blank=True, verbose_name='Keterangan')
+
+    terakhir_tersambung = models.DateTimeField(null=True, blank=True, editable=False,
+                                               verbose_name='Terakhir Mengirim Siaran')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['lokasi', 'nama']
+        verbose_name = 'Kamera Action (RTMP)'
+        verbose_name_plural = 'Kamera Action (RTMP)'
+
+    def __str__(self):
+        if self.lokasi:
+            return f'{self.nama} — {self.lokasi}'
+        return self.nama
+
+    @property
+    def path_mediamtx(self):
+        return f'{self.AWALAN_PATH}{self.kunci}'
+
+    @property
+    def alamat_rtmp(self):
+        """
+        Alamat yang dimasukkan ke DJI Mimo (Live Stream → RTMP). Kosong kalau
+        MEDIAMTX_RTMP_URL belum diatur — lebih baik tidak menampilkan apa pun
+        daripada alamat localhost yang tidak akan pernah dijangkau kamera.
+        """
+        base = (settings.MEDIAMTX_RTMP_URL or '').strip().rstrip('/')
+        return f'{base}/{self.path_mediamtx}' if base else ''
+
+    @classmethod
+    def dari_path(cls, path):
+        """Kamera AKTIF pemilik path MediaMTX `kamera/<kunci>`, atau None."""
+        cocok = cls._POLA_PATH.match(path or '')
+        if not cocok:
+            return None
+        return cls.objects.filter(kunci=cocok.group(1), aktif=True).select_related('pemilik').first()
+
+    def ganti_kunci(self):
+        """Kunci baru = alamat lama di DJI Mimo berhenti diterima seketika."""
+        self.kunci = _gen_kunci_kamera()
+        self.save(update_fields=['kunci', 'updated_at'])
+
+    def sesi_live(self):
+        return self.sesi.filter(status='live').order_by('-started_at').first()
+
+    def mulai_siaran(self):
+        """
+        Dipanggil saat kamera mulai mengirim. Kembalikan (sesi, baru).
+
+        Sesi yang masih live MILIK KAMERA INI dipakai lagi, bukan dibuatkan
+        yang baru: sinyal seluler di lapangan lazim putus beberapa detik dan
+        kamera menyambung ulang sendiri. Membuka sesi baru tiap kali berarti
+        penonton terlempar ke sesi lain dan notifikasi "live dimulai" terkirim
+        berulang. Batasnya sama dengan sesi kamera perangkat: setelah
+        PUBLISHER_ABANDON_SECONDS tanpa kabar, sesi lama diakhiri dulu oleh
+        akhiri_yang_terbengkalai() sehingga sambungan berikutnya membuka sesi
+        baru.
+        """
+        LiveSession.akhiri_yang_terbengkalai()
+        sekarang = timezone.now()
+        sesi = self.sesi_live()
+        baru = sesi is None
+        if baru:
+            sesi = LiveSession.objects.create(
+                teknisi_id=self.pemilik_id,
+                judul=str(self)[:200],
+                sumber='rtmp',
+                kamera_rtmp=self,
+                publisher_last_seen=sekarang,
+            )
+        else:
+            LiveSession.objects.filter(pk=sesi.pk).update(publisher_last_seen=sekarang)
+            sesi.publisher_last_seen = sekarang
+        KameraRtmp.objects.filter(pk=self.pk).update(terakhir_tersambung=sekarang)
+        return sesi, baru
+
+
 class EzvizToken(models.Model):
     """
     Satu baris (pk=1) penampung accessToken akun Ezviz.
@@ -336,10 +460,18 @@ class LiveSession(models.Model):
     #               langsung dari Ezviz lewat EZUIKit, TIDAK lewat MediaMTX
     #               dan karena itu TIDAK direkam FASOP (rekamannya ada di
     #               cloud/SD card kamera itu sendiri).
-    # Talkback pengawas tetap lewat MediaMTX untuk kedua sumber.
+    #   rtmp      — kamera action (DJI Osmo dll.) mengirim RTMP langsung ke
+    #               MediaMTX; sesinya dibuka OTOMATIS saat kamera mulai
+    #               mengirim (lihat KameraRtmp). Video direlay ke video_path
+    #               sesi, jadi penonton, Multi View, dan rekaman memakai jalur
+    #               yang sama persis dengan sumber perangkat.
+    # Talkback pengawas tetap lewat MediaMTX untuk sumber perangkat & ezviz.
+    # Sumber rtmp TIDAK punya pengawas: teknisinya memegang aplikasi DJI Mimo,
+    # bukan halaman FASOP, jadi tidak ada yang mendengar talkback-nya.
     SUMBER_CHOICES = (
         ('perangkat', 'Kamera HP / Laptop'),
         ('ezviz',     'Kamera CCTV Ezviz'),
+        ('rtmp',      'Kamera Action (RTMP)'),
     )
 
     teknisi      = models.ForeignKey(User, on_delete=models.CASCADE, related_name='live_sessions', verbose_name='Teknisi')
@@ -350,6 +482,11 @@ class LiveSession(models.Model):
         'KameraEzviz', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='sesi', verbose_name='Kamera CCTV Ezviz',
         help_text='Hanya dipakai kalau sumber = Kamera CCTV Ezviz.',
+    )
+    kamera_rtmp  = models.ForeignKey(
+        'KameraRtmp', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='sesi', verbose_name='Kamera Action (RTMP)',
+        help_text='Hanya dipakai kalau sumber = Kamera Action (RTMP).',
     )
 
     # Token rahasia untuk otorisasi publish/read di MediaMTX — jangan pernah ditampilkan di UI publik
@@ -476,6 +613,11 @@ class LiveSession(models.Model):
     def is_ezviz(self):
         """True kalau video sesi ini datang dari cloud Ezviz, bukan dari MediaMTX."""
         return self.sumber == 'ezviz'
+
+    @property
+    def is_rtmp(self):
+        """True kalau video sesi ini datang dari kamera action lewat RTMP (lihat KameraRtmp)."""
+        return self.sumber == 'rtmp'
 
     @property
     def ezopen_url(self):

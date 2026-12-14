@@ -5,6 +5,7 @@
 
 {% block content %}
 
+{% if user_can_soft_delete %}
 <!-- MODAL DELETE -->
 <div class="modal fade" id="deleteModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered" style="max-width:380px;">
@@ -25,6 +26,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 <!-- ═══════════════ DARK BANNER ═══════════════ -->
 <div class="card mb-4" style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%);border:none;overflow:visible;">
@@ -130,7 +132,7 @@
                 <a href="{% url 'maintenance_list' %}" class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:#cbd5e1;border:1px solid rgba(255,255,255,0.12);font-size:12px;">
                     <i class="bi bi-arrow-left me-1"></i>Kembali
                 </a>
-                {% if maintenance.status == 'Open' and not maintenance.signed_by %}
+                {% if maintenance.status == 'Open' and not maintenance.signed_by and not user_tulis_dikunci %}
                 <a href="{% url 'maintenance_edit' maintenance.id %}" class="btn btn-sm" style="background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);font-size:12px;">
                     <i class="bi bi-pencil me-1"></i>Edit
                 </a>
@@ -158,7 +160,9 @@
                     <i class="bi bi-trash me-1"></i>Hapus
                 </button>
                 {% endif %}
+                {# Management (lihat-saja): tanpa Tandai Selesai / Buka Kembali. #}
                 {% if maintenance.status == 'Open' %}
+                {% if not user_tulis_dikunci %}
                 <form method="post" action="{% url 'maintenance_update_status' maintenance.id %}" class="m-0">
                     {% csrf_token %}
                     <input type="hidden" name="status" value="Done">
@@ -166,8 +170,10 @@
                         <i class="bi bi-check-lg me-1"></i>Tandai Selesai
                     </button>
                 </form>
+                {% endif %}
                 {% else %}
                 {% if not maintenance.signed_by %}
+                {% if not user_tulis_dikunci %}
                 <form method="post" action="{% url 'maintenance_update_status' maintenance.id %}" class="m-0">
                     {% csrf_token %}
                     <input type="hidden" name="status" value="Open">
@@ -175,6 +181,7 @@
                         <i class="bi bi-arrow-counterclockwise me-1"></i>Buka Kembali
                     </button>
                 </form>
+                {% endif %}
                 {% else %}
                 <span style="font-size:11px;color:#6ee7b7;display:flex;align-items:center;gap:5px;padding:0 4px;">
                     <i class="bi bi-lock-fill"></i>Sudah Ditandatangani

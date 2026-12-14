@@ -273,7 +273,7 @@
                 {% endif %}
                 {% endwith %}
             </span>
-            {% if gangguan.status != 'closed' %}
+            {% if gangguan.status != 'closed' and user_can_edit %}
             <a href="{% url 'corrective_add_gangguan' gangguan.pk %}"
                style="font-size:11.5px;background:#f59e0b;color:white;border:none;
                       padding:4px 10px;border-radius:7px;text-decoration:none;font-weight:600;">
@@ -484,7 +484,7 @@
                 </span>
                 {% endif %}
             </span>
-            {% if gangguan.status != 'closed' %}
+            {% if gangguan.status != 'closed' and user_can_edit %}
             <button type="button" class="btn btn-sm btn-outline-primary"
                     data-bs-toggle="modal" data-bs-target="#modalCatatPerubahan"
                     style="font-size:11.5px;padding:4px 10px;">
@@ -562,7 +562,7 @@
                     {% endif %}
                 </div>
 
-                {% if gangguan.status != 'closed' %}
+                {% if gangguan.status != 'closed' and user_can_delete %}
                 <form method="post"
                       action="{% url 'gangguan_hapus_perubahan' gangguan.pk ev.pk %}"
                       onsubmit="return confirmSubmit(this, 'Hapus perubahan ini?');"
@@ -587,6 +587,7 @@
         </div>
     </div>
 
+    {% if user_can_edit %}
     <!-- Modal Catat Perubahan Fisik -->
     <div class="modal fade" id="modalCatatPerubahan" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered" style="max-width:520px;">
@@ -726,6 +727,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     <!-- Foto Eviden -->
     {% if gangguan.foto_eviden1 or gangguan.foto_eviden2 or gangguan.foto_eviden3 %}

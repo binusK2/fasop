@@ -899,11 +899,13 @@ function addEvidenRow() {
                     <td colspan="6" class="text-center text-muted py-5">
                         <i class="bi bi-tools fs-2 d-block mb-2"></i>
                         Belum ada riwayat maintenance
+                        {% if not user_tulis_dikunci %}
                         <div class="mt-2">
                             <a href="{% url 'maintenance_add_device' device.id %}" class="btn btn-sm btn-primary">
                                 <i class="bi bi-plus-lg me-1"></i>Tambah Maintenance Pertama
                             </a>
                         </div>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
@@ -1166,17 +1168,20 @@ function addEvidenRow() {
     <div class="text-center text-muted py-4">
         <i class="bi bi-journal-plus fs-2 d-block mb-2"></i>
         Belum ada riwayat kejadian.
+        {% if user_can_edit %}
         <div class="mt-2">
             <button type="button" class="btn btn-sm btn-primary"
                     data-bs-toggle="modal" data-bs-target="#modalTambahEvent">
                 <i class="bi bi-plus-lg me-1"></i>Catat Kejadian Pertama
             </button>
         </div>
+        {% endif %}
     </div>
     {% endif %}
 </div>
 
-{# ── Modal Tambah Event ── #}
+{# ── Modal Tambah Event (hanya yang boleh mencatat kejadian) ── #}
+{% if user_can_edit %}
 <div class="modal fade" id="modalTambahEvent" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered" style="max-width:540px;">
         <div class="modal-content" style="border-radius:14px;">
@@ -1635,6 +1640,7 @@ function addEvidenRow() {
         </div>
     </div>
 </div>
+{% endif %}
 
 {# ── Riwayat Penggantian Komponen ──────────────────────────────────────── #}
 {% if komponen_rusak_list %}

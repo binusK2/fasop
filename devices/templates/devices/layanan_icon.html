@@ -12,12 +12,14 @@
         <p class="text-muted mb-0" style="font-size:13px;">{{ icons|length }} layanan terdaftar</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        {% if user_can_edit %}
         <a href="{% url 'gangguan_create' %}?from=icon" class="btn btn-danger btn-sm">
             <i class="bi bi-exclamation-triangle-fill me-1"></i>Laporkan Gangguan
         </a>
         <a href="{% url 'icon_add' %}" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg me-1"></i>Tambah Layanan
         </a>
+        {% endif %}
         <a href="{% url 'export_icon_excel' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="btn btn-outline-success btn-sm">
             <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
         </a>
@@ -311,6 +313,7 @@
                     <td style="font-size:12px;color:#64748b;max-width:200px;">{{ d.keterangan|default:"—" }}</td>
                     <td>
                         <div class="d-flex gap-1 justify-content-center">
+                            {% if user_can_edit %}
                             {# Tombol Laporkan Gangguan cepat #}
                             <a href="{% url 'gangguan_create' %}?icon_id={{ d.id }}"
                                class="btn btn-sm btn-outline-danger" style="padding:3px 7px;font-size:11px;"
@@ -320,6 +323,8 @@
                             <a href="{% url 'icon_edit' d.id %}" class="btn btn-sm btn-outline-warning" style="padding:3px 8px;font-size:12px;">
                                 <i class="bi bi-pencil"></i>
                             </a>
+                            {% endif %}
+                            {% if user_can_delete %}
                             <form method="post" action="{% url 'icon_delete' d.id %}" style="display:inline;">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-sm btn-outline-danger" style="padding:3px 8px;font-size:12px;"
@@ -327,6 +332,7 @@
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
+                            {% endif %}
                         </div>
                     </td>
                 </tr>

@@ -60,6 +60,7 @@
             <i class="bi bi-file-earmark-text me-1" style="color:#2563eb;"></i>
             {{ records|length }} Berita Acara
         </h6>
+        {% if not user_tulis_dikunci %}
         <div style="display:flex;gap:6px;">
             <a href="{% url 'ba_create' %}" class="btn btn-sm btn-outline-primary" style="font-size:12px;">
                 <i class="bi bi-plus-lg me-1"></i>Buat BA
@@ -68,6 +69,7 @@
                 <i class="bi bi-cloud-arrow-up me-1"></i>Upload BA
             </a>
         </div>
+        {% endif %}
     </div>
     <div class="table-responsive">
         <table class="table mb-0" style="border-collapse:separate;border-spacing:0;">
@@ -339,6 +341,7 @@
     </div>
 </div>
 
+{% if not user_tulis_dikunci %}
 <!-- ── Hidden forms ──────────────────────────────────────── -->
 <form id="hapus-form" method="post" action="">{% csrf_token %}</form>
 <form id="ttd-engineer-form" method="post" action="">{% csrf_token %}</form>
@@ -456,6 +459,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 {% endblock %}
 

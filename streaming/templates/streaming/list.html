@@ -71,6 +71,9 @@
                         {% if session.is_ezviz %}
                             <span class="badge" style="background:#e0e7ff;color:#4338ca;"><i class="bi bi-cctv me-1"></i>CCTV Ezviz</span>
                             <div class="text-muted" style="font-size:11px;">{{ session.kamera|default:"kamera dihapus" }}</div>
+                        {% elif session.is_rtmp %}
+                            <span class="badge" style="background:#ffedd5;color:#c2410c;"><i class="bi bi-camera-reels me-1"></i>Kamera Action</span>
+                            <div class="text-muted" style="font-size:11px;">{{ session.kamera_rtmp|default:"kamera dihapus" }}</div>
                         {% else %}
                             <span class="badge" style="background:#fee2e2;color:#b91c1c;"><i class="bi bi-phone me-1"></i>Kamera Teknisi</span>
                         {% endif %}
@@ -85,7 +88,11 @@
                     </td>
                     <td>{{ session.started_at|date:"d/m H:i" }}</td>
                     <td class="text-end text-nowrap">
-                        {% if session.teknisi_id == user.id %}
+                        {% comment %}
+                        Sesi kamera action tidak punya halaman siaran: videonya dikirim kamera
+                        lewat DJI Mimo, jadi pemiliknya pun cuma menonton.
+                        {% endcomment %}
+                        {% if session.teknisi_id == user.id and not session.is_rtmp %}
                         <a href="{% url 'streaming:detail' pk=session.pk %}" class="btn btn-primary btn-sm">
                             <i class="bi bi-broadcast me-1"></i>{% if session.siaran_aktif %}Buka Siaran{% else %}Lanjutkan Siaran{% endif %}
                         </a>
@@ -118,6 +125,58 @@
         </table>
     </div>
 </div>
+
+{% if kamera_rtmp_list %}
+{% comment %}
+Alamat RTMP berisi kunci siaran — view hanya mengirim kamera milik user ini
+(atau semua untuk superuser). Teknisi membuka halaman ini di HP-nya, menyalin
+alamatnya, lalu menempelkannya di DJI Mimo; setelah itu sesinya terbuka sendiri
+tiap kali kamera mulai live.
+{% endcomment %}
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <h6 class="mb-1"><i class="bi bi-camera-reels me-1"></i>Kamera Action (RTMP)</h6>
+        <p class="text-muted mb-0" style="font-size:12px;">
+            DJI Mimo → hubungkan kamera → <strong>Live Stream</strong> → <strong>RTMP</strong> → tempel alamat di bawah.
+            Begitu kamera mulai mengirim, sesi live terbuka sendiri di halaman ini — tidak perlu menekan Mulai Live.
+        </p>
+    </div>
+    {% if not rtmp_siap %}
+    <div class="alert alert-warning py-2 mx-3 mb-3" style="font-size:12px;">
+        Alamat RTMP server belum diatur (<code>MEDIAMTX_RTMP_URL</code> di <code>.env</code>), jadi alamat kamera belum bisa ditampilkan.
+    </div>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table align-middle mb-0" style="font-size:13px;">
+            <tbody>
+            {% for kamera in kamera_rtmp_list %}
+                <tr>
+                    <td style="min-width:180px;">
+                        <strong>{{ kamera.nama }}</strong>
+                        {% if kamera.lokasi %}<div class="text-muted" style="font-size:11px;">{{ kamera.lokasi }}</div>{% endif %}
+                        {% if user.is_superuser %}<div class="text-muted" style="font-size:11px;">PJ: {{ kamera.pemilik.username }}</div>{% endif %}
+                    </td>
+                    <td style="width:100%;">
+                        {% if kamera.alamat_rtmp %}
+                        <div class="input-group input-group-sm">
+                            <input type="password" class="form-control font-monospace alamat-rtmp" value="{{ kamera.alamat_rtmp }}" readonly aria-label="Alamat RTMP {{ kamera.nama }}">
+                            <button type="button" class="btn btn-outline-secondary" data-aksi="lihat" title="Tampilkan / sembunyikan"><i class="bi bi-eye"></i></button>
+                            <button type="button" class="btn btn-outline-primary" data-aksi="salin"><i class="bi bi-clipboard me-1"></i>Salin</button>
+                        </div>
+                        {% else %}
+                        <span class="text-muted" style="font-size:12px;">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-nowrap text-muted" style="font-size:11px;">
+                        {% if kamera.terakhir_tersambung %}Terakhir live {{ kamera.terakhir_tersambung|date:"d/m H:i" }}{% else %}Belum pernah live{% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
 
 <div class="card">
     <div class="card-body py-2 px-3">
@@ -190,6 +249,10 @@
                     </div>
                 </div>
 
+                <div class="form-text mt-n2 mb-3">
+                    <i class="bi bi-camera-reels me-1"></i>Kamera action (DJI Osmo) tidak dimulai dari sini — sesinya terbuka sendiri saat kamera mulai live dari DJI Mimo.
+                </div>
+
                 {% if not ezviz_siap %}
                 <div class="alert alert-warning py-2 mb-3" style="font-size:12px;">
                     Sumber Ezviz belum aktif — <code>EZVIZ_APP_KEY</code>/<code>EZVIZ_APP_SECRET</code> belum diisi di <code>.env</code> server.
@@ -230,6 +293,31 @@
 
 {% block extra_js %}
 <script>
+/* Alamat RTMP kamera action: disembunyikan secara bawaan (layar HP gampang
+   terlihat orang lain, dan alamat itu cukup untuk menyiarkan atas nama
+   kameranya), disalin dengan satu tombol supaya tidak perlu diketik ulang. */
+document.querySelectorAll('.alamat-rtmp').forEach(function (input) {
+    const grup = input.closest('.input-group');
+    grup.querySelector('[data-aksi="lihat"]').addEventListener('click', function () {
+        input.type = input.type === 'password' ? 'text' : 'password';
+    });
+    const tombolSalin = grup.querySelector('[data-aksi="salin"]');
+    tombolSalin.addEventListener('click', async function () {
+        const asli = tombolSalin.innerHTML;
+        try {
+            await navigator.clipboard.writeText(input.value);
+            tombolSalin.innerHTML = '<i class="bi bi-check2 me-1"></i>Tersalin';
+        } catch (e) {
+            // Clipboard API butuh HTTPS; di akses http IP kantor, tampilkan
+            // dan pilih teksnya supaya bisa disalin manual.
+            input.type = 'text';
+            input.select();
+            tombolSalin.innerHTML = 'Salin manual';
+        }
+        setTimeout(function () { tombolSalin.innerHTML = asli; }, 2000);
+    });
+});
+
 /* Pilihan kamera hanya relevan untuk sumber Ezviz — disembunyikan (bukan
    dihapus) supaya pilihan yang sudah dibuat tidak hilang kalau pengguna
    bolak-balik antar sumber. Selectnya tetap ikut terkirim saat sumber

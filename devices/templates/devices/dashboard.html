@@ -398,9 +398,11 @@
             <div class="d-flex flex-column align-items-center justify-content-center py-4" style="color:#94a3b8;flex:1;min-height:120px;">
                 <i class="bi bi-bug-slash mb-2" style="font-size:22px;color:#10b981;opacity:.5;"></i>
                 <div style="font-size:12.5px;">Tidak ada Common Enemy aktif</div>
+                {% if user_can_edit %}
                 <a href="{% url 'ce_create' %}" class="btn btn-sm btn-outline-warning mt-2" style="font-size:11px;padding:3px 10px;">
                     <i class="bi bi-plus-lg me-1"></i>Laporkan CE
                 </a>
+                {% endif %}
             </div>
             {% endif %}
         </div>

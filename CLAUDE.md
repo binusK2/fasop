@@ -67,7 +67,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `common_enemy/` | Cross-cutting multi-site issue tickets (SCADA/telkom/prosis), auto-numbered `CE-YYYYMM-XXXX` |
 | `dokumentasi/` | Relay setting & wiring-diagram document repository with uploader→checker approval workflow |
 | `auditlog/` | Custom (not django-auditlog) superuser audit log; entries are created by explicit `log_action()` calls in views, not signals |
-| `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
+| `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** atau **kamera action lewat RTMP** (sesinya terbuka otomatis, lihat "Live Streaming — Sumber Kamera Action (RTMP)") alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
@@ -117,6 +117,7 @@ SecurityMiddleware → HtmlContentSecurityPolicyMiddleware → PermissionsPolicy
 → DispatcherAccessMiddleware      # restricts dispatcher role to telecom testing + /opsis/ + /device-mon/
 → VendorAccessMiddleware          # restricts vendor role to Asesmen Optik
 → MeterAccessMiddleware           # restricts meter role to /kwh-meter/
+→ KunciTulisMiddleware            # management role: lihat-saja (tolak semua POST + halaman form)
 → SingleSessionMiddleware         # one active session per user (except Operator)
 ```
 
@@ -132,6 +133,7 @@ Roles are stored in `UserProfile` (ForeignKey to User). Middleware enforces rout
 | Teknisi | Create/edit devices and maintenance; **soft-delete** Peralatan & Pemeliharaan (see below) |
 | Asisten Manager (AM) | Approve maintenance, manage locations, **full OPSIS access** (see below) |
 | Viewer | Read-only |
+| Management | **Lihat semua menu** (termasuk Approval, Form Offline, Foto Lapangan, Inspeksi, kWh Meter, Live Streaming, Respons Pembangkit/Logsheet) — tanpa approval, tanda tangan, tambah, ubah, maupun hapus. Lihat "Role Management" di bawah |
 | Operator | `/inspection/` only; shared session allowed |
 | Opsis | `/opsis/` only |
 | Opsis View | `/opsis/` only, lihat-saja (multi-sesi) |
@@ -159,6 +161,57 @@ Logsheet tidak pernah berbeda aturan dengan Respons Pembangkit.
 View supaya hanya bisa keluar-masuk `/opsis/*`, bukan menentukan siapa yang
 boleh masuk. AM tidak terkena middleware itu dan tetap punya akses penuh ke
 seluruh FASOP.
+
+### Role Management — lihat semua, ubah tidak ada
+
+Tiga konsep di `UserProfile` yang sengaja terpisah, masing-masing satu tuple:
+
+| Tuple → properti | Arti | Isi |
+|---|---|---|
+| `KUNCI_TULIS_ROLE` → `tulis_dikunci` | semua penulisan ditolak di server (`KunciTulisMiddleware`) | management |
+| `LIHAT_SEMUA_ROLE` → `bisa_lihat_semua` | membuka halaman info yang biasanya dibatasi role, untuk dilihat saja | management |
+| `HANYA_LIHAT_ROLE` → `hanya_lihat` | lencana "VIEW ONLY", `is_viewer_only()` | viewer + management |
+
+Management ditambahkan ke tuple LIHAT (`OPSIS_ROLE_LIHAT`, `KWH_ROLE_LIHAT`,
+`can_access_streaming`) dan **tidak pernah** ke tuple TULIS/approval
+(`SOFT_DELETE_ROLE`, `OPSIS_ROLE_TULIS`, `OPSIS_ROLE_EWS`, `ASESMEN_ROLE_ISI`,
+`KWH_ROLE_KELOLA`, pengawas/mulai streaming) — dijaga `devices/tests_management.py`.
+Halaman yang dulu hanya untuk satu role dibuka lewat pembungkus "atau lihat
+semua": `require_can_edit_atau_lihat_semua` (Foto Lapangan), `require_can_lihat_kwh`
+(dashboard/daftar/detail kWh), `inspection.views.require_inspeksi_lihat`, dan
+`can_lihat_semua()` di gerbang inline (Approval, Form Offline, dashboard
+Inspeksi). Formnya sendiri tetap dijaga aturan tulis yang lama.
+
+**Penolakan dipegang middleware, bukan tombol.** Banyak view tulis FASOP hanya
+dijaga `@login_required` (`maintenance_edit`, `maintenance_update_status`,
+`ba_create`, `ba_upload`, `gudang:mutasi_create`, `scada_av_upload`, aksi
+gudang bongkar, …) — Viewer pun sebenarnya bisa memakainya. Karena itu
+`KunciTulisMiddleware` (di `devices/middleware.py`) menolak **setiap** metode
+tak-aman untuk role terkunci, kecuali nama view di `BOLEH_TULIS` (aksi akun
+sendiri: logout, ganti password, tutup pengumuman, profil, tandai notifikasi
+dibaca, heartbeat penonton streaming), dan menolak GET ke `HALAMAN_FORM`
+(form yang hanya dijaga login). JSON 403 untuk `/api/`/XHR, `403.html` untuk
+lainnya. Konsekuensinya:
+
+- **View tulis baru otomatis tertutup** bagi Management tanpa perlu diingat.
+- **Fitur baru yang memang boleh dipakai Management (aksi akun sendiri) wajib
+  ditambahkan ke `BOLEH_TULIS`** — kalau tidak, ia menjawab 403. Tes menolak
+  nama view yang salah ketik di kedua daftar.
+- **Form baru yang hanya dijaga `@login_required` ditambahkan ke
+  `HALAMAN_FORM`**, supaya Management tidak membuka form yang pasti ditolak
+  saat disimpan. Form yang sudah dijaga role tidak perlu.
+- **Viewer sengaja tidak dikunci** (tidak di `KUNCI_TULIS_ROLE`) — perilakunya
+  sama seperti sebelum Management lahir. Menguncinya cukup menambahkan
+  `'viewer'` ke tuple itu.
+
+**Tombol tulis disembunyikan di template**: tautan ke view yang hanya dijaga
+login memakai `{% if not user_tulis_dikunci %}` (Viewer tetap melihatnya
+seperti dulu); tautan ke view yang dijaga role memakai `user_can_edit` /
+`user_can_delete` / `user_can_soft_delete` / `user_bisa_kelola_kwh` sesuai
+penjaga view-nya. Modal & form tersembunyi ikut dibungkus, bukan hanya
+pemicunya. `test_halaman_menu_tanpa_aksi_tulis` membuka setiap menu sidebar
+Management dan gagal kalau ada form POST atau tautan ke halaman ubah yang
+tersisa; `test_semua_tautan_sidebar_terbuka` menuntut setiap menu 200.
 
 ### Maintenance Signature Workflow
 
@@ -311,6 +364,9 @@ MEDIAMTX_WHIP_URL=            # public MediaMTX WHIP endpoint (browser publish),
 MEDIAMTX_WHEP_URL=            # public MediaMTX WHEP endpoint (browser playback), usually same as above
 MEDIAMTX_AUTH_SECRET=         # shared secret, must match key= in mediamtx.yml's authHTTPAddress + the
                                # "mtx-internal" ffmpeg RTSP credential in runOnReady
+MEDIAMTX_RTMP_URL=            # alamat RTMP publik MediaMTX untuk kamera action, mis. rtmp://203.0.113.10:1935
+                               # — TCP 1935 harus terbuka dari internet (tidak bisa lewat Cloudflare Tunnel);
+                               # kosong = alamat kamera tidak ditampilkan. Lihat "Sumber Kamera Action (RTMP)"
 WEBRTC_ICE_SERVERS=            # JSON RTCIceServer list (urls/username/credential) used by the browser
 FASOP_PUBLIC_ORIGIN=          # Django's own public origin, e.g. https://fasop.domain — copied into
                                # mediamtx.yml's webrtcAllowOrigins by deploy/setup_streaming.sh, and
@@ -359,7 +415,10 @@ Aturan role-nya satu tuple, `UserProfile.KWH_ROLE_KELOLA` →
 `bisa_kelola_kwh` → `devices.permissions.can_kelola_kwh` /
 `require_can_kelola_kwh`, dan flag template `user_is_meter` /
 `user_bisa_kelola_kwh`. AM dan Viewer belum termasuk — menambahkannya cukup di
-tuple itu. Yang perlu diketahui saat mengubahnya:
+tuple itu. Role **Management** hanya MELIHAT (dashboard, daftar,
+detail) lewat tuple terpisah `KWH_ROLE_LIHAT` → `bisa_lihat_kwh` →
+`can_lihat_kwh` / `require_can_lihat_kwh`, flag `user_bisa_lihat_kwh`; semua
+tombol ubah di halaman kWh tetap dijaga `user_bisa_kelola_kwh`. Yang perlu diketahui saat mengubahnya:
 
 - **Tautan sidebar role Meter wajib lolos `MeterAccessMiddleware`.** Tes
   `test_semua_tautan_sidebar_meter_lolos_middleware` membuka sidebar dan
@@ -1104,6 +1163,78 @@ dan menebaknya berarti menyuruh orang menjalankan perintah yang tidak
 menyelesaikan apa pun — persis yang pernah terjadi: `collectstatic` disarankan
 padahal berkasnya sudah lama ada di `staticfiles/` dan masalahnya di sisi
 penyajian.
+
+---
+
+## Live Streaming — Sumber Kamera Action (RTMP) (`streaming.KameraRtmp`)
+
+Sumber ketiga `LiveSession.sumber='rtmp'`: kamera action (DJI Osmo Action
+lewat aplikasi DJI Mimo, juga GoPro/drone/OBS) mengirim **RTMP langsung ke
+MediaMTX**, dan **sesi live terbuka sendiri** begitu kamera mulai mengirim —
+tidak ada yang menekan "Mulai Live". DJI tidak punya API cloud seperti Ezviz;
+satu-satunya jalur live dari kameranya adalah RTMP dari DJI Mimo (BLE SDK
+resminya hanya mengatur rekam/mode/GPS, tanpa streaming). Mode webcam USB
+tidak perlu fitur ini — itu sudah tercakup sumber `perangkat`.
+
+```
+DJI Mimo --RTMP--> MediaMTX kamera/<kunci>
+                     └ runOnReady: deploy/kamera_rtmp_relay.sh
+                         1. POST /streaming/webhook/kamera-rtmp/ aksi=mulai -> stream_key sesi
+                         2. ffmpeg: video disalin, audio AAC->Opus -> live-<stream_key>
+                         3. denyut tiap 10 dtk (aksi=denyut) -> publisher_last_seen
+live-<stream_key> --> WHEP penonton, Multi View, rekaman (all_others) — sama dengan sesi HP
+```
+
+Kamera didaftarkan di **Admin → Streaming → Kamera Action (RTMP)**: nama,
+lokasi, dan **teknisi penanggung jawab** (`pemilik`) — sesi tercatat atas
+namanya. Alamat lengkap (`MEDIAMTX_RTMP_URL` + `kamera/<kunci>`) tampil di
+halaman ubah admin dan di kartu "Kamera Action" halaman Live Streaming, **hanya
+untuk pemiliknya dan superuser**. Dijaga `streaming/tests_kamera_rtmp.py`.
+
+Yang perlu diketahui saat mengubahnya:
+
+- **Kunci di path adalah satu-satunya kredensial kamera.** RTMP tidak menantang
+  user/pass dan DJI Mimo hanya punya satu kolom alamat. Karena itu alamatnya
+  disamarkan di layar, tidak dikirim ke penonton, dan path `kamera/<kunci>`
+  **hanya boleh dibaca relay internal** (`mtx-internal`) — penonton membaca
+  salinannya di `video_path` sesi. Alamat bocor → aksi admin "Buat kunci baru".
+- **Webhook auth menolak publish browser ke `video_path` sesi rtmp.**
+  `stream_key` terlihat di path yang dibaca setiap penonton; tanpa larangan ini
+  penonton mana pun bisa menimpa video kamera dari browsernya. Yang boleh
+  menulis ke sana hanya `mtx-internal`, dan hanya untuk sesi rtmp yang live.
+- **Sesi rtmp memakai ulang aturan sesi perangkat, bukan aturan baru.**
+  `publisher_last_seen` diisi denyut relay, jadi `siaran_aktif`, "Siaran
+  terputus", dan `akhiri_yang_terbengkalai()` berlaku apa adanya. Kamera yang
+  menyambung ulang sebelum `PUBLISHER_ABANDON_SECONDS` **melanjutkan sesi yang
+  sama** (`KameraRtmp.mulai_siaran()`) — sinyal seluler yang putus sebentar
+  tidak boleh melempar penonton ke sesi baru. `aksi=mulai` dikunci
+  `select_for_update` per kamera supaya sambung-ulang beruntun tidak melahirkan
+  dua sesi.
+- **Semua orang, termasuk pemiliknya, MENONTON (`viewer.html`).** Tidak ada
+  halaman siaran — videonya dari DJI Mimo. Tombol **Akhiri Sesi** ada di
+  halaman tonton untuk pemilik & superuser; denyut berikutnya mendapat `410`
+  dan relay berhenti. Kamera baru membuka sesi lagi saat live dimulai ulang
+  dari DJI Mimo.
+- **Tidak ada pengawas/talkback** — teknisinya tidak membuka FASOP, jadi
+  suara pengawas tidak sampai ke siapa pun. `join_pengawas` menolaknya.
+- **`start_session` tidak menerima `sumber=rtmp`** — sesi rtmp hanya lahir dari
+  kamera (jatuh ke `perangkat`).
+- **Audio wajib ditranskode AAC → Opus** (WHEP browser hanya Opus/G711/G722),
+  jadi ffmpeg server butuh `libopus` — `setup_streaming.sh` memeriksanya.
+  Video disalin (`-c:v copy`); kalau kamera mengirim H.264 ber-B-frame dan
+  browser tidak menampilkan gambar, ganti `VIDEO_ARGS` di relay ke baris
+  `libx264` yang sudah disiapkan.
+- **TCP 1935 harus terbuka dari internet** — Cloudflare Tunnel yang dipakai
+  WHIP/WHEP tidak meneruskan RTMP. Butuh IP publik + port forward (atau VPN).
+  Tanpa itu kamera di lapangan tidak pernah sampai ke MediaMTX dan tidak ada
+  jejak apa pun di FASOP.
+- **Blok `"~^kamera/.+$"` di `mediamtx.yml` WAJIB di atas `all_others`**,
+  kalau tidak ffmpeg rekaman ikut jalan di path kamera mentah. Path skrip relay
+  (`/GANTI/PATH/KE/REPO/FASOP/deploy`) dan secret-nya diisi
+  `setup_streaming.sh` — jalankan ulang skrip itu setelah menarik perubahan ini.
+- Relay memanggil Django di `http://127.0.0.1:8000` (sama dengan
+  `authHTTPAddress`); ubah lewat `FASOP_DJANGO_INTERNAL` di lingkungan
+  service MediaMTX kalau gunicorn mendengarkan di alamat lain.
 
 ---
 

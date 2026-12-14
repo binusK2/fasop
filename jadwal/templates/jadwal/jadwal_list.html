@@ -95,10 +95,12 @@
                    class="btn btn-sm btn-outline-danger ms-auto" target="_blank">
                     <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
                 </a>
+                {% if user_can_edit %}
                 <button type="button" class="btn btn-sm btn-success"
                         data-bs-toggle="modal" data-bs-target="#modalTambah">
                     <i class="bi bi-plus-lg me-1"></i>Tambah Jadwal
                 </button>
+                {% endif %}
             </form>
         </div>
     </div>
@@ -288,12 +290,14 @@
                     <div style="font-size:11px;color:#94a3b8;">
                         <i class="bi bi-cpu me-1"></i>{{ r.device_count }} device
                     </div>
+                    {% if user_can_edit %}
                     <button type="button"
                             onclick="prefillModal('{{ r.lokasi }}')"
                             class="btn btn-sm btn-outline-success mt-2 w-100"
                             style="font-size:11px;border-radius:7px;">
                         <i class="bi bi-plus-lg me-1"></i>Jadwalkan
                     </button>
+                    {% endif %}
                 </div>
                 {% endfor %}
             </div>
@@ -309,7 +313,8 @@
 
 </div>
 
-{# ── MODAL TAMBAH JADWAL ── #}
+{# ── MODAL TAMBAH JADWAL (hanya yang boleh membuat jadwal) ── #}
+{% if user_can_edit %}
 <div class="modal fade" id="modalTambah" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius:14px;">
@@ -387,6 +392,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 {% endblock %}
 
@@ -471,8 +477,9 @@ function filterBulanOptions() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    document.getElementById('modalBulan').addEventListener('change', validateBackdate);
-    document.getElementById('modalTahun').addEventListener('change', filterBulanOptions);
+    // Modal tambah tidak dirender untuk akun lihat-saja.
+    document.getElementById('modalBulan')?.addEventListener('change', validateBackdate);
+    document.getElementById('modalTahun')?.addEventListener('change', filterBulanOptions);
 });
 
 function prefillModal(lokasi) {

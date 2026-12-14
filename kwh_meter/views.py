@@ -3,9 +3,12 @@ kWh Meter — dashboard aset, daftar, CRUD meter, foto peralatan, dan input
 pembacaan stand (pembacaan sementara disembunyikan, lihat
 kwh_meter.pembacaan.pembacaan_aktif).
 
-Semua view dijaga require_can_kelola_kwh (superuser, Teknisi, Meter —
-aturannya di UserProfile.bisa_kelola_kwh). Role Meter sendiri dikurung ke
-/kwh-meter/ oleh devices.middleware.MeterAccessMiddleware.
+Halaman BACA (dashboard, daftar, detail) dijaga require_can_lihat_kwh —
+pengelola + role Management (lihat-saja, UserProfile.bisa_lihat_kwh). Semua
+aksi tulis dijaga require_can_kelola_kwh (superuser, Teknisi, Meter —
+UserProfile.bisa_kelola_kwh); tombolnya di template dijaga
+user_bisa_kelola_kwh. Role Meter sendiri dikurung ke /kwh-meter/ oleh
+devices.middleware.MeterAccessMiddleware.
 """
 from datetime import timedelta
 from functools import wraps
@@ -23,7 +26,8 @@ from django.views.decorators.http import require_POST
 
 from auditlog.utils import log_action as _audit
 from devices.models import SiteLocation
-from devices.permissions import can_delete, require_can_kelola_kwh, require_can_delete
+from devices.permissions import (can_delete, require_can_delete, require_can_kelola_kwh,
+                                 require_can_lihat_kwh)
 
 from .foto import FotoUnggahForm, simpan_foto
 from .forms import KwhMeterForm, PembacaanKwhForm
@@ -86,7 +90,7 @@ def _dengan_baca_terakhir(qs):
 # ════════════════════════════════════════════════════════════════════
 
 @login_required
-@require_can_kelola_kwh
+@require_can_lihat_kwh
 def dashboard(request):
     qs = _aktif()
     hari_ini = timezone.localdate()
@@ -201,7 +205,7 @@ def dashboard(request):
 # ════════════════════════════════════════════════════════════════════
 
 @login_required
-@require_can_kelola_kwh
+@require_can_lihat_kwh
 def meter_list(request):
     qs = _aktif().select_related('lokasi', 'lokasi__branch')
 
@@ -356,7 +360,7 @@ def _angka(d):
 
 
 @login_required
-@require_can_kelola_kwh
+@require_can_lihat_kwh
 def meter_detail(request, hid):
     meter = get_object_or_404(
         KwhMeter.objects.select_related('lokasi', 'lokasi__branch', 'created_by', 'pemilik'),

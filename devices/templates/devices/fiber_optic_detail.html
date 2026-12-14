@@ -76,9 +76,11 @@
         </div>
     </div>
     <div class="d-flex gap-2">
+        {% if user_can_edit %}
         <a href="{% url 'gangguan_create' %}?tipe=link&fo_id={{ fo.pk }}" class="btn btn-danger btn-sm">
             <i class="bi bi-exclamation-triangle-fill me-1"></i>Laporkan Gangguan
         </a>
+        {% endif %}
         <a href="{% url 'fo_qr' fo.pk %}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-qr-code me-1"></i>QR Code
         </a>

@@ -47,21 +47,26 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
     <a href="{% url 'kwh_meter:meter_list' %}" class="btn btn-sm btn-outline-secondary" data-kembali>
         <i class="bi bi-arrow-left me-1"></i>Kembali
     </a>
+    {% if user_bisa_kelola_kwh %}
     <a href="{% url 'kwh_meter:meter_edit' meter.pk %}" class="btn btn-sm btn-outline-warning">
         <i class="bi bi-pencil me-1"></i>Edit
     </a>
-    {% if pembacaan_aktif %}
+    {% endif %}
+    {% if pembacaan_aktif and user_bisa_kelola_kwh %}
     <a href="#input-baca" class="btn btn-sm btn-primary ms-auto">
         <i class="bi bi-plus-lg me-1"></i>Input Pembacaan
     </a>
     {% else %}
     <span class="ms-auto"></span>
     {% endif %}
+    {% if user_bisa_kelola_kwh %}
     <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalHapusMeter">
         <i class="bi bi-trash3 me-1"></i>Hapus
     </button>
+    {% endif %}
 </div>
 
+{% if user_bisa_kelola_kwh %}
 <div class="modal fade" id="modalHapusMeter" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
@@ -89,6 +94,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
     </div>
   </div>
 </div>
+{% endif %}
 
 <div class="row g-3 mb-3">
 
@@ -133,12 +139,18 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                          style="max-height:280px;object-fit:contain;cursor:zoom-in;">
                 </a>
                 {% endwith %}
-                {% else %}
+                {% elif user_bisa_kelola_kwh %}
                 <a href="#foto" data-buka-unggah class="d-flex flex-column align-items-center justify-content-center rounded text-decoration-none"
                    style="height:160px;background:#f1f5f9;color:#94a3b8;gap:4px;">
                     <i class="bi bi-camera fs-1"></i>
                     <span style="font-size:12px;">Belum ada foto — unggah</span>
                 </a>
+                {% else %}
+                <div class="d-flex flex-column align-items-center justify-content-center rounded"
+                     style="height:160px;background:#f1f5f9;color:#94a3b8;gap:4px;">
+                    <i class="bi bi-camera fs-1"></i>
+                    <span style="font-size:12px;">Belum ada foto</span>
+                </div>
                 {% endif %}
 
                 <div style="border-top:1px solid #f1f5f9;margin-top:10px;padding-top:10px;">
@@ -290,11 +302,13 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                         <span style="font-weight:700;color:#334155;">{{ meter.nomor_segel|default:"—" }}</span>
                     </div>
                 </div>
+                {% if user_bisa_kelola_kwh %}
                 <a href="{% url 'kwh_meter:meter_edit' meter.pk %}"
                    style="display:block;text-align:center;padding:7px;border-radius:8px;background:#fff;border:1.5px solid {{ tera.border }};
                           font-size:12px;font-weight:600;color:{{ tera.warna }};text-decoration:none;">
                     <i class="bi bi-pencil me-1"></i>Perbarui Data Tera
                 </a>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -332,11 +346,14 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                 <span style="background:#e0f2fe;color:#0284c7;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;">{{ foto_list|length }} foto</span>
                 {% endif %}
             </div>
+            {% if user_bisa_kelola_kwh %}
             <button type="button" class="kd-tombol-kecil" data-toggle-unggah>
                 <i class="bi bi-plus-circle" id="unggah-ikon"></i><span id="unggah-label">Upload Foto</span>
             </button>
+            {% endif %}
         </div>
 
+        {% if user_bisa_kelola_kwh %}
         <div id="foto-unggah" style="display:none;margin-bottom:16px;">
             <form method="post" action="{% url 'kwh_meter:foto_tambah' meter.pk %}" enctype="multipart/form-data">
                 {% csrf_token %}
@@ -363,6 +380,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                 <datalist id="saran-ket-foto">{% for s in saran_keterangan_foto %}<option value="{{ s }}">{% endfor %}</datalist>
             </form>
         </div>
+        {% endif %}
 
         {% if foto_list %}
         <div class="kd-galeri">
@@ -373,11 +391,13 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                 </a>
                 {% if f.keterangan %}<div class="ket">{{ f.keterangan }}</div>{% endif %}
                 <div class="meta">{% if f.diunggah_oleh %}{{ f.diunggah_oleh.get_full_name|default:f.diunggah_oleh.username }} · {% endif %}{{ f.diunggah_pada|date:"d/m/y" }}</div>
+                {% if user_bisa_kelola_kwh %}
                 <form method="post" action="{% url 'kwh_meter:foto_hapus' f.pk %}"
                       onsubmit="return confirmSubmit(this, 'Hapus foto ini? Administrator masih bisa memulihkannya.');">
                     {% csrf_token %}
                     <button type="submit" title="Hapus foto"><i class="bi bi-trash3-fill" style="color:#fff;font-size:11px;"></i></button>
                 </form>
+                {% endif %}
             </figure>
             {% endfor %}
         </div>
@@ -391,6 +411,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
 </div>
 
 {% if pembacaan_aktif %}
+{% if user_bisa_kelola_kwh %}
 {# ── Input pembacaan stand ── #}
 <div class="card mb-3" id="input-baca">
     <div class="card-body px-4 py-3">
@@ -420,6 +441,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
         </form>
     </div>
 </div>
+{% endif %}
 
 {# ── Riwayat pembacaan (bentuk "Riwayat Maintenance") ── #}
 <div class="table-card mt-3">
@@ -462,7 +484,9 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
                     {% if b.foto %}<a href="{{ b.foto.url }}" data-lightbox="{{ b.foto.url }}" class="ms-1" title="Foto layar meter"><i class="bi bi-image"></i></a>{% endif %}
                 </td>
                 <td class="text-center" style="white-space:nowrap;">
+                    {% if user_bisa_kelola_kwh %}
                     <a href="{% url 'kwh_meter:pembacaan_edit' b.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Koreksi pembacaan"><i class="bi bi-pencil"></i></a>
+                    {% endif %}
                     {% if bisa_hapus_baca %}
                     <form method="post" action="{% url 'kwh_meter:pembacaan_hapus' b.pk %}" class="d-inline"
                           onsubmit="return confirmSubmit(this, 'Hapus permanen pembacaan ini? Tidak bisa dipulihkan.');">
@@ -511,8 +535,10 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
     function bukaLightbox(url) { lbImg.src = url; lb.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
     function tutupLightbox() { lb.style.display = 'none'; lbImg.src = ''; document.body.style.overflow = ''; }
 
+    // Form unggah tidak digambar untuk yang hanya boleh melihat (Management).
     var formUnggah = document.getElementById('foto-unggah');
     function aturUnggah(buka) {
+        if (!formUnggah) return;
         formUnggah.style.display = buka ? 'block' : 'none';
         document.getElementById('unggah-ikon').className = buka ? 'bi bi-x-circle' : 'bi bi-plus-circle';
         document.getElementById('unggah-label').textContent = buka ? 'Tutup' : 'Upload Foto';
@@ -523,7 +549,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
         if (el) { e.preventDefault(); bukaLightbox(el.getAttribute('data-lightbox')); return; }
         if (e.target.closest('#lightbox')) { tutupLightbox(); return; }
 
-        if (e.target.closest('[data-toggle-unggah]')) { aturUnggah(formUnggah.style.display === 'none'); return; }
+        if (formUnggah && e.target.closest('[data-toggle-unggah]')) { aturUnggah(formUnggah.style.display === 'none'); return; }
         if (e.target.closest('[data-buka-unggah]')) {
             e.preventDefault(); aturUnggah(true);
             document.getElementById('foto').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -556,7 +582,7 @@ dijaga sama. Palet status & tera datang dari views.GAYA_STATUS / KATEGORI_TERA.
     }
 
     // Pratinjau foto yang dipilih sebelum diunggah.
-    var input = formUnggah.querySelector('input[type=file]');
+    var input = formUnggah ? formUnggah.querySelector('input[type=file]') : null;
     var pratinjau = document.getElementById('foto-pratinjau');
     if (input) {
         input.addEventListener('change', function () {

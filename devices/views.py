@@ -7,7 +7,7 @@ from django.core.files.base import ContentFile
 import os as _os
 from devices.permissions import (
     require_can_delete, require_can_soft_delete, require_can_edit, require_can_manage_lokasi,
-    require_can_isi_asesmen,
+    require_can_isi_asesmen, require_can_edit_atau_lihat_semua,
     can_delete, can_edit, can_manage_lokasi, can_isi_asesmen,
     is_viewer_only, is_vendor
 )
@@ -3308,7 +3308,7 @@ def _fl_lokasi_suggestions():
 
 
 @login_required
-@require_can_edit
+@require_can_edit_atau_lihat_semua
 def foto_lapangan_galeri(request):
     """Grid foto lapangan dengan folder + filter status + pencarian."""
     from django.db.models import Count as _Count

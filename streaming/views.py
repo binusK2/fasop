@@ -7,6 +7,7 @@ import re
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import (
     Http404,
     HttpResponse,
@@ -26,7 +27,7 @@ from fasop.security_headers import izinkan_ezviz
 from notifikasi.views import notif_ke_am, notif_ke_teknisi
 
 from . import ezviz
-from .models import KameraEzviz, LiveSession, LiveViewerHeartbeat
+from .models import KameraEzviz, KameraRtmp, LiveSession, LiveViewerHeartbeat
 from .permissions import (
     can_join_as_pengawas,
     can_manage_ezviz,
@@ -58,12 +59,21 @@ def session_list(request):
 
     active_sessions = (
         LiveSession.objects.filter(status='live')
-        .select_related('teknisi', 'teknisi__profile', 'pengawas', 'pengawas__profile')
+        .select_related('teknisi', 'teknisi__profile', 'pengawas', 'pengawas__profile', 'kamera', 'kamera_rtmp')
     )
     recent_sessions = (
         LiveSession.objects.filter(status='ended')
         .select_related('teknisi', 'teknisi__profile', 'pengawas', 'pengawas__profile')[:20]
     )
+
+    # Alamat RTMP berisi kunci siaran kamera — siapa pun yang memegangnya bisa
+    # menyiarkan atas nama kamera itu. Karena itu hanya ditampilkan ke teknisi
+    # penanggung jawabnya (yang memasukkannya ke DJI Mimo di HP-nya) dan
+    # superuser, tidak ke semua yang bisa membuka halaman ini.
+    kamera_rtmp = KameraRtmp.objects.filter(aktif=True).select_related('pemilik')
+    if not request.user.is_superuser:
+        kamera_rtmp = kamera_rtmp.filter(pemilik=request.user)
+
     return render(request, 'streaming/list.html', {
         'active_sessions': active_sessions,
         'recent_sessions': recent_sessions,
@@ -71,7 +81,22 @@ def session_list(request):
         'kamera_list': KameraEzviz.objects.filter(aktif=True),
         'ezviz_siap': ezviz.terkonfigurasi(),
         'can_sync_ezviz': can_manage_ezviz(request.user),
+        'kamera_rtmp_list': list(kamera_rtmp),
+        'rtmp_siap': bool(settings.MEDIAMTX_RTMP_URL),
     })
+
+
+def _umumkan_live_dimulai(session, pesan, exclude_user=None):
+    """Notifikasi "live dimulai" — dipakai tombol Mulai Live DAN kamera RTMP yang membuka sesinya sendiri."""
+    detail_url = reverse('streaming:detail', kwargs={'pk': session.pk})
+    notif_ke_teknisi(
+        tipe='live_dimulai', judul='Live Streaming Dimulai', pesan=pesan,
+        level='info', url=detail_url, exclude_user=exclude_user,
+    )
+    notif_ke_am(
+        tipe='live_dimulai', judul='Live Streaming Dimulai', pesan=pesan,
+        level='info', url=detail_url,
+    )
 
 
 @login_required
@@ -86,9 +111,11 @@ def start_session(request):
 
     # Sumber video dipilih di modal "Mulai Live". Nilai tak dikenal jatuh ke
     # 'perangkat' — sumber yang selalu tersedia dan tidak bergantung pada
-    # konfigurasi/koneksi luar apa pun.
+    # konfigurasi/koneksi luar apa pun. 'rtmp' sengaja tidak bisa dipilih di
+    # sini: sesi kamera action dibuka oleh kameranya sendiri saat mulai
+    # mengirim (kamera_rtmp_webhook), bukan dari tombol.
     sumber = request.POST.get('sumber', 'perangkat')
-    if sumber not in dict(LiveSession.SUMBER_CHOICES):
+    if sumber not in ('perangkat', 'ezviz'):
         sumber = 'perangkat'
 
     kamera = None
@@ -108,17 +135,10 @@ def start_session(request):
         kamera=kamera,
     )
 
-    detail_url = reverse('streaming:detail', kwargs={'pk': session.pk})
-    pesan = f'{nama_teknisi} memulai live streaming: {session.judul}'
-    notif_ke_teknisi(
-        tipe='live_dimulai', judul='Live Streaming Dimulai', pesan=pesan,
-        level='info', url=detail_url, exclude_user=request.user,
+    _umumkan_live_dimulai(
+        session, f'{nama_teknisi} memulai live streaming: {session.judul}',
+        exclude_user=request.user,
     )
-    notif_ke_am(
-        tipe='live_dimulai', judul='Live Streaming Dimulai', pesan=pesan,
-        level='info', url=detail_url,
-    )
-
     return redirect('streaming:detail', pk=session.pk)
 
 
@@ -158,6 +178,16 @@ def session_detail(request, pk):
         # selamanya, bukan error (lihat catatan di KameraEzviz.ezopen_url_sd).
         context['ezopen_url_sd'] = session.kamera.ezopen_url_sd if session.kamera_id else ''
         return izinkan_ezviz(render(request, 'streaming/ezviz.html', context))
+
+    # Sesi kamera action: tidak ada yang mem-publish dari browser — teknisinya
+    # memegang DJI Mimo, bukan halaman FASOP. Semua orang, termasuk teknisi
+    # pemiliknya, MENONTON lewat viewer.html; halaman siaran (broadcast.html)
+    # hanya akan menawarkan kamera HP yang tidak dipakai di sesi ini. Pengawas
+    # juga ditiadakan: talkback-nya tidak akan sampai ke siapa pun.
+    if session.is_rtmp:
+        context['can_claim_pengawas'] = False
+        context['bisa_akhiri'] = session.is_live and (is_broadcaster or request.user.is_superuser)
+        return render(request, 'streaming/viewer.html', context)
 
     if is_broadcaster:
         return render(request, 'streaming/broadcast.html', context)
@@ -298,6 +328,8 @@ def join_pengawas(request, pk):
         return HttpResponseForbidden('Hanya Asisten Manager yang bisa menjadi pengawas.')
     if not session.is_live:
         return HttpResponseForbidden('Sesi live sudah berakhir.')
+    if session.is_rtmp:
+        return HttpResponseForbidden('Sesi kamera action tidak punya pengawas — teknisinya tidak membuka FASOP, jadi talkback tidak akan terdengar.')
     if session.pengawas_id and session.pengawas_id != request.user.id:
         return HttpResponseForbidden('Sudah ada pengawas lain untuk sesi ini.')
     session.assign_pengawas(request.user)
@@ -368,6 +400,8 @@ def _data_sesi(session):
     else:
         data['video_path'] = session.video_path
         data['view_token'] = session.view_token
+        if session.is_rtmp:
+            data['kamera'] = str(session.kamera_rtmp) if session.kamera_rtmp_id else ''
     return data
 
 
@@ -387,7 +421,7 @@ def api_live_sessions(request):
 
     sessions = list(
         LiveSession.objects.filter(status='live')
-        .select_related('teknisi', 'teknisi__profile', 'kamera')
+        .select_related('teknisi', 'teknisi__profile', 'kamera', 'kamera_rtmp')
     )
 
     # `nonton` berisi hashid (bentuk yang sama dengan yang dikirim _data_sesi),
@@ -457,11 +491,34 @@ def mediamtx_auth_webhook(request):
     # aman) karena muxer RTSP publish ffmpeg gagal menangani challenge 401
     # walau kredensial URL sudah benar (keterbatasan ffmpeg, sudah dicoba &
     # selalu gagal "Server returned 401 Unauthorized" di log MediaMTX).
-    if (settings.MEDIAMTX_AUTH_SECRET and token == 'mtx-internal'
-            and hmac.compare_digest(str(payload.get('pass', '')), str(settings.MEDIAMTX_AUTH_SECRET))):
-        if action == 'read' and path.startswith('live-') and not path.endswith('-talk') and not path.endswith('-rec'):
+    internal = bool(
+        settings.MEDIAMTX_AUTH_SECRET and token == 'mtx-internal'
+        and hmac.compare_digest(str(payload.get('pass', '')), str(settings.MEDIAMTX_AUTH_SECRET))
+    )
+
+    # Kamera action (RTMP) — lihat KameraRtmp. Kamera mem-publish ke
+    # "kamera/<kunci>" tanpa user/pass (RTMP tidak menantang kredensial, dan
+    # DJI Mimo cuma punya satu kolom alamat), jadi kunci di path itulah
+    # kredensialnya. Yang boleh MEMBACA path ini hanya relay internal
+    # (deploy/kamera_rtmp_relay.sh): penonton membaca salinannya di
+    # video_path sesi, sehingga kunci kamera tidak pernah sampai ke browser.
+    if path.startswith(KameraRtmp.AWALAN_PATH):
+        if KameraRtmp.dari_path(path) is None:
+            return HttpResponseForbidden('unknown camera')
+        if action == 'publish' or internal:
+            return JsonResponse({'ok': True})
+        return HttpResponseForbidden('not allowed')
+
+    if internal:
+        if path.startswith('live-') and not path.endswith('-talk') and not path.endswith('-rec'):
             stream_key = path[len('live-'):]
-            if LiveSession.objects.filter(stream_key=stream_key, status='live').exists():
+            sesi = LiveSession.objects.filter(stream_key=stream_key, status='live').first()
+            if sesi and action == 'read':
+                return JsonResponse({'ok': True})
+            # Relay kamera action menulis video kamera ke video_path sesinya.
+            # Hanya untuk sesi rtmp: sesi lain di-publish browser teknisi, dan
+            # relay tidak punya urusan menimpanya.
+            if sesi and action == 'publish' and sesi.is_rtmp:
                 return JsonResponse({'ok': True})
         return HttpResponseForbidden('not allowed')
 
@@ -475,7 +532,12 @@ def mediamtx_auth_webhook(request):
 
     allowed = False
     if action == 'publish':
-        if path == session.video_path and token == session.stream_key and session.is_live:
+        # Video sesi kamera action hanya ditulis relay internal (di atas) —
+        # stream_key ikut terlihat di path yang dibaca setiap penonton, jadi
+        # menerimanya di sini berarti penonton mana pun bisa menimpa video
+        # kamera dari browsernya.
+        if (path == session.video_path and token == session.stream_key
+                and session.is_live and not session.is_rtmp):
             allowed = True
         elif (path == session.talkback_path and session.pengawas_key
               and token == session.pengawas_key and session.is_live):
@@ -492,6 +554,72 @@ def mediamtx_auth_webhook(request):
     if allowed:
         return JsonResponse({'ok': True})
     return HttpResponseForbidden('not allowed')
+
+
+@csrf_exempt
+def kamera_rtmp_webhook(request):
+    """
+    Dipanggil deploy/kamera_rtmp_relay.sh (runOnReady path `kamera/<kunci>`
+    di MediaMTX) — server-to-server, divalidasi shared secret seperti webhook
+    MediaMTX lain.
+
+    Body JSON: {path, aksi}
+      aksi=mulai  — kamera baru siap mengirim. Membuka sesi live atas nama
+                    teknisi penanggung jawab kamera (atau melanjutkan sesi
+                    live-nya yang masih ada, lihat KameraRtmp.mulai_siaran),
+                    lalu membalas stream_key sesi itu sebagai TEKS POLOS
+                    supaya skrip shell tidak butuh parser JSON. Relay memakai
+                    kunci itu untuk menulis ke video_path sesi.
+      aksi=denyut — dikirim relay tiap 10 detik selama videonya mengalir.
+                    Mengisi publisher_last_seen, sama persis dengan heartbeat
+                    browser teknisi di sesi perangkat, jadi siaran_aktif,
+                    "Siaran terputus", dan pembersihan sesi terbengkalai
+                    berlaku tanpa aturan tambahan.
+
+    410 untuk denyut = sesinya sudah diakhiri dari FASOP; relay berhenti
+    menyalin. Kamera baru membuka sesi lagi saat siarannya dimulai ulang
+    dari DJI Mimo — tombol "Akhiri" berarti selesai, bukan dibuka ulang
+    otomatis 10 detik kemudian.
+    """
+    if request.method != 'POST':
+        return HttpResponseForbidden('method not allowed')
+    if not settings.MEDIAMTX_AUTH_SECRET or not hmac.compare_digest(str(request.GET.get('key', '')), str(settings.MEDIAMTX_AUTH_SECRET)):
+        return HttpResponseForbidden('invalid secret')
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return HttpResponseForbidden('bad payload')
+
+    kamera = KameraRtmp.dari_path(payload.get('path', ''))
+    if kamera is None:
+        return HttpResponseForbidden('unknown camera')
+
+    aksi = payload.get('aksi', '')
+    if aksi == 'mulai':
+        # Dikunci per kamera: MediaMTX yang direstart, atau kamera yang
+        # menyambung ulang dua kali beruntun, tidak boleh melahirkan dua sesi
+        # live untuk satu kamera.
+        with transaction.atomic():
+            KameraRtmp.objects.select_for_update().filter(pk=kamera.pk).first()
+            sesi, baru = kamera.mulai_siaran()
+        if baru:
+            # Pemilik ikut diberi tahu (tidak dikecualikan seperti di tombol
+            # Mulai Live): siarannya dimulai dari kamera, bukan dari FASOP, dan
+            # notifikasi inilah tautan tercepatnya ke halaman sesi.
+            _umumkan_live_dimulai(sesi, f'Kamera {kamera} mulai live streaming.')
+        return HttpResponse(sesi.stream_key, content_type='text/plain')
+
+    if aksi == 'denyut':
+        terbarui = (
+            LiveSession.objects
+            .filter(kamera_rtmp=kamera, sumber='rtmp', status='live')
+            .update(publisher_last_seen=timezone.now())
+        )
+        if not terbarui:
+            return HttpResponse('session ended', status=410, content_type='text/plain')
+        return HttpResponse('ok', content_type='text/plain')
+
+    return HttpResponseForbidden('unknown action')
 
 
 @csrf_exempt

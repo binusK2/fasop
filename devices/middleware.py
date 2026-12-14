@@ -365,6 +365,103 @@ class MeterAccessMiddleware:
         return self.get_response(request)
 
 
+class KunciTulisMiddleware:
+    """
+    Role Management (UserProfile.KUNCI_TULIS_ROLE): boleh MELIHAT semua menu,
+    tapi tidak boleh mengubah apa pun — tidak approve/TTD, tidak menambah,
+    menyunting, atau menghapus peralatan maupun data lain.
+
+    Ditegakkan di sini, bukan hanya di tiap view, karena banyak view tulis
+    FASOP hanya dijaga @login_required (mis. maintenance_edit,
+    maintenance_update_status, ba_create, mutasi spare part). Menambal satu
+    per satu pasti ada yang terlewat; menolak di satu tempat membuat view
+    tulis yang baru otomatis ikut terkunci tanpa perlu diingat.
+
+    Dua aturan:
+
+    1. Setiap permintaan dengan metode tidak aman (POST/PUT/PATCH/DELETE)
+       ditolak 403, kecuali view di BOLEH_TULIS — semuanya urusan akun
+       sendiri, bukan data operasional.
+    2. GET ke HALAMAN_FORM ditolak 403. Isinya halaman form yang hanya
+       dijaga login, supaya pengguna tidak sempat mengisi form panjang lalu
+       baru ditolak saat menyimpan. Form yang sudah dijaga izin role
+       (require_can_edit, can_manage, require_can_kelola_kwh, ...) tidak
+       perlu didaftarkan — role Management memang tidak termasuk di sana.
+
+    GET yang MENGUBAH data (device_delete, maintenance_delete, alat_delete,
+    sparepart_delete) dijaga izin role di view-nya, dan Management tidak
+    termasuk — lihat komentar di UserProfile.KUNCI_TULIS_ROLE.
+
+    Memakai process_view (bukan __call__) karena butuh request.resolver_match
+    untuk mencocokkan nama view, bukan potongan path.
+    """
+
+    METODE_AMAN = frozenset({'GET', 'HEAD', 'OPTIONS', 'TRACE'})
+
+    # Nama view (dengan namespace bila ada) yang tetap boleh di-POST.
+    BOLEH_TULIS = frozenset({
+        'login',                     # ganti akun tanpa logout lebih dulu
+        'logout',
+        'force_change_password',     # wajib ganti password saat login pertama
+        'pengumuman_tutup',          # menutup pop-up pengumuman (status sesi)
+        'profile_view',              # nama tampilan & profil sendiri
+        'notifikasi_read',           # menandai notifikasi sendiri dibaca
+        'notifikasi_read_all',
+        'streaming:heartbeat',       # tanda sedang menonton (hitung penonton)
+    })
+
+    # Halaman form yang hanya dijaga @login_required — ditolak sejak GET.
+    HALAMAN_FORM = frozenset({
+        'maintenance_add_device',
+        'maintenance_edit',
+        'ba_create',
+        'ba_upload',
+        'gudang:mutasi_create',
+        'scada_av_upload',
+    })
+
+    PESAN = ('Akun Management hanya untuk melihat data — approval, tanda tangan, '
+             'menambah, mengubah, dan menghapus data tidak diizinkan.')
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated or user.is_superuser:
+            return None
+        try:
+            dikunci = user.profile.tulis_dikunci
+        except Exception:
+            return None
+        if not dikunci:
+            return None
+
+        match = getattr(request, 'resolver_match', None)
+        nama = match.view_name if match else ''
+        if request.method not in self.METODE_AMAN:
+            if nama in self.BOLEH_TULIS:
+                return None
+            return self._tolak(request)
+        if nama in self.HALAMAN_FORM:
+            return self._tolak(request)
+        return None
+
+    def _tolak(self, request):
+        ingin_json = (
+            '/api/' in request.path
+            or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+            or 'application/json' in request.headers.get('Accept', '')
+            or request.content_type == 'application/json'
+        )
+        if ingin_json:
+            return JsonResponse({'ok': False, 'error': self.PESAN}, status=403)
+        return render(request, '403.html', {'message': self.PESAN}, status=403)
+
+
 class SingleSessionMiddleware:
     """
     Middleware single active session per user.
