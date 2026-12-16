@@ -1,0 +1,536 @@
+{% extends 'base.html' %}
+{% block title %}Isi {{ l.judul_pendek }} · {{ p.nama_gi }} — Point to Point SCADA{% endblock %}
+
+{% block content %}
+{% include 'p2p/_gaya.html' %}
+<style>
+  table.p2p-form td { padding: 0; }
+  table.p2p-form td.gi, table.p2p-form td.mono.alamat { padding: 3px 5px; }
+  table.p2p-form input.sel { width: 100%; min-width: 0; border: 0; background: transparent; padding: 5px 5px;
+       text-align: center; font: inherit; outline: none; }
+  table.p2p-form input.sel.kiri { text-align: left; }
+  table.p2p-form input.sel.label { font-weight: 700; }
+  table.p2p-form input.sel.oktet { font-family: Consolas, 'JetBrains Mono', monospace; }
+  table.p2p-form input.sel:focus { background: #fef9c3; box-shadow: inset 0 0 0 2px #f59e0b; }
+  table.p2p-form input.sel.salah { background: #fee2e2; }
+  table.p2p-form button.btn-cek { width: 100%; height: 100%; min-height: 28px; border: 0; background: transparent;
+       font-size: 16px; font-weight: 700; color: inherit; cursor: pointer; }
+  table.p2p-form button.btn-cek:hover { background: #f1f5f9; }
+  table.p2p-form button.btn-cek:focus-visible { outline: 2px solid #f59e0b; outline-offset: -2px; }
+  table.p2p-form td.cek.ok.aktif { background: #dcfce7; }
+  table.p2p-form td.cek.nok.aktif { background: #fee2e2; }
+  table.p2p-form td.no { padding: 2px 3px; min-width: 52px; }
+  table.p2p-form td.no .no-angka { font-weight: 700; }
+  table.p2p-form .no-aksi { display: flex; justify-content: center; gap: 1px; margin-top: 2px; }
+  table.p2p-form .no-aksi button, table.p2p-form td.aksi-baris button {
+       border: 0; background: transparent; color: #64748b; padding: 0 3px; font-size: 12px; line-height: 1.4; border-radius: 3px; }
+  table.p2p-form .no-aksi button:hover, table.p2p-form td.aksi-baris button:hover { background: #e2e8f0; color: #0f172a; }
+  table.p2p-form .no-aksi button.hapus:hover, table.p2p-form td.aksi-baris button.hapus:hover { background: #fee2e2; color: #b91c1c; }
+  table.p2p-form td.aksi-baris, table.p2p-form th.aksi-baris { background: #f8fafc; white-space: nowrap; padding: 0 2px; }
+  .p2p-bar { position: sticky; top: 0; z-index: 20; background: var(--bs-body-bg, #f5f7fb); padding: 8px 0; }
+  .p2p-ttd textarea { width: 100%; min-height: 110px; border: 1.5px solid #111; padding: 6px 8px; font: inherit; resize: vertical; }
+</style>
+
+<div class="p2p-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div style="min-width:0;">
+    <a href="{% url 'p2p_lembar_detail' l.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ p.nomor }} · {{ p.nama_gi }}</a>
+    <h5 class="mb-0 fw-semibold">
+      <span class="badge p2p-jenis p2p-jenis-{{ l.jenis }} align-middle">{{ j.singkat }}</span>
+      Isi {{ j.nama }}
+    </h5>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span id="p2p-ringkas" class="small text-muted"></span>
+    <span id="p2p-status" class="small text-muted"></span>
+    <button type="button" id="btn-simpan" class="btn btn-outline-primary btn-sm" title="Ctrl+S"><i class="bi bi-floppy me-1"></i>Simpan</button>
+    <button type="button" id="btn-selesai" class="btn btn-warning btn-sm"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Selesai</button>
+  </div>
+</div>
+<div id="p2p-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+<div id="p2p-info" class="alert alert-success py-2 small d-none" role="status"></div>
+
+{% csrf_token %}
+<div class="p2p-kertas">
+  {% include 'p2p/_kop.html' %}
+
+  <div class="d-flex flex-wrap align-items-end gap-3">
+    <div class="p2p-ident">
+      <span>Nama GI</span><span>: {{ p.nama_gi }}</span>
+      <span>Hari / Tanggal</span>
+      <span class="d-flex align-items-center gap-1">:
+        <input type="date" id="in-tanggal" class="form-control form-control-sm py-0" style="width:150px;">
+        <span class="fw-normal text-muted small" id="tanggal-ikut"></span>
+      </span>
+    </div>
+    <div class="mb-2" style="min-width:200px;">
+      <label for="in-bay" class="form-label small fw-semibold mb-1">Bay lembar ini</label>
+      <input type="text" id="in-bay" class="form-control form-control-sm" maxlength="100" placeholder="mis. SMLTR-3">
+      <div class="form-text mt-0" style="font-size:11px;">Ikut mengubah kolom Nama Bay point yang sama dengan bay lama.</div>
+    </div>
+    <div class="mb-2 small text-muted ms-auto" style="max-width:360px;">
+      <i class="bi bi-lightbulb"></i> <kbd>Enter</kbd> pindah ke baris bawah · klik kotak OK/NOK &amp; centang untuk menandai ·
+      tempel (<kbd>Ctrl+V</kbd>) blok sel langsung dari Excel formulir.
+    </div>
+  </div>
+
+  <div class="p2p-wrap">
+    <table class="p2p-form" id="p2p-tabel">
+      <thead id="p2p-thead"></thead>
+      <tbody id="p2p-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+    <select id="pilih-preset" class="form-select form-select-sm" style="width:auto;" aria-label="Baris uji point baru"></select>
+    <input type="text" id="nama-baru" class="form-control form-control-sm" style="width:160px;" maxlength="200" placeholder="Nama point, mis. CB">
+    <button type="button" id="btn-tambah" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Tambah point</button>
+    <button type="button" id="btn-baku" class="btn btn-outline-secondary btn-sm d-none"><i class="bi bi-list-check me-1"></i>Isi daftar point baku</button>
+  </div>
+
+  <div class="p2p-ttd">
+    <div>
+      <label for="in-catatan" class="fw-bold mb-1">Catatan :</label>
+      <textarea id="in-catatan" maxlength="2000"></textarea>
+    </div>
+    {% for peran, instansi, nama in p.tanda_tangan %}
+    <div class="kolom">
+      <span class="peran">{{ peran }}</span>
+      <span class="instansi">{{ instansi }}</span>
+      <span class="nama {% if not nama %}kosong{% endif %}">{{ nama|default:"(belum diisi)" }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="form-text">Nama &amp; instansi tanda tangan diubah lewat <em>Ubah Data P2P</em> — berlaku untuk semua lembar.</div>
+</div>
+
+{{ data_editor|json_script:"data-editor" }}
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('data-editor').textContent);
+  var titik = D.data.titik || [];
+  var kolom = D.kolom;
+  var versi = D.versi;
+  var kotor = false, menyimpan = false;
+  var TANGGAL_P2P = '{{ p.tanggal|date:"Y-m-d" }}';
+
+  var thead = document.getElementById('p2p-thead');
+  var tbody = document.getElementById('p2p-tbody');
+  var elRingkas = document.getElementById('p2p-ringkas');
+  var elStatus = document.getElementById('p2p-status');
+  var elError = document.getElementById('p2p-error');
+  var elInfo = document.getElementById('p2p-info');
+  var inBay = document.getElementById('in-bay');
+  var inTgl = document.getElementById('in-tanggal');
+  var inCatatan = document.getElementById('in-catatan');
+  var elIkut = document.getElementById('tanggal-ikut');
+  var pilihPreset = document.getElementById('pilih-preset');
+  var namaBaru = document.getElementById('nama-baru');
+  var btnBaku = document.getElementById('btn-baku');
+
+  inBay.value = D.nama_bay || '';
+  inTgl.value = D.tanggal || '';
+  inCatatan.value = D.catatan || '';
+  var bayLama = inBay.value.trim();
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function kunciBaru() {
+    var a = new Uint8Array(5);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function presetKode(kode) {
+    for (var i = 0; i < D.preset.length; i++) if (D.preset[i].kode === kode) return D.preset[i];
+    return D.preset[0];
+  }
+  function langkahBaru(awal) {
+    var lk = {};
+    D.field_langkah.forEach(function (f) { lk[f] = ''; });
+    Object.keys(awal || {}).forEach(function (f) { lk[f] = awal[f]; });
+    return lk;
+  }
+  function titikBaru(nama, bay, preset) {
+    var t = {kunci: kunciBaru()};
+    D.field_titik.forEach(function (f) { t[f] = ''; });
+    t.nama = nama || '';
+    t.bay = bay;
+    t.langkah = preset.langkah.map(langkahBaru);
+    return t;
+  }
+  function alamat(t) {
+    if (!t.l && !t.m && !t.h) return '';
+    var v = [t.l, t.m, t.h].map(function (x) { return x === '' || x == null ? 0 : Number(x); });
+    if (v.some(function (x) { return !isFinite(x); })) return '';
+    return String(v[0] + v[1] * 256 + v[2] * 65536);
+  }
+  function oktetSah(v) {
+    return v === '' || (/^\d{1,3}$/.test(v) && Number(v) <= 255);
+  }
+  function status(t) {
+    var v = D.hasil_per === 'titik' ? [t.hasil] : t.langkah.map(function (lk) { return lk.hasil; });
+    if (v.indexOf('nok') >= 0) return 'nok';
+    if (v.length && v.every(function (x) { return x === 'ok'; })) return 'ok';
+    return 'belum';
+  }
+
+  // ── Gambar ──────────────────────────────────────────────────────────────
+  function gambarKepala() {
+    var h = [];
+    D.kepala.forEach(function (baris, i) {
+      h.push('<tr>');
+      baris.forEach(function (s) {
+        h.push('<th colspan="' + s.colspan + '" rowspan="' + s.rowspan + '">' + esc(s.label) + '</th>');
+      });
+      if (i === 0) h.push('<th class="aksi-baris" rowspan="' + D.kepala.length + '" title="Tambah / hapus baris uji">Baris</th>');
+      h.push('</tr>');
+    });
+    thead.innerHTML = h.join('');
+  }
+
+  function selInput(k, nilai, ti, li) {
+    var cls = 'sel' + (k.tipe === 'oktet' ? ' oktet' + (oktetSah(nilai || '') ? '' : ' salah') : '') +
+              (k.tipe === 'label' ? ' label' : '') + (k.kunci === 'ket' ? ' kiri' : '');
+    return '<input class="' + cls + '" data-t="' + ti + '" data-l="' + li + '" data-f="' + k.kunci + '" value="' +
+           esc(nilai) + '" aria-label="' + esc(k.label) + '"' +
+           (k.tipe === 'oktet' ? ' inputmode="numeric" maxlength="3"' : ' maxlength="200"') + '>';
+  }
+  function selHasil(k, nilai, ti, li, rowspan) {
+    var aktif = nilai === k.pilihan;
+    return '<td class="cek ' + k.pilihan + (aktif ? ' aktif' : '') + '" rowspan="' + rowspan + '">' +
+           '<button type="button" class="btn-cek" data-aksi="hasil" data-t="' + ti + '" data-l="' + li +
+           '" data-v="' + k.pilihan + '" aria-pressed="' + aktif + '" title="' + k.label + '">' +
+           (aktif ? '&#10003;' : '') + '</button></td>';
+  }
+  function selCentang(k, nilai, ti, li) {
+    var tanda = nilai === 'ya' ? '&#10003;' : nilai === 'tidak' ? '&#10007;' : '';
+    return '<td class="cek ' + (nilai || '') + '"><button type="button" class="btn-cek" data-aksi="centang" data-t="' + ti +
+           '" data-l="' + li + '" data-f="' + k.kunci + '" title="' + esc(k.label) + ': klik untuk ✓ / ✗ / kosong">' +
+           tanda + '</button></td>';
+  }
+  function tombol(aksi, ti, li, ikon, judul, kelas) {
+    return '<button type="button" class="' + (kelas || '') + '" data-aksi="' + aksi + '" data-t="' + ti + '" data-l="' + li +
+           '" title="' + judul + '" aria-label="' + judul + '"><i class="bi ' + ikon + '"></i></button>';
+  }
+
+  function gambar() {
+    var total = titik.reduce(function (a, t) { return a + t.langkah.length; }, 0);
+    var h = [];
+    titik.forEach(function (t, ti) {
+      var n = t.langkah.length, st = status(t);
+      t.langkah.forEach(function (lk, li) {
+        h.push('<tr' + (li === 0 ? ' class="awal-titik"' : '') + '>');
+        if (ti === 0 && li === 0) h.push('<td class="gi" rowspan="' + total + '">' + esc(D.nama_gi) + '</td>');
+        kolom.forEach(function (k) {
+          if (k.tingkat === 'gi') return;
+          if (k.tingkat === 'no' || k.tingkat === 'titik') {
+            if (li) return;
+            if (k.tingkat === 'no') {
+              h.push('<td class="no ' + st + '" rowspan="' + n + '"><div class="no-angka">' + (ti + 1) + '</div><div class="no-aksi">' +
+                     tombol('naik', ti, -1, 'bi-arrow-up', 'Pindah ke atas') +
+                     tombol('turun', ti, -1, 'bi-arrow-down', 'Pindah ke bawah') +
+                     tombol('hapus-titik', ti, -1, 'bi-trash', 'Hapus point ini', 'hapus') + '</div></td>');
+            } else if (k.tipe === 'alamat') {
+              h.push('<td class="mono alamat" rowspan="' + n + '" data-alamat="' + ti + '">' + esc(alamat(t)) + '</td>');
+            } else if (k.tipe === 'hasil') {
+              h.push(selHasil(k, t.hasil, ti, -1, n));
+            } else {
+              h.push('<td rowspan="' + n + '" style="min-width:' + k.lebar + 'px">' + selInput(k, t[k.kunci], ti, -1) + '</td>');
+            }
+            return;
+          }
+          if (k.tipe === 'hasil') h.push(selHasil(k, lk.hasil, ti, li, 1));
+          else if (k.tipe === 'centang') h.push(selCentang(k, lk[k.kunci], ti, li));
+          else h.push('<td style="min-width:' + k.lebar + 'px">' + selInput(k, lk[k.kunci], ti, li) + '</td>');
+        });
+        h.push('<td class="aksi-baris">' + tombol('tambah-langkah', ti, li, 'bi-plus-lg', 'Sisipkan baris uji di bawah') +
+               (n > 1 ? tombol('hapus-langkah', ti, li, 'bi-x-lg', 'Hapus baris uji ini', 'hapus') : '') + '</td>');
+        h.push('</tr>');
+      });
+    });
+    if (!titik.length) {
+      h.push('<tr><td colspan="' + (kolom.length + 1) + '" class="text-muted py-4">Belum ada point — tambahkan lewat tombol di bawah tabel.</td></tr>');
+    }
+    tbody.innerHTML = h.join('');
+    btnBaku.classList.toggle('d-none', titik.length > 0);
+    perbaruiRingkas();
+    aturKepalaLengket();
+  }
+
+  function perbaruiRingkas() {
+    var r = {ok: 0, nok: 0, belum: 0};
+    titik.forEach(function (t) { r[status(t)]++; });
+    elRingkas.innerHTML = titik.length
+      ? '<span class="text-success fw-semibold">' + r.ok + ' OK</span> · <span class="text-danger fw-semibold">' + r.nok +
+        ' NOK</span> · ' + r.belum + ' belum / ' + titik.length + ' point'
+      : '';
+  }
+  function aturKepalaLengket() {
+    var tr = thead.rows[0];
+    if (tr) document.getElementById('p2p-tabel').style.setProperty('--p2p-kepala1', tr.offsetHeight + 'px');
+  }
+  function tandaiKotor() {
+    kotor = true;
+    elStatus.textContent = 'Belum disimpan';
+    elStatus.className = 'small text-warning-emphasis fw-semibold';
+    elInfo.classList.add('d-none');
+  }
+  function tampilError(pesan) {
+    elError.textContent = pesan;
+    elError.classList.toggle('d-none', !pesan);
+  }
+  function perbaruiIkut() {
+    elIkut.textContent = inTgl.value ? '' : '(ikut tanggal P2P)';
+  }
+
+  // ── Isi sel ─────────────────────────────────────────────────────────────
+  tbody.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el.matches('input.sel')) return;
+    var ti = +el.dataset.t, li = +el.dataset.l, f = el.dataset.f, t = titik[ti];
+    (li < 0 ? t : t.langkah[li])[f] = el.value;
+    if (f === 'l' || f === 'm' || f === 'h') {
+      el.classList.toggle('salah', !oktetSah(el.value.trim()));
+      var c = tbody.querySelector('[data-alamat="' + ti + '"]');
+      if (c) c.textContent = alamat(t);
+    }
+    tandaiKotor();
+  });
+
+  tbody.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.target.matches('input.sel')) return;
+    e.preventDefault();
+    var semua = Array.prototype.slice.call(tbody.querySelectorAll('input.sel[data-f="' + e.target.dataset.f + '"]'));
+    var berikut = semua[semua.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+    if (berikut) { berikut.focus(); berikut.select(); }
+  });
+
+  // Point yang sudah punya hasil uji — kolom label (TM Input, Status, L/R, ...)
+  // berasal dari preset, jadi tidak dihitung sebagai isian.
+  var KOLOM_LABEL = kolom.filter(function (k) { return k.tipe === 'label'; }).map(function (k) { return k.kunci; });
+  function sudahDiuji(t) {
+    if (t.hasil || t.ket) return true;
+    return t.langkah.some(function (lk) {
+      return Object.keys(lk).some(function (f) { return lk[f] && KOLOM_LABEL.indexOf(f) < 0; });
+    });
+  }
+
+  function hapusTitik(ti) {
+    titik.splice(ti, 1);
+    tandaiKotor();
+    gambar();
+  }
+
+  tbody.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-aksi]');
+    if (!b) return;
+    var aksi = b.dataset.aksi, ti = +b.dataset.t, li = +b.dataset.l, t = titik[ti], tmp;
+    if (aksi === 'hasil') {
+      var obj = li < 0 ? t : t.langkah[li];
+      obj.hasil = obj.hasil === b.dataset.v ? '' : b.dataset.v;
+    } else if (aksi === 'centang') {
+      var urut = ['', 'ya', 'tidak'], lk = t.langkah[li], f = b.dataset.f;
+      lk[f] = urut[(urut.indexOf(lk[f] || '') + 1) % urut.length];
+    } else if (aksi === 'naik' || aksi === 'turun') {
+      var tj = aksi === 'naik' ? ti - 1 : ti + 1;
+      if (tj < 0 || tj >= titik.length) return;
+      tmp = titik[ti]; titik[ti] = titik[tj]; titik[tj] = tmp;
+    } else if (aksi === 'hapus-titik') {
+      var label = 'point ' + (ti + 1) + (t.nama ? ' (' + t.nama + ')' : '');
+      if (sudahDiuji(t)) {
+        fasopConfirm('Hapus ' + label + ' beserta hasil ujinya? Masih bisa dibatalkan selama belum disimpan (muat ulang halaman).',
+                     function () { hapusTitik(ti); });
+      } else {
+        hapusTitik(ti);
+      }
+      return;
+    } else if (aksi === 'tambah-langkah') {
+      if (t.langkah.length >= D.maks_langkah) { tampilError('Maksimal ' + D.maks_langkah + ' baris uji per point.'); return; }
+      t.langkah.splice(li + 1, 0, langkahBaru());
+    } else if (aksi === 'hapus-langkah') {
+      if (t.langkah.length <= 1) return;
+      t.langkah.splice(li, 1);
+    } else {
+      return;
+    }
+    tandaiKotor();
+    gambar();
+    var fokus = tbody.querySelector('button[data-aksi="' + aksi + '"][data-t="' + ti + '"][data-l="' + li + '"]');
+    if (fokus && (aksi === 'hasil' || aksi === 'centang')) fokus.focus();
+  });
+
+  // ── Tempel dari Excel ───────────────────────────────────────────────────
+  // Kolom mengikuti urutan formulir mulai dari sel yang ditempeli. Baris
+  // mengikuti baris uji — sel yang di Excel digabung per point (No, Bay,
+  // Address, Keterangan TSS, ...) hanya terisi di baris pertama point-nya,
+  // persis seperti hasil salin dari formulir Excel.
+  var PETA_CENTANG = {'p': 'ya', 'v': 'ya', '✓': 'ya', '✔': 'ya', 'ya': 'ya', 'ok': 'ya', '1': 'ya', 'x': 'tidak',
+                      'o': 'tidak', '✗': 'tidak', '✘': 'tidak', 'tidak': 'tidak', 'nok': 'tidak', '0': 'tidak'};
+  function terapkan(obj, k, v) {
+    v = v.replace(/\s+/g, ' ').trim();
+    if (k.tipe === 'alamat') return;
+    if (k.tipe === 'hasil') {
+      if (v) obj.hasil = k.pilihan;
+      else if (obj.hasil === k.pilihan) obj.hasil = '';
+      return;
+    }
+    if (k.tipe === 'centang') { obj[k.kunci] = PETA_CENTANG[v.toLowerCase()] || ''; return; }
+    if (k.tipe === 'oktet') v = v.replace(/[.,]0+$/, '');
+    obj[k.kunci] = v;
+  }
+  tbody.addEventListener('paste', function (e) {
+    var el = e.target;
+    if (!el.matches('input.sel')) return;
+    var teks = (e.clipboardData || window.clipboardData).getData('text') || '';
+    teks = teks.replace(/\r/g, '').replace(/\n$/, '');
+    if (!/[\t\n]/.test(teks)) return;            // satu sel: biarkan browser menempel biasa
+    e.preventDefault();
+    var blok = teks.split('\n').map(function (r) { return r.split('\t'); });
+    var ti = +el.dataset.t, li = +el.dataset.l, f = el.dataset.f;
+    var urutKolom = kolom.filter(function (k) { return k.tingkat === 'titik' || k.tingkat === 'langkah'; });
+    var mulai = -1;
+    urutKolom.forEach(function (k, i) { if (mulai < 0 && k.kunci === f && k.tingkat === (li < 0 ? 'titik' : 'langkah')) mulai = i; });
+    if (mulai < 0) return;
+    var lebar = Math.max.apply(null, blok.map(function (r) { return r.length; }));
+    var sasaranKolom = urutKolom.slice(mulai, mulai + lebar);
+    var semuaTitik = sasaranKolom.every(function (k) { return k.tingkat === 'titik'; });
+    var tertulis = 0, sisa = 0;
+    if (semuaTitik) {
+      // Daftar per point (mis. nama point dari daftar biasa); baris kosong dilewati.
+      var a = ti;
+      blok.forEach(function (r) {
+        if (!r.some(function (v) { return v.trim(); })) return;
+        if (a >= titik.length) { sisa++; return; }
+        r.forEach(function (v, ci) { if (sasaranKolom[ci]) { terapkan(titik[a], sasaranKolom[ci], v); tertulis++; } });
+        a++;
+      });
+    } else {
+      var posisi = [];
+      for (var x = ti; x < titik.length; x++) {
+        for (var y = (x === ti ? Math.max(li, 0) : 0); y < titik[x].langkah.length; y++) posisi.push([x, y]);
+      }
+      blok.forEach(function (r, ri) {
+        var p = posisi[ri];
+        if (!p) { sisa++; return; }
+        r.forEach(function (v, ci) {
+          var k = sasaranKolom[ci];
+          if (!k) return;
+          if (k.tingkat === 'titik') { if (p[1] === 0) { terapkan(titik[p[0]], k, v); tertulis++; } }
+          else { terapkan(titik[p[0]].langkah[p[1]], k, v); tertulis++; }
+        });
+      });
+    }
+    tandaiKotor();
+    gambar();
+    var balik = tbody.querySelector('input.sel[data-t="' + ti + '"][data-l="' + li + '"][data-f="' + f + '"]');
+    if (balik) balik.focus();
+    tampilError(sisa ? sisa + ' baris tempelan tidak muat — tambahkan point/baris uji dulu, lalu tempel lagi bagian sisanya.' : '');
+  });
+
+  // ── Tambah point ────────────────────────────────────────────────────────
+  D.preset.forEach(function (pr) {
+    var o = document.createElement('option');
+    o.value = pr.kode;
+    o.textContent = pr.nama;
+    pilihPreset.appendChild(o);
+  });
+  if (D.preset.length < 2) pilihPreset.classList.add('d-none');
+
+  function tambahPoint() {
+    if (titik.length >= D.maks_titik) { tampilError('Maksimal ' + D.maks_titik + ' point per lembar.'); return; }
+    titik.push(titikBaru(namaBaru.value.trim(), inBay.value.trim(), presetKode(pilihPreset.value)));
+    namaBaru.value = '';
+    tandaiKotor();
+    gambar();
+    var baru = tbody.querySelector('input.sel[data-t="' + (titik.length - 1) + '"][data-f="' + (titik[titik.length - 1].nama ? 'l' : 'nama') + '"]');
+    if (baru) { baru.focus(); baru.scrollIntoView({block: 'nearest'}); }
+  }
+  document.getElementById('btn-tambah').addEventListener('click', tambahPoint);
+  namaBaru.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tambahPoint(); } });
+  btnBaku.addEventListener('click', function () {
+    var bay = inBay.value.trim();
+    D.titik_baku.forEach(function (b) { titik.push(titikBaru(b.nama, b.bay || bay, presetKode(b.preset))); });
+    tandaiKotor();
+    gambar();
+  });
+
+  inBay.addEventListener('input', function () {
+    var baru = inBay.value.trim();
+    titik.forEach(function (t) { if (t.bay === bayLama || !t.bay) t.bay = baru; });
+    tbody.querySelectorAll('input.sel[data-f="bay"]').forEach(function (el) { el.value = titik[+el.dataset.t].bay; });
+    bayLama = baru;
+    tandaiKotor();
+  });
+  inTgl.addEventListener('input', function () { perbaruiIkut(); tandaiKotor(); });
+  inCatatan.addEventListener('input', tandaiKotor);
+
+  // ── Simpan ──────────────────────────────────────────────────────────────
+  function simpan(selesai) {
+    if (menyimpan) return;
+    tampilError('');
+    var salah = tbody.querySelector('input.sel.salah');
+    if (salah) { tampilError('Address L/M/H harus bilangan bulat 0–255.'); salah.focus(); return; }
+    menyimpan = true;
+    elStatus.textContent = 'Menyimpan…';
+    elStatus.className = 'small text-muted';
+    var payload = {
+      versi: versi,
+      tetap: !selesai,
+      nama_bay: inBay.value,
+      tanggal: inTgl.value || null,
+      catatan: inCatatan.value,
+      data: {titik: titik}
+    };
+    fetch(window.location.pathname, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify(payload)
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return {ok: false, error: 'Server menjawab HTTP ' + resp.status + ' — isian belum tersimpan.'};
+      });
+    }).then(function (j) {
+      menyimpan = false;
+      if (j.ok) {
+        kotor = false;
+        versi = j.versi;
+        if (selesai) { window.location.href = j.url; return; }
+        var jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
+        elStatus.textContent = (j.berubah ? 'Tersimpan ' : 'Tidak ada perubahan · ') + jam;
+        elStatus.className = 'small text-success fw-semibold';
+        return;
+      }
+      tampilError(j.error || 'Gagal menyimpan.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    }).catch(function () {
+      menyimpan = false;
+      tampilError('Tidak bisa menghubungi server — periksa koneksi, lalu tekan Simpan lagi. Isian Anda masih ada di layar.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    });
+  }
+  document.getElementById('btn-simpan').addEventListener('click', function () { simpan(false); });
+  document.getElementById('btn-selesai').addEventListener('click', function () { simpan(true); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); simpan(false); }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (kotor) { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('resize', aturKepalaLengket);
+
+  gambarKepala();
+  gambar();
+  perbaruiIkut();
+})();
+</script>
+{% endblock %}

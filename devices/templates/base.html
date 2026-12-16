@@ -844,6 +844,11 @@
             <span class="si-icon"><i class="bi bi-table"></i></span>
             Tabel Data
         </a>
+        <a href="{% url 'p2p_list' %}"
+           class="sidebar-link {% if url_name|slice:':4' == 'p2p_' %}active{% endif %}">
+            <span class="si-icon"><i class="bi bi-arrow-left-right"></i></span>
+            Point to Point SCADA
+        </a>
         {% endwith %}
     </div>
 

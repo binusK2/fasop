@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}Point to Point SCADA — FASOP{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="mb-0 fw-semibold">Point to Point SCADA</h4>
+    <small class="text-muted">Commissioning point-to-point per gardu induk — Telemetering, Telesignal Single/Double, Telecontrol (FR.01–FR.04 OPS.09)</small>
+  </div>
+  {% if bisa_ubah %}
+  <a href="{% url 'p2p_baru' %}" class="btn btn-warning btn-sm">
+    <i class="bi bi-plus-circle me-1"></i>P2P Baru
+  </a>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-sm-8 col-md-6">
+        <input type="text" name="q" class="form-control form-control-sm" value="{{ q }}"
+               placeholder="Cari nomor, gardu induk, bay, pekerjaan, atau pelaksana…">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
+      </div>
+      {% if q %}
+      <div class="col-auto">
+        <a href="{% url 'p2p_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Reset</a>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if halaman.object_list %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
+      <thead class="table-light">
+        <tr>
+          <th style="width:130px;">Nomor</th>
+          <th>Gardu Induk</th>
+          <th style="width:110px;">Tanggal</th>
+          <th class="text-end" style="width:70px;">Lembar</th>
+          <th style="width:220px;">Pelaksana</th>
+          <th style="width:190px;">Terakhir diubah</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in halaman.object_list %}
+        <tr>
+          <td class="font-monospace text-muted" style="white-space:nowrap;">{{ p.nomor }}</td>
+          <td>
+            <a href="{% url 'p2p_detail' p.pk %}" class="fw-semibold text-decoration-none">{{ p.nama_gi }}</a>
+            {% if p.pekerjaan %}<div class="text-muted small">{{ p.pekerjaan }}</div>{% endif %}
+          </td>
+          <td style="white-space:nowrap;">{{ p.tanggal|date:"d M Y" }}</td>
+          <td class="text-end">{{ p.n_lembar }}</td>
+          <td class="small">{{ p.pelaksana_instansi|default:"—" }}</td>
+          <td class="text-muted small" style="white-space:nowrap;">
+            {{ p.updated_at|date:"d M Y H:i" }}<br>
+            {% if p.updated_by %}{{ p.updated_by.get_full_name|default:p.updated_by.username }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if halaman.has_other_pages %}
+<nav class="mt-3">
+  <ul class="pagination pagination-sm justify-content-center">
+    {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}">&laquo;</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+    {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}">&raquo;</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body text-center py-5 text-muted">
+    <i class="bi bi-arrow-left-right" style="font-size:40px;opacity:.4;"></i>
+    {% if q %}
+    <p class="mt-2 mb-0">Tidak ada P2P yang cocok dengan "{{ q }}".</p>
+    {% else %}
+    <p class="mt-2 mb-1 fw-semibold">Belum ada commissioning P2P</p>
+    <p class="small mb-3">Buat P2P untuk sebuah gardu induk, lalu isi lembar TM, TSS, TSD, dan RCD-nya.</p>
+    {% if bisa_ubah %}
+    <a href="{% url 'p2p_baru' %}" class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat P2P pertama</a>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

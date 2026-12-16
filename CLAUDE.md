@@ -49,7 +49,7 @@ sudo systemctl restart gunicorn && sudo systemctl reload nginx
 
 ### App Structure
 
-Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.py`, `views.py`, `forms.py`, `urls.py`, `templates/<app>/`). Key apps:
+Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (`models.py`, `views.py`, `forms.py`, `urls.py`, `templates/<app>/`). Key apps:
 
 | App | Responsibility |
 |---|---|
@@ -70,6 +70,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** atau **kamera action lewat RTMP** (sesinya terbuka otomatis, lihat "Live Streaming — Sumber Kamera Action (RTMP)") alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
+| `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama — lihat "Point to Point SCADA" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2451,6 +2452,73 @@ Semua aturan di `tabel_data.py`; view (`views_tabel.py`) hanya memanggilnya.
 - Akses: lihat = semua yang login; buat/ubah/pulihkan = `require_can_edit`;
   hapus = `require_can_soft_delete`. Tautan & form tulis hanya digambar untuk
   yang berhak, jadi halaman ini lolos tes role Management.
+
+---
+
+## Point to Point SCADA — Commissioning P2P (`p2p/`)
+
+`/p2p-scada/`: satu **P2P** (`P2P-YYYYMM-XXXX`) = commissioning di satu gardu
+induk (`lokasi` FK `devices.SiteLocation`, `nama_gi` = teks yang tercetak di
+formulir, tanggal, dua pengawas + pelaksana). Di dalamnya **lembar**
+(`LembarP2P`): satu formulir baku untuk satu bay — **TM** Telemetering (FR.01),
+**TSS** Telesignal Single (FR.02), **TSD** Telesignal Double (FR.03), **RCD**
+Telecontrol (FR.04), semuanya OPS.09. Isian point disimpan di
+`LembarP2P.data` (JSON). Dijaga `p2p/tests.py`.
+
+Formulirnya **dokumen baku** (permintaan pengguna: "samakan saja formatnya"),
+jadi bentuk kolom tidak ditentukan kode view maupun template:
+
+- **`p2p/formulir.py` satu-satunya definisi kolom tiap formulir** (`JENIS`):
+  tingkat kolom (`titik` = sel yang di kertas digabung per point, `langkah` =
+  per baris uji), tipe (`teks`/`oktet`/`label`/`centang`/`hasil`), huruf
+  kolom Excel, kepala tabel web, preset baris uji (49/50/51 Hz, 25–110 %,
+  `"0" OFF`/`"1" ON`, Close/Open/Invalid, Open-L/R Close-L/R, …), dan daftar
+  point baku (TM 20, TSS 19, TSD 8, RCD 4). Halaman lihat, editor, validasi
+  simpan, dan ekspor Excel semuanya membaca dari sana. Kolom baru = satu
+  `Kolom(...)` di sana; tes menuntut kepala web dan huruf Excel tetap cocok.
+- **Kepala Excel disalin dari templat asli di `p2p/aset/<jenis>.xlsx`**, bukan
+  digambar ulang: logo PLN, judul, label Nama GI/Hari-Tanggal, kepala tabel,
+  lebar kolom, pengaturan cetak. Templat itu adalah formulir FR asli yang
+  dibersihkan — hanya kepala + satu baris contoh kosong (sumber gaya huruf sel
+  data). Sheet contoh terisi (nama orang, data GI lain) sengaja dibuang. Yang
+  ditulis `p2p/ekspor.py` hanya isian: sel digabung per point persis formulir
+  kertas, centang/hasil dalam **Wingdings 2** (`P` = ✓, `O` = ✗ — sama dengan
+  formulir yang sudah ada), catatan, dan blok tanda tangan. Mengganti templat =
+  mengganti berkas di `p2p/aset/`, tapi `kepala_akhir`, `sel_gi`, dan
+  `sel_tanggal` di `formulir.py` harus mengikuti posisinya.
+- **Address = L + M·256 + H·65536** (`formulir.alamat()`), rumus yang sama
+  dengan kolom F formulir; dihitung, tidak disimpan. L/M/H wajib 0–255.
+- **Hasil TM per point** (OK/NOK digabung semua baris uji, seperti formulir
+  FR.01), TSS/TSD/RCD **per baris uji**. Status point: NOK di satu baris = NOK;
+  OK hanya kalau semua baris OK; selain itu "belum".
+- **RCD: kolom STATUS yang isinya sama berurutan digabung** (Open dua baris,
+  Close dua baris) — `Kolom.gabung_sama` + `formulir.rentang_sama()`, dipakai
+  halaman lihat dan Excel. Di editor tiap baris tetap punya isiannya sendiri.
+
+Editor (`lembar_ubah.html`) menggambar tabel dari JSON dan menyimpan seluruh
+lembar lewat POST JSON — pola yang sama dengan Tabel Data:
+
+- **Kunci optimistis `versi`**: dua orang mengisi lembar yang sama → yang kedua
+  mendapat 409 dan isiannya tetap di layar. Simpan tanpa perubahan tidak
+  menaikkan versi dan tidak menulis audit log.
+- **"Simpan" tetap di halaman** (`tetap: true`, pesan ditampilkan editor);
+  hanya "Simpan & Selesai" yang pindah ke halaman lihat dan memakai
+  `messages`. Kalau `tetap` dilepas, pesan "tersimpan" menumpuk dan muncul di
+  halaman berikutnya yang tidak ada hubungannya.
+- **Tempel dari Excel** mengikuti urutan kolom formulir mulai dari sel yang
+  ditempeli; baris tempelan = baris uji, dan kolom tingkat point hanya diisi di
+  baris pertama point-nya — persis hasil salin dari formulir Excel yang selnya
+  digabung. Blok yang seluruhnya kolom point (mis. daftar nama point) diisi per
+  point.
+- Server membuang field yang tidak dikenal spesifikasi dan merapatkan teks jadi
+  satu baris; `kunci` point acak dan unik per lembar.
+
+Akses: lihat & ekspor = semua yang login; buat P2P / tambah & isi lembar =
+`require_can_edit`; hapus P2P/lembar = `require_can_soft_delete` (soft,
+dipulihkan dari Admin → Point to Point SCADA; lembar milik P2P yang terhapus
+ikut tertutup). Tautan & form tulis hanya digambar untuk yang berhak, jadi
+halaman ini lolos tes role Management. Formulir Lead Measure (LM) belum ada —
+akan menyusul sebagai jenis formulir baru di `formulir.JENIS`.
 
 ---
 

@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'streaming',
     'up2bmakassar',
     'kwh_meter',
+    'p2p',
 ]
 
 MIDDLEWARE = [
