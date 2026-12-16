@@ -809,7 +809,7 @@ The `streaming` app doesn't add any new pip packages — WebRTC is handled entir
 | **MediaMTX** | Media server — WHIP (publish)/WHEP (playback) over WebRTC, RTSP internally, records to fMP4 | Binary release from `github.com/bluenviron/mediamtx`, run as its own systemd service (`deploy/mediamtx.service` template, `deploy/mediamtx.yml` config template) |
 | **coturn** | TURN/STUN relay — required for field technicians' phones behind mobile carrier CGNAT | `apt install coturn` (`deploy/turnserver.conf.example`) |
 | **ffmpeg** | Server-side recording transcode: browsers always publish WebRTC video as VP8, but MediaMTX's fMP4 recorder doesn't implement VP8 — a local `ffmpeg` process (spawned by MediaMTX's `runOnReady` hook per live session) reads the raw feed over loopback RTSP and republishes it as H.264 to a separate `<key>-rec` path, which is what actually gets recorded | `apt install ffmpeg` — **hard dependency**, recording produces nothing at all without it (not just audio-only) |
-| **Cloudflare Tunnel** (`cloudflared`) | How the FASOP production deployment exposes MediaMTX's WebRTC HTTP endpoint (`:8889`) to the public internet without opening inbound ports directly; forced to `--protocol http2` in the systemd unit because the default QUIC transport gets mangled by the office network | Already deployed for the main FASOP domain; a second public hostname is added for the media subdomain via the Cloudflare Zero Trust dashboard (Networks → Tunnels → Public Hostname), **not** by editing the local `config.yml` if the tunnel is dashboard-managed |
+| **Cloudflare Tunnel** (`cloudflared`) | How the FASOP production deployment exposes MediaMTX's WebRTC HTTP endpoint (`:8889`) to the public internet without opening inbound ports directly; runs QUIC (`TUNNEL_TRANSPORT_PROTOCOL=auto` in the systemd drop-in installed by `deploy/setup_cloudflared.sh`), which survives the NAT resets on the office WAN that kept breaking HTTP/2 connections. QUIC only connects because FortiGate policy 48 exempts tunnel traffic from the UTM on outbound policy 7 — error 1033 / putus-sambung: see "Cloudflare Tunnel — Error 1033" below | Already deployed for the main FASOP domain; a second public hostname is added for the media subdomain via the Cloudflare Zero Trust dashboard (Networks → Tunnels → Public Hostname), **not** by editing the local `config.yml` if the tunnel is dashboard-managed |
 | nginx (alternative) | If a domain+cert already exists for FASOP and Cloudflare Tunnel isn't used, nginx can instead reverse-proxy HTTPS to MediaMTX on `localhost:8889` | See `deploy/nginx-mediamtx.conf.example` |
 | nginx (optional, recordings) | Faster recording playback — nginx serves the recording file bytes directly (`X-Accel-Redirect`, including Range requests for seeking) instead of Django/gunicorn streaming them manually. Opt-in, off by default | Add a `location /internal-recordings/ { internal; alias <STREAMING_RECORDINGS_ROOT>/; }` snippet to the **existing** FASOP nginx server block, then set `STREAMING_USE_X_ACCEL_REDIRECT=True` — see `deploy/nginx-recordings-x-accel.conf.example` |
 
@@ -2874,6 +2874,76 @@ Yang perlu diketahui saat menambah endpoint baca berikutnya:
   walau `api` bukan app Django. Tes beban KTT yang lebih lama tetap di
   `opsis/tests.py` (`ApiEksternalBebanKttTest`) karena yang dijaganya adalah
   janji bahwa nama konsumennya sama dengan halaman OPSIS.
+
+---
+
+## Cloudflare Tunnel — Error 1033 (`deploy/CLOUDFLARE_TUNNEL.md`)
+
+Semua akses FASOP dari internet lewat satu tunnel `cloudflared`. **1033 =
+tunnel tidak punya satu pun koneksi hidup** (keempat koneksi HA putus
+bersamaan), bukan masalah Django/nginx. "Degraded" di dashboard (sebagian koneksi
+putus) sudah terasa pengunjung: permintaan yang sedang lewat koneksi yang putus
+gagal sebagai Bad Gateway. 502 juga bisa datang dari nginx/gunicorn; cara
+membedakannya ada di tabel gejala dokumen.
+
+**Sejak 16 Des 2026 tunnel memakai QUIC, dan itulah yang menghentikan
+putus-sambungnya.** Tiga hal yang menjaganya:
+
+- **Penyebab akarnya NAT provider di atas `wan2`, bukan server maupun
+  cloudflared.** `wan2` beralamat privat, jadi masih ada NAT lain di atasnya. Saat link tersendat, pemetaan port NAT itu hilang, dan edge
+  Cloudflare me-reset setiap koneksi TCP yang datang dari port yang tidak
+  dikenalnya. tcpdump 16 Des 16:00:12–16 menangkap RST dari edge ke keempat
+  koneksi HTTP/2 dalam 4 detik, sementara IP publiknya tetap sama.
+  Tunnel n8n di mesin lain putus di detik yang sama. Terukur ~40 putus/jam
+  (14 Des). Restart, upgrade ke 2026.12.0, dan mengeluarkan Starlink dari
+  SD-WAN tidak menolong. Perbaikan bersihnya IP publik statis tanpa CGNAT,
+  tapi itu berarti mengubah kontrak dengan provider `wan2`.
+- **QUIC tahan terhadapnya**, karena koneksi dikenali lewat connection ID,
+  bukan alamat dan port. Saat RST 16:00:12, koneksi QUIC tunnel Grafana di VLAN
+  yang sama tidak putus. `deploy/cloudflared-fasop.conf` memasang
+  `TUNNEL_TRANSPORT_PROTOCOL=auto`: QUIC dulu, HTTP/2 hanya kalau QUIC gagal.
+- **QUIC hanya tersambung karena ada FortiGate policy 48** "dmz to cloudflare
+  tunnel" (vlan-dmz-30 → 198.41.192.0/24 + 198.41.200.0/24, TCP/UDP 7844,
+  tanpa UTM), yang letaknya di atas policy 7 "from vlan to internet".
+  - UTM policy 7 (certificate-inspection, AV, IPS, Application Control)
+    menolak setiap jabat tangan QUIC dengan `CRYPTO_ERROR 0x178 ... tls: no
+    application protocol`.
+  - Penolakan itu dulu dibaca sebagai "QUIC diganggu jaringan kantor", dan
+    karena itu tunnel sempat dikunci ke HTTP/2 (14–16 Des).
+  - Kalau policy 48 hilang atau turun di bawah policy 7, `auto` diam-diam
+    jatuh kembali ke HTTP/2 dan putus-sambung kembali. `cek_tunnel.sh`
+    melaporkan protokol tiap sambungan dan menandai keadaan ini.
+
+Selain itu:
+
+- **Yang mengubah putus jadi 1033 adalah jeda sambung ulang cloudflared
+  sendiri**: dua lapis backoff acak, plafon supervisor 10 s × 2^`retries` =
+  320 detik pada bawaan `--retries 5`, dan hitungannya baru kembali ke awal
+  setelah semua koneksi stabil. Log 15 Des: koneksi putus BERGANTIAN dan setiap
+  percobaan sambung ulang langsung berhasil, tapi jedanya naik dari 3–5 ke
+  35–60 detik, sehingga yang putus menumpuk sampai keempatnya kosong (15 detik,
+  lalu terulang 3 menit kemudian). `deploy/cloudflared-fasop.conf` (drop-in
+  systemd, dipasang `sudo bash deploy/setup_cloudflared.sh --restart`)
+  menurunkannya ke `TUNNEL_RETRIES=1` (acak 0–20 detik, tidak naik lagi), dan
+  mengunci `TUNNEL_EDGE_IP_VERSION=4` karena bawaannya berubah ke `auto` sejak
+  2026.5.0 sementara aturan SD-WAN hanya mencakup IPv4.
+  Koneksi tetap dicoba tanpa batas — `retryForever` sejak 2022.10.
+- **Pengaturan cloudflared lewat drop-in, jangan menyunting `ExecStart`**:
+  `cloudflared service install` menulis ulang unit utamanya (dan pada unit
+  `--token` baris itu memuat token). Server FASOP memakai
+  `--config /etc/cloudflared/config.yml`. Argumen `ExecStart` mengalahkan
+  `TUNNEL_*`, jadi `--protocol http2`, yang ditulis tangan di sana sampai
+  16 Des, harus dihapus. Perintahnya ada di dokumen, bagian "Memasang QUIC
+  secara permanen". Skrip setup memperingatkan kalau `ExecStart` masih memuat
+  `--protocol http2`, dan kalau ada drop-in lain yang menimpa `ExecStart`
+  (mis. sisa uji `zz-uji-quic.conf`).
+- **Ukur dengan `bash deploy/cek_tunnel.sh <jam> [--jalur]`** (read-only):
+  daftar *jendela kosong* (= jam persis pengunjung mendapat 1033), putus per
+  jam, lama sambung ulang, protokol tiap sambungan (harus `quic`), error
+  terbanyak, dan dengan `--jalur` apakah trafik
+  7844 masih lewat Starlink. Jumlah baris error di log menyesatkan — yang
+  menentukan 1033 adalah jendela kosongnya. Patokan sehat: putus < 1/jam,
+  jendela kosong 0.
 
 ---
 
