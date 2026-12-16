@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Tabel Data — FASOP{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="mb-0 fw-semibold">Tabel Data</h4>
+    <small class="text-muted">Tabel bebas — daftar IP RTU, data settingan, dan data tabular lain yang disimpan di FASOP</small>
+  </div>
+  {% if bisa_ubah %}
+  <a href="{% url 'tabel_data_baru' %}" class="btn btn-warning btn-sm">
+    <i class="bi bi-plus-circle me-1"></i>Tabel Baru
+  </a>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-sm-8 col-md-6">
+        <input type="text" name="q" class="form-control form-control-sm" value="{{ q }}"
+               placeholder="Cari judul, deskripsi, atau isi sel (mis. 200.40.1.61)…">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
+      </div>
+      {% if q %}
+      <div class="col-auto">
+        <a href="{% url 'tabel_data_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Reset</a>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if halaman.object_list %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
+      <thead class="table-light">
+        <tr>
+          <th style="width:120px;">Nomor</th>
+          <th>Judul</th>
+          <th class="text-end" style="width:80px;">Kolom</th>
+          <th class="text-end" style="width:80px;">Baris</th>
+          <th style="width:200px;">Terakhir diubah</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in halaman.object_list %}
+        <tr>
+          <td class="font-monospace text-muted" style="white-space:nowrap;">{{ t.nomor }}</td>
+          <td>
+            <a href="{% url 'tabel_data_detail' t.pk %}{% if q %}?q={{ q|urlencode }}{% endif %}"
+               class="fw-semibold text-decoration-none">{{ t.judul }}</a>
+            {% if t.deskripsi %}<div class="text-muted small text-truncate" style="max-width:560px;">{{ t.deskripsi }}</div>{% endif %}
+          </td>
+          <td class="text-end">{{ t.n_kolom }}</td>
+          <td class="text-end">{{ t.n_baris }}</td>
+          <td class="text-muted small" style="white-space:nowrap;">
+            {{ t.updated_at|date:"d M Y H:i" }}<br>
+            {% if t.updated_by %}{{ t.updated_by.get_full_name|default:t.updated_by.username }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if halaman.has_other_pages %}
+<nav class="mt-3">
+  <ul class="pagination pagination-sm justify-content-center">
+    {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}">&laquo;</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+    {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}">&raquo;</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body text-center py-5 text-muted">
+    <i class="bi bi-table" style="font-size:40px;opacity:.4;"></i>
+    {% if q %}
+    <p class="mt-2 mb-0">Tidak ada tabel yang cocok dengan "{{ q }}".</p>
+    {% else %}
+    <p class="mt-2 mb-1 fw-semibold">Belum ada tabel</p>
+    <p class="small mb-3">Buat tabel kosong dengan jumlah kolom & baris sesukanya, atau impor dari Excel yang sudah ada.</p>
+    {% if bisa_ubah %}
+    <a href="{% url 'tabel_data_baru' %}" class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat tabel pertama</a>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

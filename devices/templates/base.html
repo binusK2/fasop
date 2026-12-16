@@ -839,6 +839,11 @@
             <span class="si-icon"><i class="bi bi-image"></i></span>
             Gambar / Wiring Diagram
         </a>
+        <a href="{% url 'tabel_data_list' %}"
+           class="sidebar-link {% if url_name|slice:':11' == 'tabel_data_' %}active{% endif %}">
+            <span class="si-icon"><i class="bi bi-table"></i></span>
+            Tabel Data
+        </a>
         {% endwith %}
     </div>
 

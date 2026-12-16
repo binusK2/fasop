@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Riwayat — {{ t.judul }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'tabel_data_detail' t.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ t.judul }}</a>
+  <h4 class="mb-0 fw-semibold mt-1">Riwayat Perubahan</h4>
+  <small class="text-muted">Setiap simpan menyimpan salinan utuh tabel. {{ maks_revisi }} versi terakhir disimpan — versi lama bisa dilihat, diunduh, atau dipulihkan.</small>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
+      <thead class="table-light">
+        <tr>
+          <th style="width:70px;">Versi</th>
+          <th style="width:150px;">Waktu</th>
+          <th style="width:170px;">Oleh</th>
+          <th>Perubahan</th>
+          <th class="text-end" style="width:110px;">Ukuran</th>
+          <th style="width:1%;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in revisi %}
+        <tr>
+          <td class="fw-semibold">v{{ r.versi }}{% if r.versi == t.versi %} <span class="badge bg-success" style="font-size:10px;">kini</span>{% endif %}</td>
+          <td class="text-muted" style="white-space:nowrap;">{{ r.dibuat_pada|date:"d M Y H:i" }}</td>
+          <td>{% if r.dibuat_oleh %}{{ r.dibuat_oleh.get_full_name|default:r.dibuat_oleh.username }}{% else %}—{% endif %}</td>
+          <td>{{ r.ringkasan|default:"—" }}</td>
+          <td class="text-end text-muted small" style="white-space:nowrap;">{{ r.jumlah_kolom }} kol · {{ r.jumlah_baris }} baris</td>
+          <td style="white-space:nowrap;">
+            <a href="{% url 'tabel_data_revisi' t.pk r.versi %}" class="btn btn-outline-secondary btn-sm py-0">Lihat</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">Belum ada riwayat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

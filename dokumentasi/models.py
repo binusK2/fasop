@@ -199,3 +199,131 @@ class GambarDevice(models.Model):
     @property
     def is_image(self):
         return self.file_ext in ('jpg', 'jpeg', 'png', 'svg')
+
+
+# ── Tabel Data (tabel dinamis) ──────────────────────────────────────────────
+#
+# Tabel bebas yang kolom & barisnya ditentukan pengguna sendiri — daftar IP
+# IEC 104 RTU, data settingan, dan data tabular lain yang selama ini hidup di
+# spreadsheet terpisah. Logika (validasi, simpan, duplikat, Excel) ada di
+# dokumentasi/tabel_data.py; model di sini hanya penyimpanannya.
+#
+# Isi sel disimpan per baris sebagai JSON {kunci_kolom: teks}, BUKAN per posisi
+# kolom: kolom bisa digeser, diganti nama, atau dihapus tanpa menyentuh isi
+# baris lain. `kunci` kolom/baris adalah teks acak pendek yang stabil, bukan PK
+# — editor di browser bisa membuat baris/kolom baru tanpa menunggu server.
+
+def _generate_nomor_tb():
+    prefix = timezone.now().strftime('TB-%Y%m-')
+    last = TabelData.objects.filter(nomor__startswith=prefix).order_by('-nomor').first()
+    if last:
+        try:
+            seq = int(last.nomor.split('-')[-1]) + 1
+        except (ValueError, IndexError):
+            seq = 1
+    else:
+        seq = 1
+    return f'{prefix}{seq:04d}'
+
+
+class TabelData(models.Model):
+    nomor     = models.CharField(max_length=25, unique=True, editable=False, verbose_name='Nomor')
+    judul     = models.CharField(max_length=200, verbose_name='Judul')
+    deskripsi = models.TextField(blank=True, verbose_name='Deskripsi')
+    versi     = models.PositiveIntegerField(
+        default=1, verbose_name='Versi',
+        help_text='Naik setiap kali isi tabel disimpan. Dipakai menolak simpanan '
+                  'dari halaman yang dibuka sebelum orang lain menyimpan.',
+    )
+
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='tabel_data_dibuat', verbose_name='Dibuat Oleh')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='tabel_data_diubah', verbose_name='Diubah Oleh')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    is_deleted = models.BooleanField(default=False, db_index=True, verbose_name='Terhapus')
+    deleted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='tabel_data_dihapus', verbose_name='Dihapus Oleh')
+
+    class Meta:
+        ordering = ['-updated_at']
+        verbose_name = 'Tabel Data'
+        verbose_name_plural = 'Tabel Data'
+
+    def __str__(self):
+        return f'{self.nomor} — {self.judul}'
+
+    def save(self, *args, **kwargs):
+        if not self.nomor:
+            self.nomor = _generate_nomor_tb()
+        super().save(*args, **kwargs)
+
+
+class KolomTabel(models.Model):
+    DUPLIKAT_CHOICES = (
+        ('',         'Tidak dicek'),
+        ('kolom',    'Oranye — nilai sama di kolom ini'),
+        ('gabungan', 'Merah — kombinasi kolom bertanda merah sama'),
+    )
+
+    tabel    = models.ForeignKey(TabelData, on_delete=models.CASCADE, related_name='kolom')
+    kunci    = models.CharField(max_length=16)
+    nama     = models.CharField(max_length=150, verbose_name='Nama Kolom')
+    kelompok = models.CharField(max_length=100, blank=True, verbose_name='Kelompok',
+                                help_text='Judul di atas beberapa kolom, mis. "Addressing".')
+    urutan   = models.PositiveIntegerField(default=0)
+    duplikat = models.CharField(max_length=10, choices=DUPLIKAT_CHOICES, blank=True, default='',
+                                verbose_name='Penanda Duplikat')
+
+    class Meta:
+        ordering = ['urutan', 'id']
+        unique_together = ('tabel', 'kunci')
+        verbose_name = 'Kolom Tabel'
+        verbose_name_plural = 'Kolom Tabel'
+
+    def __str__(self):
+        return self.nama
+
+
+class BarisTabel(models.Model):
+    tabel  = models.ForeignKey(TabelData, on_delete=models.CASCADE, related_name='baris')
+    kunci  = models.CharField(max_length=16)
+    urutan = models.PositiveIntegerField(default=0)
+    nilai  = models.JSONField(default=dict, blank=True)  # {kunci_kolom: teks}; sel kosong tidak disimpan
+
+    class Meta:
+        ordering = ['urutan', 'id']
+        unique_together = ('tabel', 'kunci')
+        verbose_name = 'Baris Tabel'
+        verbose_name_plural = 'Baris Tabel'
+
+    def __str__(self):
+        return f'{self.tabel_id}:{self.kunci}'
+
+
+class RevisiTabel(models.Model):
+    """Salinan utuh isi tabel SETELAH tiap simpan — jalan pulang kalau ada
+    yang menghapus kolom/baris tanpa sengaja. Dipangkas ke MAKS_REVISI terakhir
+    per tabel (dokumentasi/tabel_data.py)."""
+    tabel       = models.ForeignKey(TabelData, on_delete=models.CASCADE, related_name='revisi')
+    versi       = models.PositiveIntegerField()
+    isi         = models.JSONField()
+    # Disalin dari `isi` supaya halaman Riwayat cukup .defer('isi') — tabel
+    # ribuan baris × puluhan revisi tidak perlu diurai hanya untuk menghitung.
+    jumlah_kolom = models.PositiveIntegerField(default=0)
+    jumlah_baris = models.PositiveIntegerField(default=0)
+    ringkasan   = models.CharField(max_length=255, blank=True)
+    dibuat_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-versi']
+        unique_together = ('tabel', 'versi')
+        verbose_name = 'Revisi Tabel'
+        verbose_name_plural = 'Revisi Tabel'
+
+    def __str__(self):
+        return f'{self.tabel_id} v{self.versi}'

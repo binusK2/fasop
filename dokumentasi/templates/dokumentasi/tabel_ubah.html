@@ -1,0 +1,519 @@
+{% extends 'base.html' %}
+{% block title %}Ubah {{ t.judul }} — Tabel Data{% endblock %}
+
+{% block extra_head %}
+<style>
+  .ed-wrap { max-height: calc(100vh - 330px); min-height: 240px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
+  .ed-tabel { border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+  .ed-tabel th, .ed-tabel td { border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 0; }
+  .ed-tabel thead { position: sticky; top: 0; z-index: 2; }
+  .ed-tabel thead th { background: #134e4a; color: #fff; vertical-align: bottom; min-width: 130px; }
+  .ed-tabel thead th.no { min-width: 0; }
+  .ed-tabel thead th.terpilih { background: #b45309; }
+  .ed-tabel .kel { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #99f6e4; padding: 3px 6px 0; min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .ed-tabel .kepala { display: flex; align-items: center; }
+  .ed-tabel input.nama-kol { background: transparent; border: 0; color: #fff; font-weight: 600; padding: 4px 6px; width: 100%; min-width: 90px; outline: none; }
+  .ed-tabel input.nama-kol:focus { background: rgba(255,255,255,.12); }
+  .ed-tabel button.atur { background: transparent; border: 0; color: #cbd5e1; padding: 2px 6px; }
+  .ed-tabel button.atur:hover { color: #fde68a; }
+  .ed-tabel .titik { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
+  .ed-tabel td.no, .ed-tabel th.no { position: sticky; left: 0; z-index: 1; background: #f8fafc; color: #94a3b8; text-align: right; white-space: nowrap; padding: 0 4px; font-variant-numeric: tabular-nums; }
+  .ed-tabel thead th.no { z-index: 3; background: #134e4a; }
+  .ed-tabel td.no .aksi { display: none; }
+  .ed-tabel tr:hover td.no .n { display: none; }
+  .ed-tabel tr:hover td.no .aksi { display: inline-flex; }
+  .ed-tabel td.no button { border: 0; background: transparent; padding: 0 3px; font-size: 13px; line-height: 1; color: #64748b; }
+  .ed-tabel td.no button.b-hapus:hover { color: #dc2626; }
+  .ed-tabel td.no button.b-sisip:hover { color: #0f766e; }
+  .ed-tabel input.sel { border: 0; padding: 4px 6px; width: 100%; min-width: 120px; background: transparent; outline: none; }
+  .ed-tabel input.sel:focus { background: #fffbeb; box-shadow: inset 0 0 0 2px #f59e0b; }
+  .ed-tabel td.kolom-terpilih { background: #fffbeb; }
+  .ed-bar { position: sticky; top: 0; z-index: 5; background: var(--bs-body-bg, #f1f5f9); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <div>
+    <a href="{% url 'tabel_data_detail' t.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Kembali tanpa menyimpan</a>
+    <h4 class="mb-0 fw-semibold mt-1">Ubah Tabel <span class="text-muted fw-normal small font-monospace">{{ t.nomor }} · v{{ t.versi }}</span></h4>
+  </div>
+</div>
+
+<noscript><div class="alert alert-warning">Editor tabel membutuhkan JavaScript.</div></noscript>
+
+<div class="card border-0 shadow-sm mb-2">
+  <div class="card-body py-2">
+    <div class="row g-2">
+      <div class="col-md-5">
+        <label class="form-label small fw-semibold mb-1" for="ed-judul">Judul</label>
+        <input id="ed-judul" class="form-control form-control-sm" maxlength="200">
+      </div>
+      <div class="col-md-7">
+        <label class="form-label small fw-semibold mb-1" for="ed-deskripsi">Deskripsi</label>
+        <textarea id="ed-deskripsi" class="form-control form-control-sm" rows="1" maxlength="2000"></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ed-bar py-2">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <button type="button" class="btn btn-outline-primary btn-sm" id="b-tambah-baris"><i class="bi bi-plus-lg me-1"></i>Baris</button>
+    <button type="button" class="btn btn-outline-primary btn-sm" id="b-tambah-kolom"><i class="bi bi-plus-lg me-1"></i>Kolom</button>
+    <span class="small text-muted" id="ed-info"></span>
+    <span class="small fw-semibold text-warning" id="ed-status"></span>
+    <span class="ms-auto d-flex gap-2">
+      <a href="{% url 'tabel_data_detail' t.pk %}" class="btn btn-outline-secondary btn-sm">Batal</a>
+      <button type="button" class="btn btn-warning btn-sm" id="b-simpan"><i class="bi bi-save me-1"></i>Simpan</button>
+    </span>
+  </div>
+  <div class="alert alert-danger py-2 small mt-2 mb-0 d-none" id="ed-error" role="alert"></div>
+
+  <div class="card border-warning mt-2 d-none" id="panel-kolom">
+    <div class="card-body py-2">
+      <div class="d-flex flex-wrap align-items-end gap-2">
+        <div class="small fw-semibold me-1 align-self-center"><i class="bi bi-sliders me-1"></i>Kolom <span id="pk-nama" class="text-warning"></span></div>
+        <div>
+          <label class="form-label small mb-0" for="pk-kelompok">Kelompok (judul di atas kolom)</label>
+          <input id="pk-kelompok" class="form-control form-control-sm" maxlength="100" placeholder="mis. Addressing" style="width:190px;">
+        </div>
+        <div>
+          <label class="form-label small mb-0" for="pk-duplikat">Penanda duplikat</label>
+          <select id="pk-duplikat" class="form-select form-select-sm" style="width:300px;"></select>
+        </div>
+        <div class="btn-group btn-group-sm">
+          <button type="button" class="btn btn-outline-secondary" id="pk-kiri" title="Geser ke kiri"><i class="bi bi-arrow-left"></i></button>
+          <button type="button" class="btn btn-outline-secondary" id="pk-kanan" title="Geser ke kanan"><i class="bi bi-arrow-right"></i></button>
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="pk-sisip"><i class="bi bi-layout-sidebar-inset me-1"></i>Sisip kolom di kiri</button>
+        <button type="button" class="btn btn-outline-danger btn-sm" id="pk-hapus"><i class="bi bi-trash me-1"></i>Hapus kolom</button>
+        <button type="button" class="btn-close ms-auto align-self-center" id="pk-tutup" aria-label="Tutup"></button>
+      </div>
+      <div class="form-text mb-0">Merah dipakai untuk kombinasi yang harus unik (mis. tandai <b>IP</b> dan <b>Port</b> — IP serial server yang sama dengan port berbeda tidak ditandai). Oranye untuk satu kolom yang nilainya sebaiknya tidak kembar (mis. ASDU). Penanda terlihat setelah disimpan.</div>
+    </div>
+  </div>
+</div>
+
+<div class="ed-wrap" id="ed-wrap">
+  <table class="ed-tabel" id="ed-tabel">
+    <thead></thead>
+    <tbody></tbody>
+  </table>
+</div>
+<div class="small text-muted mt-2">
+  <i class="bi bi-lightbulb me-1"></i>Tempel (Ctrl+V) langsung dari Excel — beberapa baris & kolom sekaligus, baris/kolom baru ditambahkan sendiri.
+  <b>Enter</b> turun ke baris berikut (di baris terakhir menambah baris), <b>↑/↓</b> pindah baris, <b>Ctrl+S</b> simpan.
+  Arahkan kursor ke nomor baris untuk menyisipkan (+) atau menghapus (×) baris; klik <i class="bi bi-gear"></i> di judul kolom untuk menggeser, mengelompokkan, atau menghapus kolom.
+</div>
+
+{{ data_editor|json_script:"data-editor" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  'use strict';
+  var data = JSON.parse(document.getElementById('data-editor').textContent);
+  var kolom = data.kolom.map(function (k) { return {kunci: k.kunci, nama: k.nama, kelompok: k.kelompok, duplikat: k.duplikat}; });
+  var baris = data.baris.map(function (b) { return {kunci: b.kunci, sel: b.sel.slice()}; });
+  var WARNA = {kolom: '#fb923c', gabungan: '#f87171'};
+
+  var elJudul = document.getElementById('ed-judul');
+  var elDesk = document.getElementById('ed-deskripsi');
+  var thead = document.querySelector('#ed-tabel thead');
+  var tbody = document.querySelector('#ed-tabel tbody');
+  var elInfo = document.getElementById('ed-info');
+  var elStatus = document.getElementById('ed-status');
+  var elError = document.getElementById('ed-error');
+  var btnSimpan = document.getElementById('b-simpan');
+  var panel = document.getElementById('panel-kolom');
+  var pkKelompok = document.getElementById('pk-kelompok');
+  var pkDuplikat = document.getElementById('pk-duplikat');
+  var kolomTerpilih = null;   // kunci kolom yang panelnya terbuka
+  var kotor = false;
+  var menyimpan = false;
+
+  elJudul.value = data.judul;
+  elDesk.value = data.deskripsi;
+  data.pilihan_duplikat.forEach(function (p) {
+    var o = document.createElement('option');
+    o.value = p[0]; o.textContent = p[1];
+    pkDuplikat.appendChild(o);
+  });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function rapikan(s) { return String(s).replace(/\s+/g, ' ').trim(); }
+
+  var kunciTerpakai = {};
+  kolom.forEach(function (k) { kunciTerpakai[k.kunci] = 1; });
+  baris.forEach(function (b) { kunciTerpakai[b.kunci] = 1; });
+  function kunciBaru() {
+    var k;
+    do {
+      var a = new Uint8Array(5);
+      (window.crypto || window.msCrypto).getRandomValues(a);
+      k = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    } while (kunciTerpakai[k]);
+    kunciTerpakai[k] = 1;
+    return k;
+  }
+
+  function tandaiKotor() {
+    kotor = true;
+    elStatus.textContent = 'Ada perubahan belum disimpan';
+  }
+  function perbaruiInfo() {
+    elInfo.textContent = kolom.length + ' kolom × ' + baris.length + ' baris';
+  }
+  function tampilError(pesan) {
+    elError.textContent = pesan;
+    elError.classList.toggle('d-none', !pesan);
+  }
+
+  // ── Gambar ──────────────────────────────────────────────────────────────
+  function htmlKepala() {
+    var h = '<tr><th class="no">#</th>';
+    kolom.forEach(function (k, j) {
+      var titik = k.duplikat ? '<span class="titik" style="background:' + WARNA[k.duplikat] + '" title="Dicek duplikat"></span>' : '';
+      // Lebar mengikuti panjang nama, supaya "Gardu Induk (GI)" tidak terpotong.
+      var lebar = Math.min(320, Math.max(130, String(k.nama).length * 7 + 48));
+      h += '<th data-c="' + j + '" style="min-width:' + lebar + 'px"' + (k.kunci === kolomTerpilih ? ' class="terpilih"' : '') + '>'
+         + '<div class="kel">' + esc(k.kelompok) + '</div>'
+         + '<div class="kepala">' + titik
+         + '<input class="nama-kol" data-c="' + j + '" maxlength="150" value="' + esc(k.nama) + '" aria-label="Nama kolom ' + (j + 1) + '">'
+         + '<button type="button" class="atur" data-c="' + j + '" title="Atur kolom"><i class="bi bi-gear"></i></button>'
+         + '</div></th>';
+    });
+    return h + '</tr>';
+  }
+  function htmlBaris(b, no) {
+    var h = '<tr data-k="' + b.kunci + '"><td class="no"><span class="n">' + no + '</span>'
+          + '<span class="aksi"><button type="button" class="b-sisip" title="Sisip baris di bawah">+</button>'
+          + '<button type="button" class="b-hapus" title="Hapus baris">×</button></span></td>';
+    for (var j = 0; j < kolom.length; j++) {
+      h += '<td><input class="sel" data-c="' + j + '" maxlength="1000" value="' + esc(b.sel[j]) + '"></td>';
+    }
+    return h + '</tr>';
+  }
+  function gambarKepala() { thead.innerHTML = htmlKepala(); }
+  function gambarSemua() {
+    gambarKepala();
+    var h = [];
+    for (var i = 0; i < baris.length; i++) h.push(htmlBaris(baris[i], i + 1));
+    tbody.innerHTML = h.join('');
+    perbaruiInfo();
+  }
+  function nomoriUlang() {
+    var rows = tbody.rows;
+    for (var i = 0; i < rows.length; i++) rows[i].cells[0].firstChild.textContent = i + 1;
+    perbaruiInfo();
+  }
+  function indeksBaris(tr) {
+    var k = tr.getAttribute('data-k');
+    for (var i = 0; i < baris.length; i++) if (baris[i].kunci === k) return i;
+    return -1;
+  }
+  function trKe(i) { return tbody.rows[i] || null; }
+  function fokus(i, j) {
+    var tr = trKe(i);
+    var inp = tr && tr.querySelector('input.sel[data-c="' + j + '"]');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  // ── Baris ───────────────────────────────────────────────────────────────
+  function sisipBaris(posisi) {
+    if (baris.length >= data.maks_baris) { tampilError('Maksimal ' + data.maks_baris + ' baris per tabel.'); return null; }
+    var b = {kunci: kunciBaru(), sel: kolom.map(function () { return ''; })};
+    baris.splice(posisi, 0, b);
+    var tmp = document.createElement('tbody');
+    tmp.innerHTML = htmlBaris(b, posisi + 1);
+    tbody.insertBefore(tmp.firstChild, trKe(posisi));
+    nomoriUlang();
+    tandaiKotor();
+    return b;
+  }
+  function hapusBaris(tr) {
+    var i = indeksBaris(tr);
+    if (i < 0) return;
+    baris.splice(i, 1);
+    tr.remove();
+    nomoriUlang();
+    tandaiKotor();
+  }
+
+  // ── Kolom ───────────────────────────────────────────────────────────────
+  function indeksKolom(kunci) {
+    for (var j = 0; j < kolom.length; j++) if (kolom[j].kunci === kunci) return j;
+    return -1;
+  }
+  function sisipKolom(posisi, nama) {
+    if (kolom.length >= data.maks_kolom) { tampilError('Maksimal ' + data.maks_kolom + ' kolom per tabel.'); return false; }
+    kolom.splice(posisi, 0, {kunci: kunciBaru(), nama: nama || ('Kolom ' + (kolom.length + 1)), kelompok: '', duplikat: ''});
+    baris.forEach(function (b) { b.sel.splice(posisi, 0, ''); });
+    tandaiKotor();
+    return true;
+  }
+  function bukaPanel(kunci) {
+    kolomTerpilih = kunci;
+    var k = kolom[indeksKolom(kunci)];
+    if (!k) { tutupPanel(); return; }
+    document.getElementById('pk-nama').textContent = '"' + k.nama + '"';
+    pkKelompok.value = k.kelompok;
+    pkDuplikat.value = k.duplikat;
+    panel.classList.remove('d-none');
+    gambarKepala();
+  }
+  function tutupPanel() {
+    kolomTerpilih = null;
+    panel.classList.add('d-none');
+    gambarKepala();
+  }
+
+  pkKelompok.addEventListener('input', function () {
+    var j = indeksKolom(kolomTerpilih);
+    if (j < 0) return;
+    kolom[j].kelompok = rapikan(pkKelompok.value).slice(0, 100);
+    var th = thead.querySelector('th[data-c="' + j + '"] .kel');
+    if (th) th.textContent = kolom[j].kelompok;
+    tandaiKotor();
+  });
+  pkDuplikat.addEventListener('change', function () {
+    var j = indeksKolom(kolomTerpilih);
+    if (j < 0) return;
+    kolom[j].duplikat = pkDuplikat.value;
+    gambarKepala();
+    tandaiKotor();
+  });
+  function geser(arah) {
+    var j = indeksKolom(kolomTerpilih), t = j + arah;
+    if (j < 0 || t < 0 || t >= kolom.length) return;
+    var k = kolom[j]; kolom[j] = kolom[t]; kolom[t] = k;
+    baris.forEach(function (b) { var v = b.sel[j]; b.sel[j] = b.sel[t]; b.sel[t] = v; });
+    gambarSemua();
+    tandaiKotor();
+  }
+  document.getElementById('pk-kiri').addEventListener('click', function () { geser(-1); });
+  document.getElementById('pk-kanan').addEventListener('click', function () { geser(1); });
+  document.getElementById('pk-sisip').addEventListener('click', function () {
+    var j = indeksKolom(kolomTerpilih);
+    if (j >= 0 && sisipKolom(j)) gambarSemua();
+  });
+  document.getElementById('pk-hapus').addEventListener('click', function () {
+    var j = indeksKolom(kolomTerpilih);
+    if (j < 0) return;
+    if (kolom.length === 1) { tampilError('Tabel harus punya minimal satu kolom.'); return; }
+    var terisi = baris.filter(function (b) { return b.sel[j] !== ''; }).length;
+    var lakukan = function () {
+      kolom.splice(j, 1);
+      baris.forEach(function (b) { b.sel.splice(j, 1); });
+      kolomTerpilih = null;
+      panel.classList.add('d-none');
+      gambarSemua();
+      tandaiKotor();
+    };
+    if (terisi) {
+      fasopConfirm('Hapus kolom "' + kolom[j].nama + '" beserta isinya di ' + terisi + ' baris? '
+                   + 'Masih bisa dibatalkan selama belum disimpan.', lakukan);
+    } else {
+      lakukan();
+    }
+  });
+  document.getElementById('pk-tutup').addEventListener('click', tutupPanel);
+
+  // ── Kejadian di grid ────────────────────────────────────────────────────
+  thead.addEventListener('input', function (e) {
+    if (!e.target.classList.contains('nama-kol')) return;
+    var j = +e.target.getAttribute('data-c');
+    kolom[j].nama = e.target.value;
+    if (kolom[j].kunci === kolomTerpilih) document.getElementById('pk-nama').textContent = '"' + kolom[j].nama + '"';
+    tandaiKotor();
+  });
+  thead.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.classList.contains('nama-kol')) {
+      e.preventDefault();
+      fokus(0, +e.target.getAttribute('data-c'));
+    }
+  });
+  thead.addEventListener('click', function (e) {
+    var b = e.target.closest('button.atur');
+    if (!b) return;
+    var k = kolom[+b.getAttribute('data-c')].kunci;
+    if (k === kolomTerpilih) tutupPanel(); else bukaPanel(k);
+  });
+
+  tbody.addEventListener('input', function (e) {
+    if (!e.target.classList.contains('sel')) return;
+    var i = indeksBaris(e.target.closest('tr'));
+    if (i < 0) return;
+    baris[i].sel[+e.target.getAttribute('data-c')] = e.target.value;
+    tandaiKotor();
+  });
+  tbody.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var tr = b.closest('tr');
+    if (b.classList.contains('b-sisip')) {
+      var i = indeksBaris(tr);
+      if (sisipBaris(i + 1)) fokus(i + 1, 0);
+    } else if (b.classList.contains('b-hapus')) {
+      var row = baris[indeksBaris(tr)];
+      var terisi = row && row.sel.some(function (v) { return v !== ''; });
+      if (terisi) fasopConfirm('Hapus baris ' + tr.cells[0].firstChild.textContent + '? Masih bisa dibatalkan selama belum disimpan.', function () { hapusBaris(tr); });
+      else hapusBaris(tr);
+    }
+  });
+  tbody.addEventListener('keydown', function (e) {
+    if (!e.target.classList.contains('sel')) return;
+    var tr = e.target.closest('tr');
+    var i = indeksBaris(tr), j = +e.target.getAttribute('data-c');
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      var naik = e.key === 'Enter' && e.shiftKey;
+      if (naik) { fokus(i - 1, j); return; }
+      if (i === baris.length - 1) {
+        if (e.key === 'Enter' && sisipBaris(baris.length)) fokus(baris.length - 1, j);
+        return;
+      }
+      fokus(i + 1, j);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      fokus(i - 1, j);
+    }
+  });
+
+  // Tempel dari Excel: teks ber-tab / ber-baris diurai jadi grid. Sel yang
+  // memuat tab/ganti baris dikutip Excel dengan "…", jadi diurai, bukan di-split.
+  function uraiTSV(teks) {
+    teks = teks.replace(/\r\n?/g, '\n');
+    if (teks.slice(-1) === '\n') teks = teks.slice(0, -1);
+    var rows = [], row = [], f = '', kutip = false;
+    for (var i = 0; i < teks.length; i++) {
+      var ch = teks[i];
+      if (kutip) {
+        if (ch === '"') {
+          if (teks[i + 1] === '"') { f += '"'; i++; } else { kutip = false; }
+        } else { f += ch; }
+      } else if (ch === '"' && f === '') { kutip = true; }
+      else if (ch === '\t') { row.push(f); f = ''; }
+      else if (ch === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+      else { f += ch; }
+    }
+    row.push(f); rows.push(row);
+    return rows;
+  }
+  tbody.addEventListener('paste', function (e) {
+    if (!e.target.classList.contains('sel')) return;
+    var teks = (e.clipboardData || window.clipboardData).getData('text');
+    if (!teks || (teks.indexOf('\t') < 0 && teks.indexOf('\n') < 0)) return;  // satu sel: biasa
+    e.preventDefault();
+    var grid = uraiTSV(teks);
+    var i0 = indeksBaris(e.target.closest('tr')), j0 = +e.target.getAttribute('data-c');
+    var lebar = Math.max.apply(null, grid.map(function (r) { return r.length; }));
+
+    var kolomKurang = j0 + lebar - kolom.length;
+    if (kolomKurang > 0 && kolom.length + kolomKurang > data.maks_kolom) {
+      tampilError('Tempelan butuh ' + (kolom.length + kolomKurang) + ' kolom — maksimal ' + data.maks_kolom + '.');
+      return;
+    }
+    var barisKurang = i0 + grid.length - baris.length;
+    if (barisKurang > 0 && baris.length + barisKurang > data.maks_baris) {
+      tampilError('Tempelan butuh ' + (baris.length + barisKurang) + ' baris — maksimal ' + data.maks_baris + '.');
+      return;
+    }
+    for (var c = 0; c < kolomKurang; c++) sisipKolom(kolom.length);
+    for (var r = 0; r < barisKurang; r++) {
+      baris.push({kunci: kunciBaru(), sel: kolom.map(function () { return ''; })});
+    }
+    grid.forEach(function (row, di) {
+      row.forEach(function (v, dj) { baris[i0 + di].sel[j0 + dj] = rapikan(v).slice(0, 1000); });
+    });
+    gambarSemua();
+    tandaiKotor();
+    elStatus.textContent = 'Ditempel ' + grid.length + ' baris × ' + lebar + ' kolom — belum disimpan';
+    fokus(i0, j0);
+  });
+
+  document.getElementById('b-tambah-baris').addEventListener('click', function () {
+    if (sisipBaris(baris.length)) {
+      fokus(baris.length - 1, 0);
+    }
+  });
+  document.getElementById('b-tambah-kolom').addEventListener('click', function () {
+    if (sisipKolom(kolom.length)) {
+      gambarSemua();
+      var inp = thead.querySelector('input.nama-kol[data-c="' + (kolom.length - 1) + '"]');
+      if (inp) { inp.focus(); inp.select(); }
+      document.getElementById('ed-wrap').scrollLeft = 1e6;
+    }
+  });
+  elJudul.addEventListener('input', tandaiKotor);
+  elDesk.addEventListener('input', tandaiKotor);
+
+  // ── Simpan ──────────────────────────────────────────────────────────────
+  function simpan() {
+    if (menyimpan) return;
+    tampilError('');
+    if (!elJudul.value.trim()) { tampilError('Judul tabel wajib diisi.'); elJudul.focus(); return; }
+    menyimpan = true;
+    btnSimpan.disabled = true;
+    elStatus.textContent = 'Menyimpan…';
+    var payload = {
+      versi: data.versi,
+      judul: elJudul.value,
+      deskripsi: elDesk.value,
+      kolom: kolom,
+      baris: baris
+    };
+    fetch(window.location.pathname, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify(payload)
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return {ok: false, error: 'Server menjawab HTTP ' + resp.status + ' — perubahan belum tersimpan.'};
+      });
+    }).then(function (j) {
+      if (j.ok) {
+        kotor = false;
+        window.location.href = j.url;
+        return;
+      }
+      tampilError(j.error || 'Gagal menyimpan.');
+      elStatus.textContent = 'Belum tersimpan';
+      menyimpan = false;
+      btnSimpan.disabled = false;
+    }).catch(function () {
+      tampilError('Tidak bisa menghubungi server — periksa koneksi, lalu tekan Simpan lagi. Isian Anda masih ada di layar.');
+      elStatus.textContent = 'Belum tersimpan';
+      menyimpan = false;
+      btnSimpan.disabled = false;
+    });
+  }
+  btnSimpan.addEventListener('click', simpan);
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); simpan(); }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (kotor) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  gambarSemua();
+  if (baris.length && kolom.every(function (k) { return /^Kolom \d+$/.test(k.nama); })) {
+    // Tabel yang baru dibuat: mulai dari nama kolom pertama.
+    var pertama = thead.querySelector('input.nama-kol');
+    if (pertama) { pertama.focus(); pertama.select(); }
+  }
+})();
+</script>
+{% endblock %}
