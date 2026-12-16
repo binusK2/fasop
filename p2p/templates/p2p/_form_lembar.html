@@ -1,0 +1,33 @@
+{% comment %}
+Pilihan formulir + bay untuk lembar baru. Dipakai halaman P2P Baru dan
+kartu "Tambah Lembar" di halaman P2P. Butuh: form_lembar, jenis_list.
+{% endcomment %}
+<div class="mb-2">
+  <label class="form-label small fw-semibold mb-1">Formulir</label>
+  <div class="d-flex flex-wrap gap-2">
+    {% for j in jenis_list %}
+    <label class="p2p-pilih-jenis border rounded px-2 py-1 small d-flex align-items-center gap-2">
+      <input type="checkbox" name="{{ form_lembar.jenis.html_name }}" value="{{ j.kode }}" class="form-check-input m-0"
+             {% if j.kode in form_lembar.jenis.value %}checked{% endif %}>
+      <span><span class="fw-semibold">{{ j.singkat }}</span> — {{ j.nama }}<br>
+        <span class="text-muted" style="font-size:11px;">{{ j.nomor_form }}</span></span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if form_lembar.jenis.errors %}<div class="text-danger small mt-1">Pilih minimal satu formulir.</div>{% endif %}
+</div>
+<div class="row g-2 align-items-end">
+  <div class="col-sm-5">
+    <label class="form-label small fw-semibold mb-1" for="{{ form_lembar.nama_bay.id_for_label }}">Bay</label>
+    {{ form_lembar.nama_bay }}
+  </div>
+  <div class="col-sm-7">
+    <div class="form-check small">
+      <input type="checkbox" name="{{ form_lembar.isi_baku.html_name }}" id="{{ form_lembar.isi_baku.id_for_label }}"
+             class="form-check-input" {% if form_lembar.isi_baku.value %}checked{% endif %}>
+      <label class="form-check-label" for="{{ form_lembar.isi_baku.id_for_label }}">
+        Isi dengan daftar point baku formulir <span class="text-muted">(bisa ditambah/dihapus saat mengisi)</span>
+      </label>
+    </div>
+  </div>
+</div>

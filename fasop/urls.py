@@ -69,6 +69,7 @@ urlpatterns = [
 
     # Dokumentasi — Setting Rele & Gambar/Wiring Diagram
     path('dokumentasi/', include('dokumentasi.urls')),
+    path('p2p-scada/', include('p2p.urls')),
 
     # SCADA Availability — RTU Availability & RCD Success Rate
     path('scada-av/', include('scada_av.urls')),

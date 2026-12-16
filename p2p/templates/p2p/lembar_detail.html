@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}{{ l.judul_pendek }} · {{ p.nama_gi }} — Point to Point SCADA{% endblock %}
+
+{% block content %}
+{% include 'p2p/_gaya.html' %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+  <div style="min-width:0;">
+    <a href="{% url 'p2p_detail' p.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ p.nomor }} · {{ p.nama_gi }}</a>
+    <h5 class="mb-0 fw-semibold mt-1">
+      <span class="badge p2p-jenis p2p-jenis-{{ l.jenis }} align-middle">{{ j.singkat }}</span>
+      {{ j.nama }}{% if l.nama_bay %} — {{ l.nama_bay }}{% endif %}
+    </h5>
+    <div class="small text-muted">
+      versi {{ l.versi }} · diubah {{ l.updated_at|date:"d M Y H:i" }}{% if l.updated_by %} oleh {{ l.updated_by.get_full_name|default:l.updated_by.username }}{% endif %}
+      · <span class="text-success fw-semibold">{{ r.ok }} OK</span> · <span class="text-danger fw-semibold">{{ r.nok }} NOK</span> · {{ r.belum }} belum / {{ r.total }} point
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if bisa_ubah %}
+    <a href="{% url 'p2p_lembar_ubah' l.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi / Ubah</a>
+    {% endif %}
+    <a href="{% url 'p2p_lembar_ekspor' l.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+    {% if bisa_hapus %}
+    <form method="post" action="{% url 'p2p_lembar_hapus' l.pk %}" class="d-inline"
+          onsubmit="return confirmSubmit(this, 'Hapus lembar {{ l.judul_pendek|escapejs }}? Administrator masih bisa memulihkannya dari Admin.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="p2p-kertas">
+  {% include 'p2p/_kop.html' %}
+
+  <div class="p2p-ident">
+    <span>Nama GI</span><span>: {{ p.nama_gi }}</span>
+    <span>Hari / Tanggal</span><span>: {{ tanggal_panjang }}</span>
+  </div>
+
+  <div class="p2p-wrap">
+    <table class="p2p-form">
+      <thead>
+        {% for baris in j.kepala_web %}
+        <tr>
+          {% for label, colspan, rowspan in baris %}
+          <th colspan="{{ colspan }}" rowspan="{{ rowspan }}">{{ label }}</th>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </thead>
+      <tbody>
+        {% for t in titik %}
+          {% for sel_baris in t.baris %}
+          <tr{% if forloop.first %} class="awal-titik"{% endif %}>
+            {% if forloop.first and forloop.parentloop.first %}
+            <td class="gi" rowspan="{{ jumlah_baris }}">{{ p.nama_gi }}</td>
+            {% endif %}
+            {% for s in sel_baris %}
+              {% if s.k.tingkat == 'no' %}
+              <td class="no {{ t.status }}" rowspan="{{ s.rowspan }}" title="{% if t.status == 'ok' %}OK{% elif t.status == 'nok' %}NOK{% else %}Belum lengkap{% endif %}">{{ s.v }}</td>
+              {% elif s.k.tipe == 'hasil' %}
+              <td class="cek {{ s.k.pilihan }}" rowspan="{{ s.rowspan }}">{% if s.v == s.k.pilihan %}&#10003;{% endif %}</td>
+              {% elif s.k.tipe == 'centang' %}
+              <td class="cek {{ s.v }}" rowspan="{{ s.rowspan }}">{% if s.v == 'ya' %}&#10003;{% elif s.v == 'tidak' %}&#10007;{% endif %}</td>
+              {% else %}
+              <td rowspan="{{ s.rowspan }}" class="{% if s.k.kunci == 'ket' %}kiri{% elif s.k.tipe == 'oktet' or s.k.tipe == 'alamat' %}mono{% endif %}">{{ s.v }}</td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        {% empty %}
+        <tr><td colspan="{{ j.kolom|length }}" class="text-muted py-4">Belum ada point.{% if bisa_ubah %} Klik <strong>Isi / Ubah</strong> untuk menambahkan.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="p2p-ttd">
+    <div>
+      <div class="fw-bold mb-1">Catatan :</div>
+      <div class="catatan">{{ l.catatan }}</div>
+    </div>
+    {% for peran, instansi, nama in p.tanda_tangan %}
+    <div class="kolom">
+      <span class="peran">{{ peran }}</span>
+      <span class="instansi">{{ instansi }}</span>
+      <span class="nama {% if not nama %}kosong{% endif %}">{{ nama|default:"(belum diisi)" }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% load static %}
+{% comment %}Kop formulir baku: logo PLN | judul | nomor formulir. Butuh: j, p.{% endcomment %}
+<div class="p2p-kop">
+  <div class="logo"><img src="{% static 'img/pln_logo_sm.webp' %}" alt="PLN"></div>
+  <div class="judul">{{ j.judul }}</div>
+  <div class="kode">
+    <span>{{ j.nomor_form }}</span>
+    <span class="text-muted">{{ p.nomor }}</span>
+  </div>
+</div>

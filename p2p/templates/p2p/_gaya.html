@@ -1,0 +1,70 @@
+{% comment %}
+Gaya bersama halaman P2P: lencana jenis formulir dan "kertas" formulir baku
+(kop, tabel bergaris tegas, tanda tangan) untuk halaman lihat & isi lembar.
+{% endcomment %}
+<style>
+  .p2p-jenis { font-weight: 700; letter-spacing: .03em; }
+  .p2p-jenis-tm  { background: #0e7490; }
+  .p2p-jenis-tss { background: #7c3aed; }
+  .p2p-jenis-tsd { background: #c2410c; }
+  .p2p-jenis-rcd { background: #15803d; }
+  .p2p-pilih-jenis { cursor: pointer; background: #fff; }
+  .p2p-pilih-jenis:has(input:checked) { border-color: #f59e0b !important; background: #fffbeb; }
+
+  .p2p-kertas { background: #fff; border: 1px solid #d0d5dd; border-radius: 6px; padding: 18px 18px 22px;
+                font-family: Arial, Helvetica, sans-serif; color: #111; }
+  .p2p-kop { display: grid; grid-template-columns: 70px 1fr 150px; border: 2px solid #111; }
+  .p2p-kop .logo { display: flex; align-items: center; justify-content: center; border-right: 2px solid #111; padding: 6px; }
+  .p2p-kop .logo img { height: 66px; }
+  .p2p-kop .judul { display: flex; align-items: center; justify-content: center; text-align: center;
+                    font-weight: 700; font-size: 16px; padding: 8px 12px; }
+  .p2p-kop .kode { border-left: 2px solid #111; font-size: 11px; padding: 6px 8px; display: flex;
+                   flex-direction: column; justify-content: center; gap: 2px; }
+  .p2p-ident { display: inline-grid; grid-template-columns: auto auto; gap: 2px 10px; margin: 14px 0 10px;
+               border: 2px solid #111; padding: 6px 12px; font-weight: 700; font-size: 13px; min-width: 420px; }
+  .p2p-ident input { font-weight: 700; }
+
+  .p2p-wrap { overflow: auto; max-height: calc(100vh - 230px); border: 2px solid #111; }
+  table.p2p-form { border-collapse: separate; border-spacing: 0; font-size: 12px; width: 100%; }
+  table.p2p-form th, table.p2p-form td { border-right: 1px solid #333; border-bottom: 1px solid #333;
+       padding: 3px 5px; text-align: center; vertical-align: middle; }
+  table.p2p-form thead th { position: sticky; background: #f3f4f6; font-weight: 700; z-index: 2; line-height: 1.2; }
+  table.p2p-form thead tr:first-child th { top: 0; }
+  table.p2p-form thead tr:nth-child(2) th { top: var(--p2p-kepala1, 34px); }
+  table.p2p-form tbody tr.awal-titik td { border-top: 2px solid #111; }
+  table.p2p-form td.gi { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; white-space: nowrap; }
+  table.p2p-form td { white-space: nowrap; }
+  table.p2p-form td.kiri { text-align: left; white-space: normal; min-width: 140px; }
+  table.p2p-form td.cek { font-size: 16px; font-weight: 700; width: 44px; }
+  table.p2p-form td.cek.ya { color: #15803d; }
+  table.p2p-form td.cek.tidak, table.p2p-form td.cek.nok { color: #b91c1c; }
+  table.p2p-form td.no.ok  { background: #dcfce7; }
+  table.p2p-form td.no.nok { background: #fee2e2; }
+  table.p2p-form td.mono { font-family: Consolas, 'JetBrains Mono', monospace; }
+
+  .p2p-ttd { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 12px; margin-top: 16px; font-size: 12.5px; }
+  .p2p-ttd .catatan { border: 1.5px solid #111; padding: 6px 8px; min-height: 110px; white-space: pre-line; }
+  .p2p-ttd .kolom { text-align: center; display: flex; flex-direction: column; }
+  .p2p-ttd .kolom .peran, .p2p-ttd .kolom .instansi { font-weight: 700; }
+  .p2p-ttd .kolom .nama { margin-top: auto; padding-top: 52px; font-weight: 700; text-decoration: underline; }
+  .p2p-ttd .kolom .nama.kosong { text-decoration: none; color: #9ca3af; font-weight: 400; }
+  @media (max-width: 767px) {
+    .p2p-kop { grid-template-columns: 56px 1fr; }
+    .p2p-kop .kode { display: none; }
+    .p2p-ttd { grid-template-columns: 1fr 1fr; }
+    .p2p-ident { min-width: 0; }
+  }
+</style>
+<script>
+// Baris kepala kedua menempel tepat di bawah baris pertama, berapa pun tingginya.
+document.addEventListener('DOMContentLoaded', function () {
+  function atur() {
+    document.querySelectorAll('table.p2p-form').forEach(function (tb) {
+      var tr = tb.tHead && tb.tHead.rows[0];
+      if (tr) tb.style.setProperty('--p2p-kepala1', tr.offsetHeight + 'px');
+    });
+  }
+  atur();
+  window.addEventListener('resize', atur);
+});
+</script>
