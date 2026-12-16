@@ -238,16 +238,18 @@ perlu sertifikat sendiri, tidak perlu buka port 443 di firewall):
    ```
    lalu `sudo cloudflared tunnel route dns <nama-tunnel> media.domain-anda`
    dan `sudo systemctl restart cloudflared`.
-4. **Kalau `cloudflared` gagal connect setelah restart** (cek
-   `journalctl -u cloudflared`, error `CRYPTO_ERROR ... tls: no application
-   protocol` atau semacamnya berulang) — itu tanda QUIC (default protokol
-   `cloudflared`) diganggu firewall/jaringan. Paksa pakai HTTP/2 (lebih
-   tahan gangguan semacam ini): edit `/etc/systemd/system/cloudflared.service`,
-   tambah `--protocol http2` di baris `ExecStart`, lalu
-   `daemon-reload && restart`.
+4. **Pasang drop-in cloudflared FASOP:**
+   `sudo bash deploy/setup_cloudflared.sh --restart`. Drop-in ini memakai
+   QUIC (`auto`) dan memangkas jeda sambung ulang. Kalau log berisi
+   `CRYPTO_ERROR ... tls: no application protocol` berulang, QUIC ditolak
+   firewall. Di FortiGate FASOP pelakunya UTM pada policy keluar, dan
+   perbaikannya policy 48 tanpa UTM untuk trafik tunnel. Jangan langsung
+   memaksa HTTP/2: lewat `wan2`, HTTP/2 putus puluhan kali per jam. Rinciannya
+   di `deploy/CLOUDFLARE_TUNNEL.md`.
    **PENTING:** ini juga mempengaruhi app utama FASOP — kalau tunnel down,
    app utama ikut down. Prioritaskan perbaikan ini di atas segalanya kalau
-   terjadi.
+   terjadi. Error 1033 / tunnel putus-sambung: lihat
+   `deploy/CLOUDFLARE_TUNNEL.md`.
 
 **Kalau TIDAK pakai Cloudflare Tunnel** (server exposed langsung / nginx
 biasa) — pakai jalur nginx+certbot:
