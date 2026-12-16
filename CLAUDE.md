@@ -65,7 +65,7 @@ Each of the 15 `INSTALLED_APPS` Django apps follows a standard layout (`models.p
 | `notifikasi/` | In-app notification center (per-user + broadcast); other apps push notifications via `notif_ke_user()` / `notif_ke_am()` helpers |
 | `jadwal/` | Monthly preventive-maintenance visit scheduling per location, with HI/age/device-count priority ranking |
 | `common_enemy/` | Cross-cutting multi-site issue tickets (SCADA/telkom/prosis), auto-numbered `CE-YYYYMM-XXXX` |
-| `dokumentasi/` | Relay setting & wiring-diagram document repository with uploader→checker approval workflow |
+| `dokumentasi/` | Relay setting & wiring-diagram document repository with uploader→checker approval workflow; plus **Tabel Data** (`/dokumentasi/tabel/`) — free-form tables (IP RTU list, settings, …) defined by the user, not by a model per dataset — see "Dokumentasi — Tabel Data" |
 | `auditlog/` | Custom (not django-auditlog) superuser audit log; entries are created by explicit `log_action()` calls in views, not signals |
 | `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** atau **kamera action lewat RTMP** (sesinya terbuka otomatis, lihat "Live Streaming — Sumber Kamera Action (RTMP)") alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
@@ -2405,6 +2405,52 @@ atas permintaan pengguna — dulu 30 detik).
 ```
 * * * * * cd /path/to/fasop && python manage.py collect_dcmon >> /var/log/fasop/collect_dcmon.log 2>&1
 ```
+
+---
+
+## Dokumentasi — Tabel Data (`/dokumentasi/tabel/`, `dokumentasi/tabel_data.py`)
+
+Tabel bebas yang kolom & barisnya ditentukan pengguna — dibuat kosong (isi
+jumlah kolom × baris) atau diimpor dari .xlsx/.csv, lalu disunting di editor
+bergaya spreadsheet (tempel langsung dari Excel). Lahir untuk daftar IP RTU
+IEC 104/101, tapi sengaja generik: data tabular baru **tidak butuh model,
+migrasi, maupun redeploy**. Dijaga `dokumentasi/tests_tabel_data.py`.
+
+Model: `TabelData` (nomor `TB-YYYYMM-XXXX`, `versi`), `KolomTabel`,
+`BarisTabel` (`nilai` = JSON `{kunci_kolom: teks}`, sel kosong tidak
+disimpan), `RevisiTabel` (salinan utuh per versi, `MAKS_REVISI` = 30 terakhir).
+Semua aturan di `tabel_data.py`; view (`views_tabel.py`) hanya memanggilnya.
+
+- **Kolom & baris dikenali lewat `kunci` acak yang stabil, bukan posisi.**
+  Editor membuat kunci baru sendiri, lalu mengirim SELURUH isi; server
+  (`terapkan()`) menghitung selisihnya. Menggeser kolom karena itu tidak
+  menyentuh isi sel, dan menghapus kolom ikut membuang kuncinya dari JSON baris.
+- **Simpan memakai kunci optimistis `versi`.** Dua orang menyunting bersamaan:
+  yang kedua mendapat 409 dan isiannya tetap di layar — tidak ada yang
+  tertimpa diam-diam. Simpan tanpa perubahan tidak menaikkan versi.
+- **Riwayat adalah jalur pemulihan**, bukan sekadar log: tiap simpan menulis
+  `RevisiTabel`, dan "Pulihkan versi ini" menyimpan isi lama sebagai versi BARU
+  (riwayat tidak pernah ditulis ulang). Hapus tabel = soft delete, dipulihkan
+  dari Admin → Dokumentasi → Tabel Data.
+- **Penanda duplikat per kolom**, dihitung saat ditampilkan (tidak disimpan):
+  *oranye* = nilai kembar di satu kolom (mis. ASDU), *merah* = KOMBINASI semua
+  kolom bertanda merah kembar (mis. IP + Port). Pembedaan ini disengaja:
+  spreadsheet lama menandai merah setiap IP kembar, padahal serial server Moxa
+  memang memakai satu IP untuk port 4001–4008 — alarm palsu yang membuat
+  bentrok sungguhan (IP + port sama) tenggelam. Duplikat dihitung atas seluruh
+  tabel sebelum disaring pencarian.
+- **Sel adalah satu baris teks** (`_teks()` merapatkan spasi/ganti baris) —
+  `<input>` editor tidak bisa memuat ganti baris, jadi kalau server
+  menyimpannya, setiap simpan berikutnya akan diam-diam mengubah sel itu.
+- **Impor membaca spreadsheet apa adanya**: baris judul di atas dilewati
+  (header = baris dengan teks terbanyak di 20 baris pertama, bisa ditimpa
+  manual), baris ter-merge tepat di atas header jadi *kelompok* kolom, merge
+  vertikal (mis. Area) diisi ke tiap baris, `150.0` jadi `150`. `.xls` lama
+  ditolak dengan pesan simpan-ulang sebagai .xlsx. Ekspor Excel membawa warna
+  duplikat dan bisa diimpor ulang tanpa kehilangan kelompok kolom.
+- Akses: lihat = semua yang login; buat/ubah/pulihkan = `require_can_edit`;
+  hapus = `require_can_soft_delete`. Tautan & form tulis hanya digambar untuk
+  yang berhak, jadi halaman ini lolos tes role Management.
 
 ---
 

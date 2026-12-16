@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.judul }} v{{ rev.versi }} — Tabel Data{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+  <div>
+    <a href="{% url 'tabel_data_riwayat' t.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Riwayat {{ t.judul }}</a>
+    <h4 class="mb-0 fw-semibold mt-1">{{ rev.isi.judul }} <span class="text-muted fw-normal">· versi {{ rev.versi }}</span></h4>
+    <div class="small text-muted">
+      Disimpan {{ rev.dibuat_pada|date:"d M Y H:i" }}{% if rev.dibuat_oleh %} oleh {{ rev.dibuat_oleh.get_full_name|default:rev.dibuat_oleh.username }}{% endif %}
+      {% if rev.ringkasan %} — {{ rev.ringkasan }}{% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="?ekspor=1" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel versi ini</a>
+    {% if bisa_ubah and rev.versi != t.versi %}
+    <form method="post" action="{% url 'tabel_data_pulihkan' t.pk rev.versi %}" class="d-inline"
+          onsubmit="return confirmSubmit(this, 'Pulihkan isi tabel ke versi {{ rev.versi }}? Isi sekarang tetap tersimpan di riwayat sebagai versi {{ t.versi }}.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Pulihkan versi ini</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if rev.versi == t.versi %}
+<div class="alert alert-success py-2 small mb-2"><i class="bi bi-info-circle me-1"></i>Ini versi yang sedang dipakai.</div>
+{% else %}
+<div class="alert alert-secondary py-2 small mb-2"><i class="bi bi-clock-history me-1"></i>Tampilan versi lama — hanya untuk dibaca. Versi yang dipakai sekarang: v{{ t.versi }}.</div>
+{% endif %}
+
+{% include 'dokumentasi/_tabel_grid.html' %}
+{% endblock %}

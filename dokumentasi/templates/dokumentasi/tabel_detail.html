@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.judul }} — Tabel Data{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+  <div style="min-width:0;">
+    <a href="{% url 'tabel_data_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Tabel Data</a>
+    <h4 class="mb-0 fw-semibold mt-1">{{ t.judul }}</h4>
+    <div class="small text-muted">
+      <span class="font-monospace">{{ t.nomor }}</span> · versi {{ t.versi }} ·
+      diubah {{ t.updated_at|date:"d M Y H:i" }}{% if t.updated_by %} oleh {{ t.updated_by.get_full_name|default:t.updated_by.username }}{% endif %}
+    </div>
+    {% if t.deskripsi %}<div class="small mt-1" style="white-space:pre-line;max-width:900px;">{{ t.deskripsi }}</div>{% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if bisa_ubah %}
+    <a href="{% url 'tabel_data_ubah' t.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Ubah Tabel</a>
+    {% endif %}
+    <a href="{% url 'tabel_data_ekspor' t.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+    <a href="{% url 'tabel_data_riwayat' t.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-clock-history me-1"></i>Riwayat</a>
+    {% if bisa_hapus %}
+    <form method="post" action="{% url 'tabel_data_hapus' t.pk %}" class="d-inline"
+          onsubmit="return confirmSubmit(this, 'Hapus tabel &quot;{{ t.judul|escapejs }}&quot;? Administrator masih bisa memulihkannya dari Admin.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% include 'dokumentasi/_tabel_grid.html' %}
+{% endblock %}

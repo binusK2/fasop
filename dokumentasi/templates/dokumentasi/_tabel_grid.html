@@ -1,0 +1,123 @@
+{% comment %}
+Tabel Data — tampilan baca (dipakai halaman detail & lihat revisi).
+Semua angka/penanda disiapkan dokumentasi/tabel_data.py::siapkan_tampilan;
+template ini hanya menggambar. Pencarian & urutan lewat query string (GET),
+jadi tetap jalan tanpa JavaScript.
+{% endcomment %}
+<style>
+  .td-wrap { max-height: calc(100vh - 280px); min-height: 200px; overflow: auto; }
+  .td-tabel { font-size: 12.5px; border-collapse: separate; border-spacing: 0; }
+  .td-tabel th, .td-tabel td { border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 4px 8px; white-space: nowrap; }
+  .td-tabel thead { position: sticky; top: 0; z-index: 2; }
+  .td-tabel thead th { background: #134e4a; color: #fff; font-weight: 600; vertical-align: middle; }
+  .td-tabel thead tr.td-grup th { background: #0f766e; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; text-align: center; }
+  .td-tabel thead tr.td-grup th.kosong { background: #134e4a; }
+  .td-tabel thead a { color: #fff; text-decoration: none; display: flex; align-items: center; gap: 4px; }
+  .td-tabel thead a:hover { color: #fde68a; }
+  .td-tabel thead .bi-arrow-down-up { opacity: .35; font-size: 10px; }
+  .td-tabel .td-no { position: sticky; left: 0; z-index: 1; background: #f8fafc; color: #94a3b8; text-align: right; font-variant-numeric: tabular-nums; }
+  .td-tabel thead .td-no { z-index: 3; background: #134e4a; color: #cbd5e1; }
+  .td-tabel tbody tr:hover td { background: #f1f5f9; }
+  .td-tabel tbody tr:hover td.td-no { background: #e2e8f0; }
+  .td-tabel td.sel-merah, .td-tabel tbody tr:hover td.sel-merah { background: #fecaca; color: #991b1b; font-weight: 600; }
+  .td-tabel td.sel-oranye, .td-tabel tbody tr:hover td.sel-oranye { background: #fed7aa; color: #9a3412; font-weight: 600; }
+  .td-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 10px; border-radius: 20px; text-decoration: none; border: 1px solid #cbd5e1; color: #475569; background: #fff; }
+  .td-chip.merah { border-color: #fca5a5; color: #991b1b; background: #fef2f2; }
+  .td-chip.oranye { border-color: #fdba74; color: #9a3412; background: #fff7ed; }
+  .td-chip.aktif { outline: 2px solid #0f766e; }
+</style>
+
+<div class="card border-0 shadow-sm mb-2">
+  <div class="card-body py-2">
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+      {% if urut %}<input type="hidden" name="urut" value="{{ urut }}"><input type="hidden" name="arah" value="{{ arah }}">{% endif %}
+      {% if hanya_dup %}<input type="hidden" name="dup" value="1">{% endif %}
+      <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:280px;"
+             placeholder="Cari di semua kolom…">
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
+      {% if q or hanya_dup or urut %}
+      <a href="?" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Reset</a>
+      {% endif %}
+      <span class="small text-muted ms-1">
+        {% if q or hanya_dup %}{{ halaman.paginator.count }} dari {% endif %}{{ total_baris }} baris · {{ kolom|length }} kolom
+      </span>
+      {% if ada_cek_dup %}
+      <span class="ms-auto d-flex gap-2 flex-wrap">
+        {% if jumlah_dup.merah %}
+        <span class="td-chip merah" title="Kombinasi kolom bertanda merah sama di beberapa baris"><i class="bi bi-exclamation-octagon"></i>{{ jumlah_dup.merah }} baris bentrok</span>
+        {% endif %}
+        {% if jumlah_dup.oranye %}
+        <span class="td-chip oranye" title="Nilai kolom bertanda oranye sama di beberapa baris"><i class="bi bi-exclamation-triangle"></i>{{ jumlah_dup.oranye }} baris nilai ganda</span>
+        {% endif %}
+        {% if jumlah_dup.merah or jumlah_dup.oranye %}
+        {% if hanya_dup %}
+        <a class="td-chip aktif" href="{% querystring dup=None hal=None %}"><i class="bi bi-funnel-fill"></i>Hanya duplikat</a>
+        {% else %}
+        <a class="td-chip" href="{% querystring dup='1' hal=None %}"><i class="bi bi-funnel"></i>Hanya duplikat</a>
+        {% endif %}
+        {% else %}
+        <span class="td-chip"><i class="bi bi-check-circle text-success"></i>Tidak ada duplikat</span>
+        {% endif %}
+      </span>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="td-wrap">
+    <table class="td-tabel w-100 mb-0">
+      <thead>
+        {% if ada_grup %}
+        <tr class="td-grup">
+          <th class="td-no" rowspan="2">#</th>
+          {% for nama, span in grup %}
+          <th colspan="{{ span }}" class="{% if not nama %}kosong{% endif %}">{{ nama }}</th>
+          {% endfor %}
+        </tr>
+        {% endif %}
+        <tr>
+          {% if not ada_grup %}<th class="td-no">#</th>{% endif %}
+          {% for k in kolom %}
+          <th>
+            <a href="{% if urut == k.kunci and arah == 'asc' %}{% querystring urut=k.kunci arah='desc' hal=None %}{% else %}{% querystring urut=k.kunci arah='asc' hal=None %}{% endif %}"
+               title="Urutkan menurut {{ k.nama }}">
+              {{ k.nama }}
+              {% if urut == k.kunci %}<i class="bi {% if arah == 'asc' %}bi-sort-down-alt{% else %}bi-sort-up{% endif %}"></i>{% else %}<i class="bi bi-arrow-down-up"></i>{% endif %}
+              {% if k.duplikat == 'gabungan' %}<i class="bi bi-circle-fill" style="color:#f87171;font-size:7px;" title="Dicek duplikat: kombinasi (merah)"></i>{% elif k.duplikat == 'kolom' %}<i class="bi bi-circle-fill" style="color:#fb923c;font-size:7px;" title="Dicek duplikat: kolom ini (oranye)"></i>{% endif %}
+            </a>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in halaman.object_list %}
+        <tr>
+          <td class="td-no">{{ b.no }}</td>
+          {% for v, w in b.sel %}<td{% if w %} class="sel-{{ w }}"{% endif %}>{{ v }}</td>{% endfor %}
+        </tr>
+        {% empty %}
+        <tr><td class="td-no"></td><td colspan="{{ kolom|length }}" class="text-center text-muted py-4">
+          {% if q or hanya_dup %}Tidak ada baris yang cocok.{% else %}Tabel ini belum punya baris.{% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if halaman.has_other_pages %}
+<nav class="mt-2">
+  <ul class="pagination pagination-sm justify-content-center mb-0">
+    {% if halaman.has_previous %}
+    <li class="page-item"><a class="page-link" href="{% querystring hal=1 %}">&laquo;</a></li>
+    <li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}">&lsaquo;</a></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Halaman {{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+    {% if halaman.has_next %}
+    <li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}">&rsaquo;</a></li>
+    <li class="page-item"><a class="page-link" href="{% querystring hal=halaman.paginator.num_pages %}">&raquo;</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}

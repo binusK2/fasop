@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Tabel Baru — FASOP{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'tabel_data_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Tabel Data</a>
+  <h4 class="mb-0 fw-semibold mt-1">Tabel Baru</h4>
+  <small class="text-muted">Mulai dari tabel kosong, atau pindahkan spreadsheet yang sudah ada.</small>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-1"><i class="bi bi-grid-3x3 me-1 text-warning"></i>Tabel kosong</h6>
+        <p class="small text-muted">Tentukan berapa kolom dan baris. Nama kolom dan isinya diketik di halaman berikutnya — kolom & baris tetap bisa ditambah atau dihapus kapan saja.</p>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="mode" value="kosong">
+          {% if form_kosong.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form_kosong.non_field_errors|join:" " }}</div>{% endif %}
+          <div class="mb-2">
+            <label class="form-label small fw-semibold" for="{{ form_kosong.judul.id_for_label }}">{{ form_kosong.judul.label }}</label>
+            {{ form_kosong.judul }}
+            {% for e in form_kosong.judul.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold" for="{{ form_kosong.deskripsi.id_for_label }}">{{ form_kosong.deskripsi.label }}</label>
+            {{ form_kosong.deskripsi }}
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-semibold" for="{{ form_kosong.jumlah_kolom.id_for_label }}">{{ form_kosong.jumlah_kolom.label }}</label>
+              {{ form_kosong.jumlah_kolom }}
+              {% for e in form_kosong.jumlah_kolom.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold" for="{{ form_kosong.jumlah_baris.id_for_label }}">{{ form_kosong.jumlah_baris.label }}</label>
+              {{ form_kosong.jumlah_baris }}
+              {% for e in form_kosong.jumlah_baris.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+          </div>
+          <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-arrow-right-circle me-1"></i>Buat & isi tabel</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-1"><i class="bi bi-file-earmark-spreadsheet me-1 text-success"></i>Impor dari Excel / CSV</h6>
+        <p class="small text-muted">Baris judul di atas tabel dilewati otomatis. Baris kelompok di atas header
+          (mis. <em>IDENTITAS · ADDRESSING · KOMUNIKASI</em>) ikut dibaca, dan sel yang di-merge ke bawah
+          diisikan ke tiap barisnya. Warna sel tidak ikut — penanda duplikat diatur ulang di halaman Ubah.</p>
+        <form method="post" enctype="multipart/form-data" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="mode" value="impor">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold" for="{{ form_impor.berkas.id_for_label }}">{{ form_impor.berkas.label }}</label>
+            {{ form_impor.berkas }}
+            {% for e in form_impor.berkas.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+            <div class="form-text">.xlsx atau .csv, maksimal 10 MB.</div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold" for="{{ form_impor.judul.id_for_label }}">{{ form_impor.judul.label }}</label>
+            {{ form_impor.judul }}
+            <div class="form-text">{{ form_impor.judul.help_text }}</div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-sm-6">
+              <label class="form-label small fw-semibold" for="{{ form_impor.nama_sheet.id_for_label }}">{{ form_impor.nama_sheet.label }}</label>
+              {{ form_impor.nama_sheet }}
+              <div class="form-text">{{ form_impor.nama_sheet.help_text }}</div>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small fw-semibold" for="{{ form_impor.baris_header.id_for_label }}">{{ form_impor.baris_header.label }}</label>
+              {{ form_impor.baris_header }}
+              {% for e in form_impor.baris_header.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+              <div class="form-text">{{ form_impor.baris_header.help_text }}</div>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-upload me-1"></i>Impor</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
