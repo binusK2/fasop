@@ -1,0 +1,79 @@
+{% comment %}
+Kartu tanda tangan digital Lead Measure: Engineer UP2B lalu AM. Butuh: lm,
+izin_ttd (views._izin_ttd), punya_ttd_profil. Tombol hanya digambar untuk yang
+berhak — servernya tetap memeriksa ulang.
+{% endcomment %}
+<div class="card border-0 shadow-sm mb-3" id="kartu-ttd">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold small"><i class="bi bi-pen me-1"></i>Tanda tangan digital</span>
+    {% include 'lm_scada/_status_ttd.html' %}
+  </div>
+  <div class="card-body py-2 small">
+    {% with se=lm.slot_engineer sa=lm.slot_am %}
+    <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom">
+      <div>
+        <div class="text-muted" style="font-size:11px;">1 · Diperiksa</div>
+        <div class="fw-semibold">{{ se.label }}</div>
+        {% if se.ada %}
+        <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ se.nama }}</div>
+        <div class="text-muted" style="font-size:11px;">{{ se.waktu|date:"d M Y H:i" }}</div>
+        {% else %}
+        <div class="text-muted">Belum ditandatangani</div>
+        {% endif %}
+      </div>
+      <div class="text-end">
+        {% if izin_ttd.ttd_engineer %}
+        <form method="post" action="{% url 'lm_ttd' lm.pk %}"
+              onsubmit="return confirmSubmit(this, 'Tandatangani {{ lm.nomor|escapejs }} sebagai Engineer UP2B Sistem Makassar? LM BASIC dan semua Corrective LM-nya akan terkunci sampai TTD dibatalkan.')">
+          {% csrf_token %}<input type="hidden" name="peran" value="engineer">
+          <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-pen me-1"></i>Tandatangani</button>
+        </form>
+        {% elif izin_ttd.batal_engineer %}
+        <form method="post" action="{% url 'lm_ttd_batal' lm.pk %}"
+              onsubmit="return confirmSubmit(this, 'Batalkan TTD Engineer {{ se.nama|escapejs }}? Isi Lead Measure bisa diubah lagi.')">
+          {% csrf_token %}<input type="hidden" name="peran" value="engineer">
+          <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Batalkan TTD</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    <div class="d-flex justify-content-between align-items-start gap-2 py-2">
+      <div>
+        <div class="text-muted" style="font-size:11px;">2 · Mengetahui</div>
+        <div class="fw-semibold">{{ sa.label }}</div>
+        {% if sa.ada %}
+        <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ sa.nama }}</div>
+        <div class="text-muted" style="font-size:11px;">{{ sa.waktu|date:"d M Y H:i" }}</div>
+        {% elif se.ada %}
+        <div class="text-warning-emphasis">Menunggu TTD AM</div>
+        {% else %}
+        <div class="text-muted">Setelah Engineer menandatangani</div>
+        {% endif %}
+      </div>
+      <div class="text-end">
+        {% if izin_ttd.ttd_am %}
+        <form method="post" action="{% url 'lm_ttd' lm.pk %}"
+              onsubmit="return confirmSubmit(this, 'Tandatangani {{ lm.nomor|escapejs }} sebagai Assistant Manager Fasilitas Operasi?')">
+          {% csrf_token %}<input type="hidden" name="peran" value="am">
+          <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-pen me-1"></i>Tandatangani</button>
+        </form>
+        {% elif izin_ttd.batal_am %}
+        <form method="post" action="{% url 'lm_ttd_batal' lm.pk %}"
+              onsubmit="return confirmSubmit(this, 'Batalkan TTD AM {{ sa.nama|escapejs }}?')">
+          {% csrf_token %}<input type="hidden" name="peran" value="am">
+          <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Batalkan TTD</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% if izin_ttd.ttd_engineer or izin_ttd.ttd_am %}{% if not punya_ttd_profil %}
+    <div class="alert alert-warning py-1 px-2 mb-1 mt-1" style="font-size:12px;">
+      Gambar tanda tangan Anda belum ada. Unggah dulu di <a href="{% url 'profile_view' %}">halaman Profil</a>.
+    </div>
+    {% endif %}{% endif %}
+    {% if not lm.nama_bay and not se.ada %}
+    <div class="text-muted" style="font-size:11.5px;">Isi LM BASIC dulu — formulir tanpa bay belum bisa ditandatangani.</div>
+    {% endif %}
+    {% endwith %}
+  </div>
+</div>

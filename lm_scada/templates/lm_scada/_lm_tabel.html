@@ -1,0 +1,39 @@
+{% load lm_scada %}{% comment %}Tabel blok bay LM BASIC (halaman lihat & PDF). Butuh: blok; bisa_ubah opsional.{% endcomment %}
+  <div class="lm-wrap">
+    <table class="lm-form">
+      {% include 'lm_scada/_lm_thead.html' %}
+      {% for b in blok %}
+      <tbody class="{% cycle 'ganjil' 'genap' %}">
+        {% for r in b.baris %}
+        <tr{% if r.k == 0 %} class="awal"{% endif %}>
+          {% if r.k == 0 %}
+          <td class="no" rowspan="6">{{ b.nomor }}</td>
+          <td class="bay" rowspan="6">{{ b.bay.bay }}</td>
+          {% endif %}
+          <td class="lbl">{{ r.tsd }}</td>
+          <td class="pil {{ r.tsd_panel|lm_kelas }}">{{ r.tsd_panel }}</td>
+          <td class="pil {{ r.tsd_rcc|lm_kelas }}">{{ r.tsd_rcc }}</td>
+          {% if r.tm %}
+          <td class="lbl meas">{{ r.tm }}</td>
+          <td class="pil {{ r.tm_panel|lm_kelas }}">{{ r.tm_panel }}</td>
+          <td class="pil {{ r.tm_rcc|lm_kelas }}">{{ r.tm_rcc }}</td>
+          {% else %}
+          <td class="mati"></td><td class="mati"></td><td class="mati"></td>
+          {% endif %}
+          {% if r.kontrol %}
+          <td class="ktl-lbl">{{ r.kontrol.0 }}</td>
+          <td class="pil {{ r.kontrol.1|lm_kelas }}">{{ r.kontrol.1 }}</td>
+          {% elif r.k == 1 or r.k == 4 %}
+          <td class="lbl ktl-ket" colspan="2" rowspan="2">{{ r.ket_kontrol }}</td>
+          {% endif %}
+          {% if r.k == 0 %}<td class="ket" rowspan="6">{{ b.bay.keterangan }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% empty %}
+      <tbody><tr><td colspan="11" class="text-center text-muted py-4" style="font-size:13px;">
+        Belum ada bay.{% if bisa_ubah %} Tekan <b>Isi LM BASIC</b> untuk menambahkan bay dan mengisi formulirnya.{% endif %}
+      </td></tr></tbody>
+      {% endfor %}
+    </table>
+  </div>

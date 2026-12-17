@@ -1,0 +1,61 @@
+{% comment %}Isi kertas satu lembar P2P (halaman lihat & PDF). Butuh: l, p, j, titik, jumlah_baris, tanggal_panjang; bisa_ubah opsional.{% endcomment %}
+  {% include 'p2p/_kop.html' %}
+
+  <div class="p2p-ident">
+    <span>Nama GI</span><span>: {{ p.nama_gi }}</span>
+    <span>Hari / Tanggal</span><span>: {{ tanggal_panjang }}</span>
+  </div>
+
+  <div class="p2p-wrap">
+    <table class="p2p-form">
+      <thead>
+        {% for baris in j.kepala_web %}
+        <tr>
+          {% for label, colspan, rowspan in baris %}
+          <th colspan="{{ colspan }}" rowspan="{{ rowspan }}">{{ label }}</th>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </thead>
+      <tbody>
+        {% for t in titik %}
+          {% for sel_baris in t.baris %}
+          <tr{% if forloop.first %} class="awal-titik"{% endif %}>
+            {% if forloop.first and forloop.parentloop.first %}
+            <td class="gi" rowspan="{{ jumlah_baris }}">{{ p.nama_gi }}</td>
+            {% endif %}
+            {% for s in sel_baris %}
+              {% if s.k.tingkat == 'no' %}
+              <td class="no {{ t.status }}" rowspan="{{ s.rowspan }}" title="{% if t.status == 'ok' %}OK{% elif t.status == 'nok' %}NOK{% else %}Belum lengkap{% endif %}">{{ s.v }}</td>
+              {% elif s.k.tipe == 'hasil' %}
+              <td class="cek {{ s.k.pilihan }}" rowspan="{{ s.rowspan }}">{% if s.v == s.k.pilihan %}&#10003;{% endif %}</td>
+              {% elif s.k.tipe == 'centang' %}
+              <td class="cek {{ s.v }}" rowspan="{{ s.rowspan }}">{% if s.v == 'ya' %}&#10003;{% elif s.v == 'tidak' %}&#10007;{% endif %}</td>
+              {% else %}
+              <td rowspan="{{ s.rowspan }}" class="{% if s.k.kunci == 'ket' %}kiri{% elif s.k.tipe == 'oktet' or s.k.tipe == 'alamat' %}mono{% endif %}">{{ s.v }}</td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        {% empty %}
+        <tr><td colspan="{{ j.kolom|length }}" class="text-muted py-4">Belum ada point.{% if bisa_ubah %} Klik <strong>Isi / Ubah</strong> untuk menambahkan.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="p2p-ttd">
+    <div>
+      <div class="fw-bold mb-1">Catatan :</div>
+      <div class="catatan">{{ l.catatan }}</div>
+    </div>
+    {% for t in p.kolom_ttd %}
+    <div class="kolom">
+      <span class="peran">{{ t.peran }}</span>
+      <span class="instansi">{{ t.instansi }}</span>
+      {% if t.slot %}{% include 'devices/_ttd_gambar.html' with s=t.slot %}{% else %}<div class="ttd-ruang"></div>{% endif %}
+      <span class="nama {% if not t.nama %}kosong{% endif %}">{{ t.nama|default:"(belum diisi)" }}</span>
+      {% if t.slot.ada %}<span class="waktu">{{ t.slot.waktu|date:"d-m-Y" }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>

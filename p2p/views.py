@@ -16,6 +16,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Max, Q
@@ -28,14 +29,38 @@ from django.views.decorators.http import require_POST
 
 from auditlog.models import AuditLog
 from auditlog.utils import log_action
+from devices import ttd
 from devices.permissions import (can_edit, can_soft_delete, require_can_edit,
                                  require_can_soft_delete)
+
+from fasop.pdf import data_uri_static, respons_pdf
 
 from . import ekspor, formulir
 from .forms import LembarBaruForm, P2PForm
 from .models import LembarP2P, P2P
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+PESAN_TERKUNCI = ('P2P ini sudah ditandatangani Pengawas UP2B Sistem Makassar, jadi datanya dan semua '
+                  'lembarnya terkunci. Batalkan TTD-nya dulu di halaman P2P untuk mengubahnya.')
+
+
+def _tolak_terkunci(request, p, ke=None):
+    messages.warning(request, PESAN_TERKUNCI)
+    return redirect(ke or reverse('p2p_detail', kwargs={'pk': p.pk}))
+
+
+def _izin_ttd(user, p):
+    return {
+        'ttd': ttd.bisa_ttd(user, 'engineer') and not p.terkunci,
+        'batal': p.terkunci and (user.is_superuser or user.pk == p.ttd_pengawas_id),
+    }
+
+
+def _punya_ttd_profil(user):
+    try:
+        return bool(user.profile.signature)
+    except Exception:
+        return False
 
 
 def _p2p(pk):
@@ -86,6 +111,7 @@ def _buat_lembar(p2p, jenis_list, nama_bay, isi_baku, user):
 def p2p_list(request):
     q = request.GET.get('q', '').strip()
     qs = (P2P.objects.filter(is_deleted=False)
+          .defer('ttd_pengawas_gambar')
           .select_related('lokasi', 'updated_by')
           .annotate(n_lembar=Count('lembar', filter=Q(lembar__is_deleted=False)))
           .order_by('-tanggal', '-id'))
@@ -141,8 +167,10 @@ def p2p_detail(request, pk):
         'total': total,
         'form_lembar': LembarBaruForm(prefix='lembar'),
         'jenis_list': list(formulir.JENIS.values()),
-        'bisa_ubah': can_edit(request.user),
-        'bisa_hapus': can_soft_delete(request.user),
+        'bisa_ubah': can_edit(request.user) and not p.terkunci,
+        'bisa_hapus': can_soft_delete(request.user) and not p.terkunci,
+        'izin_ttd': _izin_ttd(request.user, p),
+        'punya_ttd_profil': _punya_ttd_profil(request.user),
     })
 
 
@@ -150,12 +178,17 @@ def p2p_detail(request, pk):
 @require_can_edit
 def p2p_ubah(request, pk):
     p = _p2p(pk)
+    if p.terkunci:
+        return _tolak_terkunci(request, p)
     form = P2PForm(request.POST or None, instance=p)
     if request.method == 'POST' and form.is_valid():
         if form.has_changed():
             p = form.save(commit=False)
             p.updated_by = request.user
-            p.save()
+            with transaction.atomic():
+                if P2P.objects.select_for_update().get(pk=p.pk).terkunci:
+                    return _tolak_terkunci(request, p)
+                p.save()
             _log(request, AuditLog.UPDATE, p, 'Diubah: ' + ', '.join(
                 str(form.fields[f].label) for f in form.changed_data))
             messages.success(request, 'Data P2P disimpan.')
@@ -170,6 +203,9 @@ def p2p_ubah(request, pk):
 @require_POST
 def p2p_hapus(request, pk):
     p = _p2p(pk)
+    if p.terkunci:
+        messages.error(request, 'P2P yang sudah ditandatangani tidak bisa dihapus. Batalkan TTD-nya dulu.')
+        return redirect('p2p_detail', pk=p.pk)
     p.is_deleted = True
     p.deleted_by = request.user
     p.save(update_fields=['is_deleted', 'deleted_by', 'updated_at'])
@@ -179,9 +215,9 @@ def p2p_hapus(request, pk):
     return redirect('p2p_list')
 
 
-def _nama_berkas(p, akhiran=''):
+def _nama_berkas(p, akhiran='', ext='xlsx'):
     dasar = re.sub(r'[^\w\- ]+', '', f'P2P {p.nama_gi} {akhiran}').strip()
-    return f'{re.sub(r" +", " ", dasar)[:80]} {p.tanggal:%Y-%m-%d}.xlsx'
+    return f'{re.sub(r" +", " ", dasar)[:80]} {p.tanggal:%Y-%m-%d}.{ext}'
 
 
 def _respons_excel(isi, nama):
@@ -207,6 +243,8 @@ def p2p_ekspor(request, pk):
 @require_POST
 def lembar_tambah(request, pk):
     p = _p2p(pk)
+    if p.terkunci:
+        return _tolak_terkunci(request, p)
     form = LembarBaruForm(request.POST, prefix='lembar')
     if not form.is_valid():
         messages.error(request, 'Pilih minimal satu formulir.')
@@ -226,19 +264,25 @@ def lembar_tambah(request, pk):
 @login_required
 def lembar_detail(request, pk):
     l = _lembar(pk)
-    data = l.data or formulir.data_kosong()
-    titik = formulir.baris_tampilan(l.jenis, data)
     return render(request, 'p2p/lembar_detail.html', {
+        **_konteks_lembar(l),
+        'r': l.ringkas(),
+        'bisa_ubah': can_edit(request.user) and not l.p2p.terkunci,
+        'bisa_hapus': can_soft_delete(request.user) and not l.p2p.terkunci,
+    })
+
+
+def _konteks_lembar(l):
+    """Isi kertas satu lembar — dipakai halaman lihat dan PDF."""
+    data = l.data or formulir.data_kosong()
+    return {
         'l': l,
         'p': l.p2p,
         'j': l.spek,
-        'titik': titik,
+        'titik': formulir.baris_tampilan(l.jenis, data),
         'jumlah_baris': formulir.jumlah_baris(data),
-        'r': l.ringkas(),
         'tanggal_panjang': ekspor.tanggal_panjang(l.tanggal_uji),
-        'bisa_ubah': can_edit(request.user),
-        'bisa_hapus': can_soft_delete(request.user),
-    })
+    }
 
 
 def _meta_lembar(payload):
@@ -265,6 +309,8 @@ def lembar_ubah(request, pk):
     l = _lembar(pk)
 
     if request.method == 'POST':
+        if l.p2p.terkunci:     # sebelum validasi: isian apa pun tidak akan tersimpan
+            return JsonResponse({'ok': False, 'terkunci': True, 'error': PESAN_TERKUNCI}, status=409)
         try:
             payload = json.loads(request.body or b'{}')
             if not isinstance(payload, dict):
@@ -282,6 +328,9 @@ def lembar_ubah(request, pk):
             return JsonResponse({'ok': False, 'error': str(e)}, status=400)
 
         with transaction.atomic():
+            # Baris P2P dikunci lebih dulu: TTD yang masuk bersamaan menunggu simpan ini.
+            if P2P.objects.select_for_update().get(pk=l.p2p_id).terkunci:
+                return JsonResponse({'ok': False, 'terkunci': True, 'error': PESAN_TERKUNCI}, status=409)
             l = LembarP2P.objects.select_for_update().select_related('p2p').get(pk=l.pk)
             if l.versi != versi:
                 return JsonResponse({'ok': False, 'bentrok': True, 'error': (
@@ -310,6 +359,8 @@ def lembar_ubah(request, pk):
         return JsonResponse({'ok': True, 'versi': l.versi, 'berubah': berubah, 'ringkas': ringkas,
                              'url': reverse('p2p_lembar_detail', kwargs={'pk': l.pk})})
 
+    if l.p2p.terkunci:
+        return _tolak_terkunci(request, l.p2p, reverse('p2p_lembar_detail', kwargs={'pk': l.pk}))
     j = l.spek
     return render(request, 'p2p/lembar_ubah.html', {
         'l': l,
@@ -350,6 +401,10 @@ def lembar_ekspor(request, pk):
 @require_POST
 def lembar_hapus(request, pk):
     l = _lembar(pk)
+    if l.p2p.terkunci:
+        messages.error(request, 'Lembar dari P2P yang sudah ditandatangani tidak bisa dihapus. '
+                                'Batalkan TTD-nya dulu.')
+        return redirect('p2p_lembar_detail', pk=l.pk)
     l.is_deleted = True
     l.deleted_by = request.user
     l.save(update_fields=['is_deleted', 'deleted_by', 'updated_at'])
@@ -357,3 +412,73 @@ def lembar_hapus(request, pk):
     messages.success(request, f'Lembar {l.judul_pendek} dihapus. Administrator bisa memulihkannya '
                               f'dari Admin → Lembar P2P.')
     return redirect('p2p_detail', pk=l.p2p.pk)
+
+
+# ── Tanda tangan Pengawas UP2B ───────────────────────────────────────────────
+
+@login_required
+@require_POST
+def p2p_ttd(request, pk):
+    """Engineer UP2B menandatangani kolom Pengawas UP2B Sistem Makassar."""
+    if not ttd.bisa_ttd(request.user, 'engineer'):
+        raise PermissionDenied
+    p = _p2p(pk)
+    with transaction.atomic():
+        p = P2P.objects.select_for_update().get(pk=p.pk)
+        if p.terkunci:
+            messages.info(request, f'P2P ini sudah ditandatangani {p.ttd_pengawas_nama}.')
+            return redirect('p2p_detail', pk=p.pk)
+        if not p.lembar.filter(is_deleted=False).exists():
+            messages.error(request, 'P2P ini belum punya lembar — tambahkan dan isi dulu sebelum ditandatangani.')
+            return redirect('p2p_detail', pk=p.pk)
+        try:
+            field = ttd.isi_slot(p, 'pengawas', request.user, timezone.now())
+        except ttd.TtdTidakSiap as e:
+            messages.error(request, str(e))
+            return redirect('p2p_detail', pk=p.pk)
+        p.save(update_fields=field + ['updated_at'])
+    _log(request, AuditLog.UPDATE, p, f'TTD Pengawas UP2B oleh {p.ttd_pengawas_nama}')
+    messages.success(request, 'P2P ditandatangani sebagai Pengawas UP2B Sistem Makassar. Data P2P dan '
+                              'semua lembarnya terkunci sampai TTD dibatalkan.')
+    return redirect('p2p_detail', pk=p.pk)
+
+
+@login_required
+@require_POST
+def p2p_ttd_batal(request, pk):
+    p = _p2p(pk)
+    with transaction.atomic():
+        p = P2P.objects.select_for_update().get(pk=p.pk)
+        if not _izin_ttd(request.user, p)['batal']:
+            raise PermissionDenied
+        nama = p.ttd_pengawas_nama
+        p.save(update_fields=ttd.kosongkan_slot(p, 'pengawas') + ['updated_at'])
+    _log(request, AuditLog.UPDATE, p, f'TTD Pengawas UP2B ({nama}) dibatalkan oleh {_nama_user(request.user)}')
+    messages.success(request, f'TTD Pengawas UP2B ({nama}) dibatalkan. P2P bisa diubah lagi.')
+    return redirect('p2p_detail', pk=p.pk)
+
+
+# ── PDF ──────────────────────────────────────────────────────────────────────
+
+def _respons_pdf(p, lembar, nama):
+    return respons_pdf('p2p/pdf/p2p.html', {
+        'p': p,
+        'daftar': [_konteks_lembar(l) for l in lembar],
+        'logo_data': data_uri_static('img/pln_logo_conv.png'),
+    }, nama)
+
+
+@login_required
+def p2p_pdf(request, pk):
+    p = _p2p(pk)
+    lembar = _lembar_aktif(p)
+    if not lembar:
+        messages.warning(request, 'P2P ini belum punya lembar untuk dicetak.')
+        return redirect('p2p_detail', pk=p.pk)
+    return _respons_pdf(p, lembar, _nama_berkas(p, ext='pdf'))
+
+
+@login_required
+def lembar_pdf(request, pk):
+    l = _lembar(pk)
+    return _respons_pdf(l.p2p, [l], _nama_berkas(l.p2p, l.judul_pendek, ext='pdf'))

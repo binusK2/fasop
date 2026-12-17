@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+{% load lm_scada %}
+{% block title %}{{ lm.nomor }} — LM SCADA{% endblock %}
+
+{% block content %}
+{% include 'lm_scada/_gaya.html' %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div style="min-width:0;">
+    <a href="{% url 'lm_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> LM SCADA</a>
+    <h4 class="mb-0 fw-semibold mt-1">{{ lm.nama_gi }}</h4>
+    <div class="small text-muted">
+      <span class="font-monospace">{{ lm.nomor }}</span> · {{ lm.tanggal|date:"d M Y" }} · Area {{ lm.area }}{% if lm.tegangan_kv %} · {{ lm.tegangan_kv }} kV{% endif %}
+      · {% include 'lm_scada/_status_ttd.html' %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if bisa_ubah %}
+    <a href="{% url 'lm_isian' lm.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi LM BASIC</a>
+    <a href="{% url 'lm_ubah' lm.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Ubah Data</a>
+    {% endif %}
+    <a href="{% url 'lm_pdf' lm.pk %}" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+    <a href="{% url 'lm_ekspor' lm.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel{% if korektif %} (LM + {{ korektif|length }} Corrective){% endif %}</a>
+    {% if bisa_hapus %}
+    <form method="post" action="{% url 'lm_hapus' lm.pk %}" class="d-inline"
+          onsubmit="return confirmSubmit(this, 'Hapus {{ lm.nomor }} beserta semua Corrective LM-nya? Administrator masih bisa memulihkannya dari Admin.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if lm.terkunci %}
+<div class="alert alert-success py-2 small d-flex align-items-center gap-2">
+  <i class="bi bi-lock-fill"></i>
+  <span>Lead Measure ini sudah ditandatangani, jadi isinya (LM BASIC dan semua Corrective LM) terkunci.
+  Untuk mengubahnya, TTD dibatalkan dulu lewat kartu <b>Tanda tangan digital</b>.</span>
+</div>
+{% endif %}
+<div class="lm-kertas mb-3">
+  {% include 'lm_scada/_lm_kepala.html' %}
+  {% include 'lm_scada/_lm_tabel.html' %}
+  {% include 'lm_scada/_lm_kaki.html' %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold small">Corrective LM</span>
+        <span class="small text-muted">Penelusuran end-to-end per sinyal: CRP → RTU / Gateway SAS → Master Station</span>
+      </div>
+      {% if korektif %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
+          <thead class="table-light">
+            <tr>
+              <th style="width:60px;">Jenis</th>
+              <th>Bay · Sinyal</th>
+              <th style="width:210px;">Capaian</th>
+              <th style="width:160px;">Terakhir diisi</th>
+              <th style="width:1%;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for k in korektif %}
+            <tr>
+              <td><span class="badge clm-jenis clm-jenis-{{ k.jenis_sinyal }}">{{ k.jenis_sinyal }}</span></td>
+              <td>
+                <a href="{% url 'lm_korektif_detail' k.pk %}" class="fw-semibold text-decoration-none">{{ k.bay|default:"(tanpa bay)" }}</a>
+                <div class="text-muted" style="font-size:11px;">{{ k.nama_sinyal|default:"—" }}{% if k.asdu_ioa %} · ASDU/IOA {{ k.asdu_ioa }}{% endif %}</div>
+              </td>
+              <td>
+                <div class="progress" style="height:6px;" title="{{ k.r.ok }} OK, {{ k.r.nok }} NOK, {{ k.r.belum }} belum">
+                  <div class="progress-bar bg-success" style="width:{% widthratio k.r.ok k.r.item 100 %}%"></div>
+                  <div class="progress-bar bg-danger" style="width:{% widthratio k.r.nok k.r.item 100 %}%"></div>
+                  <div class="progress-bar bg-secondary" style="width:{% widthratio k.r.na k.r.item 100 %}%"></div>
+                </div>
+                <div class="small text-muted mt-1">{{ k.r.capaian }}% · {{ k.r.ok }} OK · {{ k.r.nok }} NOK · {{ k.r.belum }} belum <span class="text-body-tertiary">/ {{ k.r.item }} item</span></div>
+              </td>
+              <td class="text-muted small" style="white-space:nowrap;">
+                {{ k.updated_at|date:"d M Y H:i" }}<br>
+                {% if k.updated_by %}{{ k.updated_by.get_full_name|default:k.updated_by.username }}{% endif %}
+              </td>
+              <td style="white-space:nowrap;">
+                {% if bisa_ubah %}
+                <a href="{% url 'lm_korektif_ubah' k.pk %}" class="btn btn-warning btn-sm py-0"><i class="bi bi-pencil-square me-1"></i>Isi</a>
+                {% endif %}
+                <a href="{% url 'lm_korektif_pdf' k.pk %}" class="btn btn-outline-danger btn-sm py-0" title="PDF formulir ini" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i></a>
+                <a href="{% url 'lm_korektif_ekspor' k.pk %}" class="btn btn-outline-success btn-sm py-0" title="Excel formulir ini"><i class="bi bi-file-earmark-excel"></i></a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body text-center text-muted py-4 small">Belum ada Corrective LM.{% if bisa_ubah %} Buat lewat kartu di samping.{% endif %}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% include 'lm_scada/_kartu_ttd.html' %}
+    {% if temuan %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Isian "Tidak" di LM BASIC ({{ temuan|length }})</div>
+      <ul class="list-group list-group-flush small" style="max-height:240px;overflow:auto;">
+        {% for bay, sinyal, jenis, posisi in temuan %}
+        <li class="list-group-item d-flex justify-content-between align-items-center gap-2 py-1">
+          <span><span class="badge clm-jenis clm-jenis-{{ jenis }}">{{ jenis }}</span> <b>{{ bay }}</b> · {{ sinyal }} <span class="text-muted">({{ posisi }})</span></span>
+          {% if bisa_ubah %}
+          <button type="button" class="btn btn-outline-primary btn-sm py-0 lm-telusuri" data-bay="{{ bay }}" data-sinyal="{{ sinyal }}" data-jenis="{{ jenis }}" title="Isi kartu Corrective LM baru dengan sinyal ini">Telusuri</button>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if bisa_ubah %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold small">Corrective LM baru</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'lm_korektif_tambah' lm.pk %}" id="form-korektif">
+          {% csrf_token %}
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form_k.jenis_sinyal.id_for_label }}">Jenis sinyal <span class="text-danger">*</span></label>
+            {{ form_k.jenis_sinyal }}
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form_k.bay.id_for_label }}">Bay / Peralatan</label>
+            {{ form_k.bay }}
+            <datalist id="lm-daftar-bay">{% for n in lm.nama_bay %}<option value="{{ n }}">{% endfor %}</datalist>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form_k.nama_sinyal.id_for_label }}">Nama sinyal / point</label>
+            {{ form_k.nama_sinyal }}
+          </div>
+          <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat Corrective LM</button>
+        </form>
+        <div class="form-text">Satu formulir untuk satu sinyal. Daftar periksa yang tidak berlaku untuk jenis sinyalnya diredam otomatis.</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if bisa_ubah %}
+<script>
+// "Telusuri" mengisi kartu Corrective LM baru dari isian "Tidak" yang dipilih.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.lm-telusuri');
+  if (!b) return;
+  var f = document.getElementById('form-korektif');
+  f.querySelector('[name=jenis_sinyal]').value = b.dataset.jenis;
+  f.querySelector('[name=bay]').value = b.dataset.bay;
+  f.querySelector('[name=nama_sinyal]').value = b.dataset.sinyal;
+  f.scrollIntoView({behavior: 'smooth', block: 'center'});
+  f.querySelector('[name=nama_sinyal]').focus();
+});
+</script>
+{% endif %}
+{% endblock %}

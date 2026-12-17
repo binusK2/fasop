@@ -1,0 +1,5 @@
+{% comment %}
+Ruang tanda tangan satu slot TTD digital (devices/ttd.py). Butuh: s = dict slot
+(ada, nama, gambar, waktu). Gambarnya data URI yang disalin saat menandatangani,
+jadi halaman lihat maupun PDF tidak perlu membuka berkas Profil siapa pun.
+{% endcomment %}<div class="ttd-ruang">{% if s.ada and s.gambar %}<img src="{{ s.gambar }}" alt="Tanda tangan {{ s.nama }}">{% elif s.ada %}<span class="ttd-tanpa-gambar">Ditandatangani digital</span>{% endif %}</div>

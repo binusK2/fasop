@@ -1,7 +1,8 @@
 {% load static %}
-{% comment %}Kop formulir baku: logo PLN | judul | nomor formulir. Butuh: j, p.{% endcomment %}
+{% comment %}Kop formulir baku: logo PLN | judul | nomor formulir. Butuh: j, p;
+logo_data (data URI) di PDF, yang dirender tanpa server static.{% endcomment %}
 <div class="p2p-kop">
-  <div class="logo"><img src="{% static 'img/pln_logo_sm.webp' %}" alt="PLN"></div>
+  <div class="logo"><img src="{% if logo_data %}{{ logo_data }}{% else %}{% static 'img/pln_logo_sm.webp' %}{% endif %}" alt="PLN"></div>
   <div class="judul">{{ j.judul }}</div>
   <div class="kode">
     <span>{{ j.nomor_form }}</span>

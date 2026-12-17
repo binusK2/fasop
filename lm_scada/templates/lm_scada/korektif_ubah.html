@@ -1,0 +1,249 @@
+{% extends 'base.html' %}
+{% load lm_scada %}
+{% block title %}Isi Corrective LM · {{ lm.nama_gi }} — LM SCADA{% endblock %}
+
+{% block content %}
+{% include 'lm_scada/_gaya.html' %}
+<style>
+  table.lm-ident td.isi { padding: 2px 8px; }
+  table.clm-form td.isi { padding: 0; }
+  table.clm-form td.isi input { width: 100%; border: 0; background: transparent; font: inherit; padding: 4px 6px; outline: none; }
+  table.clm-form td.hasil input { text-align: center; }
+  table.clm-form td.isi input:focus, .clm-temuan-isi:focus { background: #fef9c3; box-shadow: inset 0 0 0 2px #f59e0b; }
+  table.clm-form button.st-btn { display: block; width: 100%; min-height: 26px; border: 0; background: transparent;
+       font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+  table.clm-form button.st-btn:hover { background: rgba(15, 23, 42, .06); }
+  table.clm-form button.st-btn:focus-visible { outline: 2px solid #f59e0b; outline-offset: -2px; }
+  table.clm-form tr.redam input, table.clm-form tr.redam button { color: #a3abb3; }
+  .clm-temuan-isi { display: block; width: 100%; min-height: 80px; border: 1px solid #9aa5b1; padding: 6px 8px;
+       font: inherit; font-size: 12.5px; resize: vertical; outline: none; }
+  .clm-ttd .nama input { border: 0; border-bottom: 1px dotted #9aa5b1; background: transparent; font: inherit; width: 100%; outline: none; }
+  .lm-bar { position: sticky; top: 0; z-index: 20; background: var(--bs-body-bg, #f5f7fb); padding: 8px 0; }
+</style>
+
+<div class="lm-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div style="min-width:0;">
+    <a href="{% url 'lm_korektif_detail' k.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }} · {{ lm.nama_gi }}</a>
+    <h5 class="mb-0 fw-semibold">Isi Corrective LM</h5>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span id="clm-status" class="small text-muted"></span>
+    <button type="button" id="btn-simpan" class="btn btn-outline-primary btn-sm" title="Ctrl+S"><i class="bi bi-floppy me-1"></i>Simpan</button>
+    <button type="button" id="btn-selesai" class="btn btn-warning btn-sm"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Selesai</button>
+  </div>
+</div>
+<div id="clm-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+{% csrf_token %}
+<div class="lm-kertas" style="max-width:1100px;" id="clm-kertas">
+  {% include 'lm_scada/_clm_judul.html' %}
+  <table class="lm-ident" style="margin-top:0;">
+    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ lm.area }}</td>
+        <td class="lbl" style="width:17%;">Tanggal</td>
+        <td class="isi"><input type="date" data-f="tanggal" value="{{ k.tanggal|date:'Y-m-d' }}"></td></tr>
+    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ lm.nama_gi }}</td>
+        <td class="lbl">Pelaksana</td><td class="isi"><input type="text" data-f="pelaksana" maxlength="100" value="{{ k.pelaksana }}"></td></tr>
+    <tr><td class="lbl">Bay / Peralatan</td>
+        <td class="isi"><input type="text" data-f="bay" maxlength="100" list="lm-daftar-bay" value="{{ k.bay }}">
+          <datalist id="lm-daftar-bay">{% for n in lm.nama_bay %}<option value="{{ n }}">{% endfor %}</datalist></td>
+        <td class="lbl">RTU / Gateway SAS</td><td class="isi"><input type="text" data-f="rtu" maxlength="100" value="{{ k.rtu }}"></td></tr>
+    <tr><td class="lbl">Nama Sinyal / Point</td><td class="isi"><input type="text" data-f="nama_sinyal" maxlength="150" value="{{ k.nama_sinyal }}"></td>
+        <td class="lbl">Jenis Sinyal</td>
+        <td class="isi"><select data-f="jenis_sinyal" class="fw-bold">
+          {% for j in jenis_list %}<option value="{{ j }}"{% if j == k.jenis_sinyal %} selected{% endif %}>{{ j }}</option>{% endfor %}
+        </select></td></tr>
+    <tr><td class="lbl">ASDU / IOA</td><td class="isi"><input type="text" data-f="asdu_ioa" maxlength="50" value="{{ k.asdu_ioa }}"></td>
+        <td class="lbl">Protokol</td>
+        <td class="isi"><select data-f="protokol">
+          <option value=""{% if not k.protokol %} selected{% endif %}>—</option>
+          {% for p in protokol_list %}<option value="{{ p }}"{% if p == k.protokol %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select></td></tr>
+  </table>
+  <div class="clm-penjelasan" id="clm-penjelasan">{{ penjelasan }}</div>
+  {% include 'lm_scada/_clm_capaian.html' %}
+
+  <div class="table-responsive">
+    <table class="clm-form" id="clm-tabel">
+      <thead><tr>
+        <th>No</th><th>Item Pengecekan</th><th>Standar / Acuan</th><th>Hasil Ukur / Kondisi</th>
+        <th>Berlaku</th><th>Status</th><th>Catatan</th>
+      </tr></thead>
+      <tbody>
+        {% for b in baris %}
+        {% if b.judul %}
+        <tr><td colspan="7" class="judul">{{ b.judul }}</td></tr>
+        {% else %}
+        <tr data-kode="{{ b.item.kode }}"{% if not b.berlaku %} class="redam"{% endif %}>
+          <td class="kode">{{ b.item.kode }}</td>
+          <td>{{ b.item.item }}</td>
+          <td class="std">{{ b.item.standar }}</td>
+          <td class="hasil isi"><input type="text" data-k="hasil" maxlength="200" value="{{ b.hasil }}"></td>
+          <td class="berlaku">{{ b.item.berlaku_teks }}</td>
+          <td class="status isi {{ b.status|lm_kelas:'clm-v-' }}"><button type="button" class="st-btn" data-k="status" data-v="{{ b.status }}">{{ b.status }}</button></td>
+          <td class="catatan isi"><input type="text" data-k="catatan" maxlength="200" value="{{ b.catatan }}"></td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="small text-muted mt-1">
+    Klik kolom Status untuk berganti <b>OK → NOK → N/A → kosong</b>, atau saat terpilih tekan <kbd>1</kbd> OK, <kbd>2</kbd> NOK,
+    <kbd>3</kbd> N/A, <kbd>Backspace</kbd> kosongkan. Item yang tidak berlaku untuk jenis sinyalnya diredam dan tidak dihitung.
+  </div>
+
+  <div class="clm-bagian mt-2">F.&nbsp; TEMUAN &amp; TINDAK LANJUT</div>
+  <textarea class="clm-temuan-isi" data-f="temuan" maxlength="2000" placeholder="Temuan dan tindak lanjut">{{ k.temuan }}</textarea>
+  <div class="clm-ttd">
+    <div><div class="peran">Pelaksana</div><div class="nama">Nama / Tanggal : <span id="ttd-pelaksana">{{ k.pelaksana }}</span></div></div>
+    <div><div class="peran">Team Leader</div><div class="nama"><input type="text" data-f="team_leader" maxlength="100" value="{{ k.team_leader }}" placeholder="Nama / Tanggal"></div></div>
+    <div><div class="peran">Mengetahui</div><div class="nama"><input type="text" data-f="mengetahui" maxlength="100" value="{{ k.mengetahui }}" placeholder="Nama / Tanggal"></div></div>
+  </div>
+</div>
+
+{{ data_editor|json_script:"data-editor" }}
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data-editor').textContent);
+  var versi = D.versi;
+  var kotor = false, menyimpan = false;
+  var kertas = document.getElementById('clm-kertas');
+  var tabel = document.getElementById('clm-tabel');
+  var elStatus = document.getElementById('clm-status');
+  var elError = document.getElementById('clm-error');
+  var SIKLUS = [''].concat(D.status);          // '' → OK → NOK → N/A → ''
+  var ANGKA = {'1': 'OK', '2': 'NOK', '3': 'N/A'};
+
+  function field(nama) { return kertas.querySelector('[data-f="' + nama + '"]'); }
+  function tampilError(pesan) {
+    elError.textContent = pesan || '';
+    elError.classList.toggle('d-none', !pesan);
+  }
+  function tandaiKotor() {
+    kotor = true;
+    elStatus.textContent = 'Belum disimpan';
+    elStatus.className = 'small text-warning fw-semibold';
+  }
+
+  // Ringkasan & peredaman langsung — aturan yang sama dengan formulir.ringkas_korektif.
+  function perbarui() {
+    var jenis = field('jenis_sinyal').value;
+    var n = {item: 0, ok: 0, nok: 0, belum: 0};
+    tabel.querySelectorAll('tr[data-kode]').forEach(function (tr) {
+      var berlaku = (D.jenis[tr.dataset.kode] || []).indexOf(jenis) >= 0;
+      tr.classList.toggle('redam', !berlaku);
+      if (!berlaku) return;
+      n.item++;
+      var st = tr.querySelector('.st-btn').dataset.v;
+      if (st === 'OK') n.ok++;
+      else if (st === 'NOK') n.nok++;
+      else if (!st) n.belum++;
+    });
+    document.getElementById('clm-item').textContent = n.item;
+    document.getElementById('clm-ok').textContent = n.ok;
+    var elNok = document.getElementById('clm-nok');
+    elNok.textContent = n.nok;
+    elNok.classList.toggle('merah', n.nok > 0);
+    document.getElementById('clm-belum').textContent = n.belum;
+    document.getElementById('clm-capaian').textContent = (n.item ? Math.round((n.item - n.belum) * 100 / n.item) : 0) + '%';
+    document.getElementById('clm-penjelasan').textContent = D.penjelasan[jenis] || '';
+  }
+
+  function setStatus(btn, v) {
+    if (btn.dataset.v === v) return;
+    btn.dataset.v = v;
+    btn.textContent = v;
+    btn.parentNode.className = 'status isi' + (v ? ' clm-v-' + (v === 'N/A' ? 'NA' : v) : '');
+    tandaiKotor();
+    perbarui();
+  }
+
+  tabel.addEventListener('click', function (e) {
+    var btn = e.target.closest('button.st-btn');
+    if (btn) setStatus(btn, SIKLUS[(SIKLUS.indexOf(btn.dataset.v) + 1) % SIKLUS.length]);
+  });
+  tabel.addEventListener('keydown', function (e) {
+    var btn = e.target.closest('button.st-btn');
+    if (!btn) return;
+    if (ANGKA[e.key]) { e.preventDefault(); setStatus(btn, ANGKA[e.key]); }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); setStatus(btn, ''); }
+  });
+  kertas.addEventListener('input', function (e) {
+    if (!e.target.matches('input, textarea, select')) return;
+    if (e.target.dataset.f === 'pelaksana') document.getElementById('ttd-pelaksana').textContent = e.target.value;
+    tandaiKotor();
+  });
+  kertas.addEventListener('change', function (e) {
+    if (e.target.dataset.f === 'jenis_sinyal') perbarui();
+    if (e.target.matches('select, input[type=date]')) tandaiKotor();
+  });
+
+  function kumpulkan(selesai) {
+    var item = {};
+    tabel.querySelectorAll('tr[data-kode]').forEach(function (tr) {
+      var isi = {
+        hasil: tr.querySelector('[data-k="hasil"]').value,
+        status: tr.querySelector('.st-btn').dataset.v,
+        catatan: tr.querySelector('[data-k="catatan"]').value
+      };
+      if (isi.hasil || isi.status || isi.catatan) item[tr.dataset.kode] = isi;
+    });
+    var payload = {versi: versi, tetap: !selesai, data: {item: item}};
+    ['tanggal', 'pelaksana', 'bay', 'rtu', 'nama_sinyal', 'jenis_sinyal', 'asdu_ioa', 'protokol',
+     'temuan', 'team_leader', 'mengetahui'].forEach(function (f) { payload[f] = field(f).value; });
+    if (!payload.tanggal) payload.tanggal = null;
+    return payload;
+  }
+
+  function simpan(selesai) {
+    if (menyimpan) return;
+    tampilError('');
+    menyimpan = true;
+    elStatus.textContent = 'Menyimpan…';
+    elStatus.className = 'small text-muted';
+    fetch(window.location.pathname, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify(kumpulkan(selesai))
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return {ok: false, error: 'Server menjawab HTTP ' + resp.status + ' — isian belum tersimpan.'};
+      });
+    }).then(function (j) {
+      menyimpan = false;
+      if (j.ok) {
+        kotor = false;
+        versi = j.versi;
+        if (selesai) { window.location.href = j.url; return; }
+        var jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
+        elStatus.textContent = (j.berubah ? 'Tersimpan ' : 'Tidak ada perubahan · ') + jam;
+        elStatus.className = 'small text-success fw-semibold';
+        return;
+      }
+      tampilError(j.error || 'Gagal menyimpan.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    }).catch(function () {
+      menyimpan = false;
+      tampilError('Tidak bisa menghubungi server — periksa koneksi, lalu tekan Simpan lagi. Isian Anda masih ada di layar.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    });
+  }
+  document.getElementById('btn-simpan').addEventListener('click', function () { simpan(false); });
+  document.getElementById('btn-selesai').addEventListener('click', function () { simpan(true); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); simpan(false); }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (kotor) { e.preventDefault(); e.returnValue = ''; }
+  });
+  perbarui();
+})();
+</script>
+{% endblock %}

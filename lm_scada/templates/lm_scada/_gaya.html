@@ -1,0 +1,134 @@
+{% comment %}
+Gaya bersama halaman LM SCADA: "kertas" formulir Lead Measure dengan warna,
+garis, dan pewarnaan bersyarat yang sama dengan draft Excel baku
+(lm_scada/aset/lm.xlsx) — LM BASIC (.lm-*) dan CORR LM (.clm-*).
+{% endcomment %}
+<style>
+  .lm-kertas { background: #fff; border: 1px solid #d0d5dd; border-radius: 6px; padding: 16px;
+               font-family: Arial, Helvetica, sans-serif; color: #1f2937; }
+  .lm-judul { background: #0b3c5d; color: #fff; font-weight: 700; font-size: 20px; text-align: center;
+              padding: 9px 10px; letter-spacing: .01em; }
+  .lm-sub { background: #00a2b9; color: #fff; font-size: 12px; text-align: center; padding: 3px 10px; }
+  .lm-sub.kiri { text-align: left; }
+
+  /* Identitas & kesimpulan */
+  table.lm-ident { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 12.5px; }
+  table.lm-ident td { border: 1px solid #9aa5b1; padding: 4px 8px; height: 26px; }
+  table.lm-ident td.lbl { background: #eaf6f9; color: #0b3c5d; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
+  table.lm-ident td.isi { background: #fffceb; font-size: 13px; }
+  table.lm-ident td.isi.tengah { text-align: center; }
+  table.lm-ident input, table.lm-ident select { width: 100%; border: 0; background: transparent; font: inherit; padding: 0; outline: none; }
+  table.lm-ident input:focus, table.lm-ident select:focus { box-shadow: inset 0 -2px 0 #f59e0b; }
+
+  .lm-kesimpulan { display: grid; grid-template-columns: 5fr 3fr 3fr; margin-top: 8px; border: 1px solid #9aa5b1; }
+  .lm-kesimpulan > div { text-align: center; }
+  .lm-kesimpulan .kp { color: #fff; font-weight: 700; font-size: 10.5px; padding: 2px; }
+  .lm-kesimpulan .kp.n { background: #0b3c5d; }
+  .lm-kesimpulan .kp.s { background: #15803d; }
+  .lm-kesimpulan .kp.t { background: #b91c1c; }
+  .lm-kesimpulan .kv { font-weight: 700; font-size: 15px; padding: 5px; border-top: 1px solid #9aa5b1; }
+  .lm-kesimpulan .kv + .kv, .lm-kesimpulan .kp + .kp { border-left: 1px solid #9aa5b1; }
+  .lm-kesimpulan .kv.angka { font-size: 17px; }
+  .lm-ks-siap { background: #c6efce; color: #006100; }
+  .lm-ks-tidak { background: #ffc7ce; color: #9c0006; }
+  .lm-ks-cek, .lm-ks-kosong { background: #ffeb9c; color: #7f6000; }
+
+  /* Tabel blok bay */
+  .lm-wrap { overflow: auto; margin-top: 10px; }
+  table.lm-form { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 11.5px; min-width: 900px; }
+  table.lm-form th, table.lm-form td { border-right: 1px solid #9aa5b1; border-bottom: 1px solid #9aa5b1;
+       padding: 2px 5px; vertical-align: middle; }
+  table.lm-form th:first-child, table.lm-form td:first-child { border-left: 1px solid #9aa5b1; }
+  table.lm-form thead th { background: #12304a; color: #fff; font-weight: 700; text-align: center; font-size: 11px;
+       position: sticky; z-index: 2; line-height: 1.25; }
+  table.lm-form thead tr:first-child th { top: 0; border-top: 1px solid #9aa5b1; }
+  table.lm-form thead tr:nth-child(2) th { top: var(--lm-kepala1, 22px); }
+  table.lm-form thead th.tsd { background: #1f6f8b; }
+  table.lm-form thead th.tm { background: #0e7c66; }
+  table.lm-form thead th.ktl { background: #7c4a03; }
+  table.lm-form tbody tr.awal td { border-top: 2px solid #334155; }
+  table.lm-form td.no { text-align: center; font-weight: 700; font-size: 14px; color: #0b3c5d; width: 44px; }
+  table.lm-form td.bay { background: #fffceb; text-align: center; font-weight: 700; font-size: 12.5px; width: 130px; }
+  table.lm-form td.lbl { font-size: 11px; white-space: nowrap; }
+  table.lm-form tbody.ganjil td.lbl { background: #f5fafc; }
+  table.lm-form tbody.genap td.lbl { background: #fff; }
+  table.lm-form td.meas { text-align: center; font-weight: 700; width: 46px; }
+  table.lm-form td.ktl-lbl { background: #d9dee3 !important; font-weight: 700; font-size: 11px; white-space: nowrap; color: #374151; }
+  table.lm-form td.ktl-ket { font-size: 11px; color: #374151; white-space: pre-line; }
+  table.lm-form td.mati { background: #e9ecef; }
+  table.lm-form td.pil { background: #fffceb; text-align: center; font-weight: 700; width: 66px; white-space: nowrap; }
+  table.lm-form td.ket { background: #fffceb; font-size: 11.5px; white-space: pre-line; vertical-align: top; width: 210px; }
+  .lm-v-Sesuai { background: #c6efce !important; color: #006100; }
+  .lm-v-Tidak { background: #ffc7ce !important; color: #9c0006; }
+  .lm-v-NA { background: #e5e7eb !important; color: #4b5563; }
+
+  /* Kaki: keterangan + tanda tangan */
+  .lm-kaki { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 24px; margin-top: 14px; font-size: 12px; }
+  .lm-kaki .catatan-kaki { grid-column: 1 / -1; font-size: 11.5px; color: #374151; }
+  .lm-kaki .catatan-kaki b { color: #1f2937; }
+  .lm-ttd-blok { display: flex; flex-direction: column; text-align: center; }
+  .lm-ttd-blok .nama { margin-top: auto; }
+  .lm-ttd-blok .nama.kosong { color: #6b7280; }
+  /* Ruang tanda tangan digital (devices/_ttd_gambar.html) */
+  .ttd-ruang { height: 74px; display: flex; align-items: center; justify-content: center; }
+  .ttd-ruang img { max-height: 70px; max-width: 100%; }
+  .ttd-tanpa-gambar { font-size: 10.5px; color: #15803d; font-style: italic; }
+  table.lm-pelaksana { border-collapse: collapse; width: 100%; max-width: 360px; margin-left: auto; font-size: 12px; }
+  table.lm-pelaksana th { background: #eaf6f9; color: #0b3c5d; text-align: center; border: 1px solid #9aa5b1; padding: 3px; }
+  table.lm-pelaksana td { border: 1px solid #9aa5b1; padding: 3px 8px; height: 24px; }
+  table.lm-pelaksana td.n { width: 34px; text-align: center; }
+  table.lm-pelaksana td.isi { background: #fffceb; }
+
+  /* CORR LM */
+  .clm-jenis { font-weight: 700; letter-spacing: .03em; }
+  .clm-jenis-TSD { background: #c2410c; }
+  .clm-jenis-TM { background: #0e7490; }
+  .clm-jenis-RC { background: #15803d; }
+  .clm-bagian { background: #12304a; color: #fff; font-weight: 700; font-size: 12.5px; padding: 4px 8px; }
+  .clm-penjelasan { background: #fff6cc; font-size: 11.5px; padding: 4px 8px; border: 1px solid #e5d58a; border-top: 0; }
+  .clm-capaian { display: grid; grid-template-columns: 3fr 1fr 1fr 1fr 1.4fr; border: 1px solid #9aa5b1; margin-top: 8px; }
+  .clm-capaian > div { text-align: center; }
+  .clm-capaian .kp { background: #0b3c5d; color: #fff; font-weight: 700; font-size: 10.5px; padding: 2px; }
+  .clm-capaian .kv { font-weight: 700; font-size: 16px; padding: 5px; border-top: 1px solid #9aa5b1; }
+  .clm-capaian .kv + .kv, .clm-capaian .kp + .kp { border-left: 1px solid #9aa5b1; }
+  .clm-capaian .kv.merah { background: #ffc7ce; color: #9c0006; }
+  table.clm-form { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 8px; min-width: 760px; }
+  table.clm-form th { background: #12304a; color: #fff; text-align: center; padding: 5px; border: 1px solid #9aa5b1; font-size: 11.5px; }
+  table.clm-form td { border: 1px solid #9aa5b1; padding: 4px 6px; vertical-align: middle; }
+  table.clm-form td.judul { background: #12304a; color: #fff; font-weight: 700; font-size: 12px; }
+  table.clm-form td.kode { text-align: center; font-weight: 700; color: #6b7280; width: 42px; }
+  table.clm-form td.std { font-size: 11.5px; }
+  table.clm-form td.isi { background: #fffceb; }
+  table.clm-form td.hasil { text-align: center; width: 150px; }
+  table.clm-form td.berlaku { text-align: center; font-size: 10.5px; width: 86px; white-space: nowrap; }
+  table.clm-form td.status { text-align: center; font-weight: 700; width: 64px; }
+  table.clm-form td.catatan { width: 180px; }
+  table.clm-form tr.redam td { background: #e9ecef !important; color: #a3abb3 !important; }
+  .clm-v-OK { background: #c6efce !important; color: #006100; }
+  .clm-v-NOK { background: #ffc7ce !important; color: #9c0006; }
+  .clm-v-NA { background: #e5e7eb !important; color: #4b5563; }
+  .clm-temuan { border: 1px solid #9aa5b1; min-height: 70px; padding: 6px 8px; font-size: 12.5px; white-space: pre-line; }
+  table.clm-ttd { border-collapse: collapse; width: 100%; table-layout: fixed; margin-top: 10px; font-size: 12px; }
+  table.clm-ttd th, table.clm-ttd td { border: 1px solid #9aa5b1; }
+  table.clm-ttd th { background: #eaf6f9; color: #0b3c5d; font-weight: 700; text-align: center; padding: 3px; }
+  table.clm-ttd tr.ruang td { height: 80px; vertical-align: middle; }
+  table.clm-ttd tr.nama td { padding: 3px 6px; font-size: 11px; }
+  @media (max-width: 767px) {
+    .lm-kaki { grid-template-columns: 1fr 1fr; }
+    .lm-kaki table.lm-pelaksana { grid-column: 1 / -1; }
+    .lm-judul { font-size: 16px; }
+  }
+</style>
+<script>
+// Baris kepala kedua menempel tepat di bawah baris pertama, berapa pun tingginya.
+document.addEventListener('DOMContentLoaded', function () {
+  function atur() {
+    document.querySelectorAll('table.lm-form').forEach(function (tb) {
+      var tr = tb.tHead && tb.tHead.rows[0];
+      if (tr) tb.style.setProperty('--lm-kepala1', tr.offsetHeight + 'px');
+    });
+  }
+  atur();
+  window.addEventListener('resize', atur);
+});
+</script>

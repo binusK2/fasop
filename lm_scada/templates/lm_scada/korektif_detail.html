@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load lm_scada %}
+{% block title %}Corrective LM {{ k.judul_pendek }} · {{ lm.nama_gi }} — LM SCADA{% endblock %}
+
+{% block content %}
+{% include 'lm_scada/_gaya.html' %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div style="min-width:0;">
+    <a href="{% url 'lm_detail' lm.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }} · {{ lm.nama_gi }}</a>
+    <h4 class="mb-0 fw-semibold mt-1">
+      <span class="badge clm-jenis clm-jenis-{{ k.jenis_sinyal }} align-middle">{{ k.jenis_sinyal }}</span>
+      Corrective LM {{ k.bay }}
+    </h4>
+    <div class="small text-muted">{{ k.nama_sinyal|default:"—" }} · capaian {{ r.capaian }}%</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if bisa_ubah %}
+    <a href="{% url 'lm_korektif_ubah' k.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi Formulir</a>
+    {% endif %}
+    <a href="{% url 'lm_korektif_pdf' k.pk %}" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+    <a href="{% url 'lm_korektif_ekspor' k.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+    {% if bisa_hapus %}
+    <form method="post" action="{% url 'lm_korektif_hapus' k.pk %}" class="d-inline"
+          onsubmit="return confirmSubmit(this, 'Hapus Corrective LM ini? Administrator masih bisa memulihkannya dari Admin.')">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if lm.terkunci %}
+<div class="alert alert-success py-2 small d-flex align-items-center gap-2" style="max-width:1100px;">
+  <i class="bi bi-lock-fill"></i>
+  <span>Lead Measure induknya sudah ditandatangani ({{ lm.label_status_ttd }}), jadi formulir ini terkunci.</span>
+</div>
+{% endif %}
+<div class="lm-kertas" style="max-width:1100px;">
+  {% include 'lm_scada/_clm_kertas.html' %}
+</div>
+{% endblock %}

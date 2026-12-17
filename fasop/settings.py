@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'up2bmakassar',
     'kwh_meter',
     'p2p',
+    'lm_scada',
 ]
 
 MIDDLEWARE = [

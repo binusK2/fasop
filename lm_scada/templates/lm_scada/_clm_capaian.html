@@ -1,0 +1,9 @@
+{% comment %}Baris ringkasan ITEM/OK/NOK/BELUM/CAPAIAN. Butuh: r.{% endcomment %}
+<div class="clm-capaian">
+  <div class="kp">ITEM</div><div class="kp">OK</div><div class="kp">NOK</div><div class="kp">BELUM</div><div class="kp">CAPAIAN</div>
+  <div class="kv" id="clm-item">{{ r.item }}</div>
+  <div class="kv" id="clm-ok">{{ r.ok }}</div>
+  <div class="kv {% if r.nok %}merah{% endif %}" id="clm-nok">{{ r.nok }}</div>
+  <div class="kv" id="clm-belum">{{ r.belum }}</div>
+  <div class="kv" id="clm-capaian">{{ r.capaian }}%</div>
+</div>

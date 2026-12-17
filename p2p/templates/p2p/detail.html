@@ -16,6 +16,7 @@
     <a href="{% url 'p2p_ubah' p.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Ubah Data P2P</a>
     {% endif %}
     {% if lembar %}
+    <a href="{% url 'p2p_pdf' p.pk %}" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF Semua Lembar</a>
     <a href="{% url 'p2p_ekspor' p.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel Semua Lembar</a>
     {% endif %}
     {% if bisa_hapus %}
@@ -28,6 +29,13 @@
   </div>
 </div>
 
+{% if p.terkunci %}
+<div class="alert alert-success py-2 small d-flex align-items-center gap-2">
+  <i class="bi bi-lock-fill"></i>
+  <span>P2P ini sudah ditandatangani Pengawas UP2B Sistem Makassar, jadi data P2P dan semua lembarnya terkunci.
+  Untuk mengubahnya, TTD dibatalkan dulu lewat kartu <b>Tanda tangan formulir</b>.</span>
+</div>
+{% endif %}
 <div class="row g-3 mb-3">
   <div class="col-lg-8">
     <div class="card border-0 shadow-sm h-100">
@@ -79,6 +87,7 @@
                 {% if bisa_ubah %}
                 <a href="{% url 'p2p_lembar_ubah' l.pk %}" class="btn btn-warning btn-sm py-0"><i class="bi bi-pencil-square me-1"></i>Isi</a>
                 {% endif %}
+                <a href="{% url 'p2p_lembar_pdf' l.pk %}" class="btn btn-outline-danger btn-sm py-0" title="PDF lembar ini" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i></a>
                 <a href="{% url 'p2p_lembar_ekspor' l.pk %}" class="btn btn-outline-success btn-sm py-0" title="Excel lembar ini"><i class="bi bi-file-earmark-excel"></i></a>
               </td>
             </tr>
@@ -93,16 +102,49 @@
   </div>
 
   <div class="col-lg-4">
-    <div class="card border-0 shadow-sm mb-3">
-      <div class="card-header bg-white fw-semibold small">Tanda tangan formulir</div>
+    <div class="card border-0 shadow-sm mb-3" id="kartu-ttd">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold small">Tanda tangan formulir</span>
+        {% include 'p2p/_status_ttd.html' %}
+      </div>
       <div class="card-body py-2">
-        {% for peran, instansi, nama in p.tanda_tangan %}
-        <div class="d-flex justify-content-between small py-1 {% if not forloop.last %}border-bottom{% endif %}">
-          <span class="text-muted">{{ peran }}</span>
-          <span class="text-end"><span class="fw-semibold">{{ nama|default:"—" }}</span><br>
-            <span class="text-muted" style="font-size:11px;">{{ instansi|default:"—" }}</span></span>
+        {% for t in p.kolom_ttd %}
+        <div class="d-flex justify-content-between align-items-start gap-2 small py-2 {% if not forloop.last %}border-bottom{% endif %}">
+          <span class="text-muted">{{ t.peran }}
+            {% if t.slot %}<br><span class="badge text-bg-light border fw-normal" style="font-size:10px;">TTD digital</span>{% endif %}</span>
+          <span class="text-end"><span class="fw-semibold">{{ t.nama|default:"—" }}</span><br>
+            <span class="text-muted" style="font-size:11px;">{{ t.instansi|default:"—" }}</span>
+            {% if t.slot %}
+              {% if t.slot.ada %}
+              <br><span class="text-success" style="font-size:11px;"><i class="bi bi-check-circle-fill me-1"></i>Ditandatangani {{ t.slot.waktu|date:"d M Y H:i" }}</span>
+              {% if izin_ttd.batal %}
+              <form method="post" action="{% url 'p2p_ttd_batal' p.pk %}" class="mt-1"
+                    onsubmit="return confirmSubmit(this, 'Batalkan TTD Pengawas UP2B {{ t.slot.nama|escapejs }}? P2P dan lembarnya bisa diubah lagi.')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Batalkan TTD</button>
+              </form>
+              {% endif %}
+              {% elif izin_ttd.ttd %}
+              <form method="post" action="{% url 'p2p_ttd' p.pk %}" class="mt-1"
+                    onsubmit="return confirmSubmit(this, 'Tandatangani {{ p.nomor|escapejs }} sebagai Pengawas UP2B Sistem Makassar atas nama Anda? Data P2P dan semua lembarnya akan terkunci sampai TTD dibatalkan.')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-sm py-0"><i class="bi bi-pen me-1"></i>Tandatangani</button>
+              </form>
+              {% else %}
+              <br><span class="text-muted" style="font-size:11px;">Belum ditandatangani</span>
+              {% endif %}
+            {% endif %}
+          </span>
         </div>
         {% endfor %}
+        {% if izin_ttd.ttd and not punya_ttd_profil %}
+        <div class="alert alert-warning py-1 px-2 mb-1 mt-1" style="font-size:12px;">
+          Gambar tanda tangan Anda belum ada. Unggah dulu di <a href="{% url 'profile_view' %}">halaman Profil</a>.
+        </div>
+        {% endif %}
+        {% if izin_ttd.ttd %}
+        <div class="form-text mt-1">Yang menandatangani tercatat sebagai Pengawas UP2B Sistem Makassar di semua lembar, menggantikan nama yang diketik.</div>
+        {% endif %}
       </div>
     </div>
 
