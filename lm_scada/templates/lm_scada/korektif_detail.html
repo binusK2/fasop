@@ -1,27 +1,31 @@
 {% extends 'base.html' %}
 {% load lm_scada %}
-{% block title %}Corrective LM {{ k.judul_pendek }} · {{ lm.nama_gi }} — LM SCADA{% endblock %}
+{% block title %}{{ k.nomor }} · {{ k.nama_gi }} — LM SCADA{% endblock %}
 
 {% block content %}
 {% include 'lm_scada/_gaya.html' %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div style="min-width:0;">
-    <a href="{% url 'lm_detail' lm.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }} · {{ lm.nama_gi }}</a>
+    <a href="{% url 'lm_list' %}?jenis=korektif" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> LM SCADA · Corrective LM</a>
     <h4 class="mb-0 fw-semibold mt-1">
       <span class="badge clm-jenis clm-jenis-{{ k.jenis_sinyal }} align-middle">{{ k.jenis_sinyal }}</span>
-      Corrective LM {{ k.bay }}
+      {{ k.nama_gi }}{% if k.bay %} · {{ k.bay }}{% endif %}
     </h4>
-    <div class="small text-muted">{{ k.nama_sinyal|default:"—" }} · capaian {{ r.capaian }}%</div>
+    <div class="small text-muted">
+      <span class="font-monospace">{{ k.nomor }}</span> · {{ k.tanggal|date:"d M Y" }} · {{ k.nama_sinyal|default:"—" }} · capaian {{ r.capaian }}%
+      · {% include 'lm_scada/_status_ttd.html' with dok=k %}
+    </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if bisa_ubah %}
     <a href="{% url 'lm_korektif_ubah' k.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi Formulir</a>
+    <a href="{% url 'lm_korektif_data' k.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Ubah Data</a>
     {% endif %}
     <a href="{% url 'lm_korektif_pdf' k.pk %}" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
     <a href="{% url 'lm_korektif_ekspor' k.pk %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
     {% if bisa_hapus %}
     <form method="post" action="{% url 'lm_korektif_hapus' k.pk %}" class="d-inline"
-          onsubmit="return confirmSubmit(this, 'Hapus Corrective LM ini? Administrator masih bisa memulihkannya dari Admin.')">
+          onsubmit="return confirmSubmit(this, 'Hapus {{ k.nomor }}? Administrator masih bisa memulihkannya dari Admin.')">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
     </form>
@@ -29,13 +33,38 @@
   </div>
 </div>
 
-{% if lm.terkunci %}
+{% if k.terkunci %}
 <div class="alert alert-success py-2 small d-flex align-items-center gap-2" style="max-width:1100px;">
   <i class="bi bi-lock-fill"></i>
-  <span>Lead Measure induknya sudah ditandatangani ({{ lm.label_status_ttd }}), jadi formulir ini terkunci.</span>
+  <span>Corrective LM ini sudah ditandatangani, jadi isinya terkunci.
+  Untuk mengubahnya, TTD dibatalkan dulu lewat kartu <b>Tanda tangan digital</b>.</span>
 </div>
 {% endif %}
-<div class="lm-kertas" style="max-width:1100px;">
+<div class="lm-kertas mb-3" style="max-width:1100px;">
   {% include 'lm_scada/_clm_kertas.html' %}
+</div>
+
+<div class="row g-3" style="max-width:1124px;">
+  <div class="col-lg-6">
+    {% include 'lm_scada/_kartu_ttd.html' with dok=k %}
+  </div>
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold small"><i class="bi bi-link-45deg me-1"></i>Asal penelusuran</div>
+      <div class="card-body small">
+        {% with asal=k.lm_asal %}
+        {% if asal %}
+        Menelusuri isian "Tidak" di LM BASIC
+        <a href="{% url 'lm_detail' asal.pk %}" class="fw-semibold">{{ asal.nomor }}</a>
+        ({{ asal.nama_gi }}, {{ asal.tanggal|date:"d M Y" }}).
+        {% elif k.lm_id %}
+        <span class="text-muted">LM BASIC asal penelusurannya sudah dihapus.</span>
+        {% else %}
+        <span class="text-muted">Dibuat langsung, tidak merujuk LM BASIC mana pun.</span>
+        {% endif %}
+        {% endwith %}
+      </div>
+    </div>
+  </div>
 </div>
 {% endblock %}

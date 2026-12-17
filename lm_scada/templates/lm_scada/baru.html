@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}LM Baru — LM SCADA{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'lm_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> LM SCADA</a>
+  <h4 class="mb-0 fw-semibold mt-1">LM Baru</h4>
+  <small class="text-muted">Pilih formulir yang akan dibuat. Keduanya dokumen terpisah: punya nomor, tanda tangan, Excel, dan PDF sendiri.</small>
+</div>
+
+<div class="row g-3" style="max-width:980px;">
+  <div class="col-md-6">
+    <a href="{% url 'lm_baru_basic' %}" class="card border-0 shadow-sm h-100 text-decoration-none lm-pilih">
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="lm-pilih-ikon" style="background:#0b3a5b;"><i class="bi bi-grid-3x3-gap"></i></span>
+          <div>
+            <div class="fw-semibold text-body">LM BASIC</div>
+            <div class="small text-muted font-monospace">LM-YYYYMM-XXXX</div>
+          </div>
+        </div>
+        <p class="small text-body-secondary mb-2">Form pengecekan kesiapan bay SCADA satu gardu induk: Validitas TSD, Akurasi TM, dan Rekaman Kontrol PMT untuk setiap bay (Equipment → Panel → RCC).</p>
+        <ul class="small text-muted mb-3 ps-3">
+          <li>Satu formulir untuk banyak bay</li>
+          <li>Kesimpulan SIAP / ADA KETIDAKSESUAIAN dihitung otomatis</li>
+        </ul>
+        <span class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat LM BASIC</span>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-6">
+    <a href="{% url 'lm_korektif_baru' %}" class="card border-0 shadow-sm h-100 text-decoration-none lm-pilih">
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="lm-pilih-ikon" style="background:#c2410c;"><i class="bi bi-wrench-adjustable"></i></span>
+          <div>
+            <div class="fw-semibold text-body">Corrective LM</div>
+            <div class="small text-muted font-monospace">CLM-YYYYMM-XXXX</div>
+          </div>
+        </div>
+        <p class="small text-body-secondary mb-2">Form penelusuran end-to-end satu sinyal (TSD / TM / RC): database RTU, wiring panel RTU, CRP &amp; aux, sampai uji fungsi di Master Station.</p>
+        <ul class="small text-muted mb-3 ps-3">
+          <li>Satu formulir untuk satu sinyal</li>
+          <li>Dari isian "Tidak" di LM BASIC, pakai tombol <b>Telusuri</b> supaya data sinyalnya terisi sendiri</li>
+        </ul>
+        <span class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat Corrective LM</span>
+      </div>
+    </a>
+  </div>
+</div>
+
+<style>
+  .lm-pilih { transition: box-shadow .15s, transform .15s; border: 1px solid transparent !important; }
+  .lm-pilih:hover { box-shadow: 0 .5rem 1rem rgba(15, 23, 42, .12) !important; border-color: #f59e0b !important; }
+  .lm-pilih-ikon { width: 38px; height: 38px; border-radius: 9px; color: #fff; display: inline-flex;
+                   align-items: center; justify-content: center; font-size: 18px; flex: none; }
+</style>
+{% endblock %}

@@ -211,12 +211,12 @@ def _tulis_engineer(ws, geser, lm):
 
 # ── CORR LM ──────────────────────────────────────────────────────────────────
 
-def tulis_korektif(wb, tpl, lm, k, nama_sheet):
+def tulis_korektif(wb, tpl, k, nama_sheet):
     ws = wb.copy_worksheet(tpl)
     ws.title = nama_sheet
     nilai = {
-        'C4': lm.area, 'G4': k.tanggal,
-        'C5': lm.nama_gi, 'G5': k.pelaksana,
+        'C4': k.area, 'G4': k.tanggal,
+        'C5': k.nama_gi, 'G5': k.pelaksana,
         'C6': k.bay, 'G6': k.rtu,
         'C7': k.nama_sinyal, 'G7': k.jenis_sinyal,
         'C8': k.asdu_ioa, 'G8': k.protokol,
@@ -235,24 +235,13 @@ def tulis_korektif(wb, tpl, lm, k, nama_sheet):
     ws['A50'] = _nama_ttd('Nama / Tanggal :', k.pelaksana)
     ws['C50'] = _nama_ttd('Nama / Tanggal :', k.team_leader)
     mengetahui = k.nama_mengetahui
-    if lm.ttd_am_at:
-        mengetahui = f'{mengetahui} / {timezone.localtime(lm.ttd_am_at):%d-%m-%Y}'
+    if k.ttd_am_at:
+        mengetahui = f'{mengetahui} / {timezone.localtime(k.ttd_am_at):%d-%m-%Y}'
     ws['E50'] = _nama_ttd('Nama / Tanggal :', mengetahui)
     _salin_halaman(tpl, ws)
     _salin_aturan(tpl, ws)
     ws.print_area = tpl.print_area.split('!')[-1].replace('$', '') if tpl.print_area else 'A1:G50'
     return ws
-
-
-def _nama_sheet(dasar, terpakai):
-    bersih = ''.join(ch for ch in dasar if ch not in '[]:*?/\\').strip()[:31] or 'CORR LM'
-    nama, i = bersih, 2
-    while nama.lower() in terpakai:
-        akhiran = f' ({i})'
-        nama = bersih[:31 - len(akhiran)] + akhiran
-        i += 1
-    terpakai.add(nama.lower())
-    return nama
 
 
 def _simpan(wb):
@@ -261,28 +250,23 @@ def _simpan(wb):
     return buf.getvalue()
 
 
-def tulis_excel(lm, korektif):
-    """Workbook LM: sheet LM BASIC + satu sheet CORR per corrective."""
+def tulis_excel(lm):
+    """Formulir LM BASIC saja — Corrective LM punya berkas sendiri."""
     wb = openpyxl.load_workbook(ASET)
     tpl_lm, tpl_k = wb[SHEET_LM], wb[SHEET_KOREKTIF]
     ws_lm = tulis_lm(wb, tpl_lm, lm)
-    terpakai = {SHEET_LM.lower()}
-    for i, k in enumerate(korektif, 1):
-        dasar = f'CORR {i} {k.bay or k.nama_sinyal}'.strip()
-        tulis_korektif(wb, tpl_k, lm, k, _nama_sheet(dasar, terpakai))
     wb.remove(tpl_lm)
     wb.remove(tpl_k)
     ws_lm.title = SHEET_LM
-    wb.move_sheet(ws_lm, offset=-wb.index(ws_lm))
     wb.active = 0
     return _simpan(wb)
 
 
 def tulis_excel_korektif(k):
-    """Satu formulir CORR LM saja."""
+    """Satu formulir CORR LM."""
     wb = openpyxl.load_workbook(ASET)
     tpl_lm, tpl_k = wb[SHEET_LM], wb[SHEET_KOREKTIF]
-    tulis_korektif(wb, tpl_k, k.lm, k, SHEET_KOREKTIF + ' ')
+    tulis_korektif(wb, tpl_k, k, SHEET_KOREKTIF + ' ')
     wb.remove(tpl_lm)
     wb.remove(tpl_k)
     wb.worksheets[0].title = SHEET_KOREKTIF

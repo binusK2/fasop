@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load lm_scada %}
-{% block title %}Isi Corrective LM · {{ lm.nama_gi }} — LM SCADA{% endblock %}
+{% block title %}Isi {{ k.nomor }} · {{ k.nama_gi }} — LM SCADA{% endblock %}
 
 {% block content %}
 {% include 'lm_scada/_gaya.html' %}
@@ -23,7 +23,7 @@
 
 <div class="lm-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
   <div style="min-width:0;">
-    <a href="{% url 'lm_korektif_detail' k.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }} · {{ lm.nama_gi }}</a>
+    <a href="{% url 'lm_korektif_detail' k.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ k.nomor }} · {{ k.nama_gi }}</a>
     <h5 class="mb-0 fw-semibold">Isi Corrective LM</h5>
   </div>
   <div class="d-flex flex-wrap align-items-center gap-2">
@@ -38,14 +38,14 @@
 <div class="lm-kertas" style="max-width:1100px;" id="clm-kertas">
   {% include 'lm_scada/_clm_judul.html' %}
   <table class="lm-ident" style="margin-top:0;">
-    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ lm.area }}</td>
+    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ k.area }}</td>
         <td class="lbl" style="width:17%;">Tanggal</td>
         <td class="isi"><input type="date" data-f="tanggal" value="{{ k.tanggal|date:'Y-m-d' }}"></td></tr>
-    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ lm.nama_gi }}</td>
+    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ k.nama_gi }}</td>
         <td class="lbl">Pelaksana</td><td class="isi"><input type="text" data-f="pelaksana" maxlength="100" value="{{ k.pelaksana }}"></td></tr>
     <tr><td class="lbl">Bay / Peralatan</td>
         <td class="isi"><input type="text" data-f="bay" maxlength="100" list="lm-daftar-bay" value="{{ k.bay }}">
-          <datalist id="lm-daftar-bay">{% for n in lm.nama_bay %}<option value="{{ n }}">{% endfor %}</datalist></td>
+          <datalist id="lm-daftar-bay">{% for n in daftar_bay %}<option value="{{ n }}">{% endfor %}</datalist></td>
         <td class="lbl">RTU / Gateway SAS</td><td class="isi"><input type="text" data-f="rtu" maxlength="100" value="{{ k.rtu }}"></td></tr>
     <tr><td class="lbl">Nama Sinyal / Point</td><td class="isi"><input type="text" data-f="nama_sinyal" maxlength="150" value="{{ k.nama_sinyal }}"></td>
         <td class="lbl">Jenis Sinyal</td>

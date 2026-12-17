@@ -1,17 +1,22 @@
-"""LM SCADA — Lead Measure (LM BASIC) per gardu induk + Corrective LM per sinyal.
+"""LM SCADA — dua formulir mandiri: LM BASIC per gardu induk dan Corrective LM per sinyal.
+
+Saat membuat LM baru pengguna memilih jenisnya (``lm_baru``); sesudah itu
+keduanya punya nomor, gardu induk, TTD, Excel, dan PDF sendiri. Corrective LM
+boleh merujuk LM BASIC asal penelusurannya (tombol "Telusuri" di isian "Tidak"),
+tapi rujukan itu tidak mengikat apa pun.
 
 Aturan formulir (sel, item periksa, kesimpulan, validasi) hidup di
 lm_scada/formulir.py dan format Excel di lm_scada/ekspor.py; view di sini hanya
 menjaga akses, membaca request, dan memilih template.
 
 Akses (sama dengan Point to Point SCADA):
-- lihat, ekspor Excel                     → semua yang login
-- buat LM, isi LM BASIC, corrective       → can_edit (Teknisi, AM, superuser)
-- hapus LM / corrective                   → can_soft_delete (Teknisi, superuser),
-  soft delete — dipulihkan dari Admin → Lead Measure SCADA.
+- lihat, ekspor Excel & PDF               → semua yang login
+- buat & isi kedua formulir               → can_edit (Teknisi, AM, superuser)
+- hapus                                   → can_soft_delete (Teknisi, superuser),
+  soft delete — dipulihkan dari Admin.
 - TTD Engineer UP2B → Teknisi (+superuser); TTD AM → Asisten Manager (+superuser),
-  hanya setelah Engineer (devices/ttd.py). Selama ada TTD, LM dan semua
-  corrective-nya terkunci: ubah, isi, tambah, dan hapus ditolak sampai TTD dibatalkan.
+  hanya setelah Engineer (devices/ttd.py). TTD berlaku per formulir: selama ada
+  TTD, formulir itu terkunci — ubah, isi, dan hapus ditolak sampai TTD dibatalkan.
 """
 import json
 import re
@@ -22,12 +27,12 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.http import content_disposition_header
+from django.utils.http import content_disposition_header, urlencode
 from django.views.decorators.http import require_POST
 
 from auditlog.models import AuditLog
@@ -35,15 +40,20 @@ from auditlog.utils import log_action
 from devices import ttd
 from devices.permissions import (can_edit, can_soft_delete, require_can_edit,
                                  require_can_soft_delete)
+from fasop.hashids_helper import decode, encode
 from fasop.pdf import respons_pdf
 
 from . import ekspor, formulir
-from .forms import KorektifBaruForm, LeadMeasureForm
+from .forms import KorektifForm, LeadMeasureForm
 from .models import CorrectiveLM, LeadMeasure
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-PESAN_TERKUNCI = ('Lead Measure ini sudah ditandatangani, jadi isinya terkunci. Batalkan TTD-nya dulu '
-                  'di halaman Lead Measure untuk mengubahnya.')
+GAMBAR_TTD = ('ttd_engineer_gambar', 'ttd_am_gambar')
+
+
+def _pesan_terkunci(obj):
+    return (f'{obj.JENIS_DOK} ini sudah ditandatangani, jadi isinya terkunci. Batalkan TTD-nya dulu '
+            f'di halaman formulir ini untuk mengubahnya.')
 
 
 def _lm(pk):
@@ -51,12 +61,13 @@ def _lm(pk):
 
 
 def _korektif(pk):
-    return get_object_or_404(CorrectiveLM.objects.select_related('lm', 'lm__lokasi'),
-                             pk=pk, is_deleted=False, lm__is_deleted=False)
+    return get_object_or_404(CorrectiveLM.objects.select_related('lokasi', 'lm'), pk=pk, is_deleted=False)
 
 
-def _korektif_aktif(lm):
-    return list(lm.korektif.filter(is_deleted=False).select_related('updated_by'))
+def _korektif_terkait(lm):
+    """Corrective LM yang menelusuri LM BASIC ini (rujukan saja, bukan bagiannya)."""
+    return list(lm.korektif.filter(is_deleted=False).defer(*GAMBAR_TTD)
+                .select_related('updated_by').order_by('tanggal', 'id'))
 
 
 def _nama_user(user):
@@ -68,7 +79,7 @@ def _nama_user(user):
 def _log(request, aksi, obj, detail=''):
     if isinstance(obj, CorrectiveLM):
         log_action(request, aksi, 'lm_scada', 'CorrectiveLM', obj.pk,
-                   f'{obj.lm.nomor} — {obj.judul_pendek}', detail)
+                   f'{obj.nomor} — {obj.nama_gi} — {obj.judul_pendek}', detail)
     else:
         log_action(request, aksi, 'lm_scada', 'LeadMeasure', obj.pk, f'{obj.nomor} — {obj.nama_gi}', detail)
 
@@ -80,6 +91,12 @@ def _teks_lm(r):
 
 def _teks_korektif(r):
     return f'{r["item"]} item — {r["ok"]} OK, {r["nok"]} NOK, {r["belum"]} belum ({r["capaian"]}%)'
+
+
+def _teks_ringkas(obj):
+    if isinstance(obj, CorrectiveLM):
+        return _teks_korektif(obj.ringkas())
+    return _teks_lm(obj.ringkas())
 
 
 def _baca_json(request):
@@ -109,57 +126,76 @@ def _respons_excel(isi, nama):
     return resp
 
 
-def _nama_berkas(lm, akhiran='', ext='xlsx'):
-    dasar = re.sub(r'[^\w\- ]+', '', f'LM {lm.nama_gi} {akhiran}').strip()
-    return f'{re.sub(r" +", " ", dasar)[:80]} {lm.tanggal:%Y-%m-%d}.{ext}'
+def _nama_berkas(obj, akhiran='', ext='xlsx'):
+    awal = f'CLM {obj.nama_gi} {obj.judul_pendek}' if isinstance(obj, CorrectiveLM) else f'LM {obj.nama_gi}'
+    dasar = re.sub(r'[^\w\- ]+', '', f'{awal} {akhiran}').strip()
+    return f'{re.sub(r" +", " ", dasar)[:80]} {obj.tanggal:%Y-%m-%d}.{ext}'
 
 
-def _terkunci_json():
-    return JsonResponse({'ok': False, 'terkunci': True, 'error': PESAN_TERKUNCI}, status=409)
+def _terkunci_json(obj):
+    return JsonResponse({'ok': False, 'terkunci': True, 'error': _pesan_terkunci(obj)}, status=409)
 
 
-def _tolak_terkunci(request, lm, ke=None):
-    """Halaman ubah dibuka padahal LM terkunci → kembali ke halaman lihat."""
-    messages.warning(request, PESAN_TERKUNCI)
-    return redirect(ke or reverse('lm_detail', kwargs={'pk': lm.pk}))
+def _tolak_terkunci(request, obj):
+    """Halaman ubah dibuka padahal formulirnya terkunci → kembali ke halaman lihat."""
+    messages.warning(request, _pesan_terkunci(obj))
+    return redirect(obj.get_absolute_url())
 
 
-def _izin_ttd(user, lm):
-    """Tombol TTD/batal mana yang boleh tampil & dipakai user ini."""
-    ada_bay = bool(lm.nama_bay)
+def _izin_ttd(user, obj):
+    """Tombol TTD/batal mana yang boleh tampil & dipakai user ini (LM BASIC maupun Corrective LM)."""
     return {
-        'ttd_engineer': (ttd.bisa_ttd(user, 'engineer') and not lm.ttd_engineer_at and not lm.ttd_am_at
-                         and ada_bay),
-        'ttd_am': ttd.bisa_ttd(user, 'am') and bool(lm.ttd_engineer_at) and not lm.ttd_am_at,
-        'batal_am': bool(lm.ttd_am_at) and (user.is_superuser or user.pk == lm.ttd_am_id),
+        'ttd_engineer': (ttd.bisa_ttd(user, 'engineer') and not obj.ttd_engineer_at and not obj.ttd_am_at
+                         and obj.siap_ttd),
+        'ttd_am': ttd.bisa_ttd(user, 'am') and bool(obj.ttd_engineer_at) and not obj.ttd_am_at,
+        'batal_am': bool(obj.ttd_am_at) and (user.is_superuser or user.pk == obj.ttd_am_id),
         # Engineer membatalkan miliknya; AM boleh mengembalikannya untuk diperbaiki.
-        'batal_engineer': (bool(lm.ttd_engineer_at) and not lm.ttd_am_at and
-                           (user.is_superuser or user.pk == lm.ttd_engineer_id or ttd.bisa_ttd(user, 'am'))),
+        'batal_engineer': (bool(obj.ttd_engineer_at) and not obj.ttd_am_at and
+                           (user.is_superuser or user.pk == obj.ttd_engineer_id or ttd.bisa_ttd(user, 'am'))),
     }
+
+
+def _konteks_ttd(request, obj, url_ttd, url_batal):
+    """Isi kartu tanda tangan (_kartu_ttd.html)."""
+    return {'izin_ttd': _izin_ttd(request.user, obj), 'punya_ttd_profil': _punya_ttd_profil(request.user),
+            'url_ttd': url_ttd, 'url_batal': url_batal}
 
 
 # ── Lead Measure ─────────────────────────────────────────────────────────────
 
+JENIS_DAFTAR = ('basic', 'korektif')
+
+
 @login_required
 def lm_list(request):
+    """Dua tab: LM BASIC dan Corrective LM — dua formulir, dua daftar."""
     q = request.GET.get('q', '').strip()
-    qs = (LeadMeasure.objects.filter(is_deleted=False)
-          .defer('ttd_engineer_gambar', 'ttd_am_gambar')
-          .select_related('lokasi', 'updated_by')
-          .annotate(n_korektif=Count('korektif', filter=Q(korektif__is_deleted=False)))
-          .order_by('-tanggal', '-id'))
+    jenis = request.GET.get('jenis')
+    if jenis not in JENIS_DAFTAR:
+        jenis = 'basic'
+    lm_qs = LeadMeasure.objects.filter(is_deleted=False)
+    k_qs = CorrectiveLM.objects.filter(is_deleted=False)
     if q:
-        # Lewat subquery, bukan join: join ke korektif di sini ikut menggandakan hitungan n_korektif.
-        cocok = (CorrectiveLM.objects.filter(is_deleted=False)
-                 .filter(Q(bay__icontains=q) | Q(nama_sinyal__icontains=q)).values('lm_id'))
-        qs = qs.filter(Q(nomor__icontains=q) | Q(nama_gi__icontains=q) | Q(lokasi__nama__icontains=q) |
-                       Q(area__icontains=q) | Q(pk__in=cocok))
+        lm_qs = lm_qs.filter(Q(nomor__icontains=q) | Q(nama_gi__icontains=q) | Q(lokasi__nama__icontains=q) |
+                             Q(area__icontains=q))
+        k_qs = k_qs.filter(Q(nomor__icontains=q) | Q(nama_gi__icontains=q) | Q(lokasi__nama__icontains=q) |
+                           Q(area__icontains=q) | Q(bay__icontains=q) | Q(nama_sinyal__icontains=q) |
+                           Q(lm__nomor__icontains=q))
+    jumlah = {'basic': lm_qs.count(), 'korektif': k_qs.count()}
+    if jenis == 'basic':
+        qs = (lm_qs.defer(*GAMBAR_TTD).select_related('lokasi', 'updated_by')
+              .annotate(n_korektif=Count('korektif', filter=Q(korektif__is_deleted=False)))
+              .order_by('-tanggal', '-id'))
+    else:
+        qs = k_qs.defer(*GAMBAR_TTD).select_related('lokasi', 'updated_by', 'lm').order_by('-tanggal', '-id')
     halaman = Paginator(qs, 30).get_page(request.GET.get('hal'))
-    for lm in halaman.object_list:
-        lm.r = lm.ringkas()
+    for obj in halaman.object_list:
+        obj.r = obj.ringkas()
     return render(request, 'lm_scada/list.html', {
         'halaman': halaman,
         'q': q,
+        'jenis': jenis,
+        'jumlah': jumlah,
         'bisa_ubah': can_edit(request.user),
     })
 
@@ -167,6 +203,13 @@ def lm_list(request):
 @login_required
 @require_can_edit
 def lm_baru(request):
+    """Pilih jenis formulir: LM BASIC atau Corrective LM."""
+    return render(request, 'lm_scada/baru.html')
+
+
+@login_required
+@require_can_edit
+def lm_baru_basic(request):
     form = LeadMeasureForm(request.POST or None, buat=True, initial={'tanggal': timezone.localdate()})
     if request.method == 'POST' and form.is_valid():
         bay = form.cleaned_data['daftar_bay']
@@ -178,7 +221,7 @@ def lm_baru(request):
         _log(request, AuditLog.CREATE, lm, f'{len(bay)} bay: ' + ', '.join(bay) if bay else 'Tanpa bay')
         messages.success(request, f'{lm.nomor} dibuat untuk {lm.nama_gi}. Isi formulir LM BASIC-nya di bawah ini.')
         return redirect('lm_isian', pk=lm.pk)
-    return render(request, 'lm_scada/form.html', {'form': form, 'judul': 'Lead Measure Baru'})
+    return render(request, 'lm_scada/form.html', {'form': form, 'judul': 'LM BASIC Baru'})
 
 
 def _punya_ttd_profil(user):
@@ -188,27 +231,37 @@ def _punya_ttd_profil(user):
         return False
 
 
+def _kunci_sinyal(bay, sinyal):
+    return (bay or '').strip().lower(), (sinyal or '').strip().lower()
+
+
 @login_required
 def lm_detail(request, pk):
     lm = _lm(pk)
-    korektif = _korektif_aktif(lm)
+    korektif = _korektif_terkait(lm)
     for k in korektif:
         k.r = k.ringkas()
     data = lm.data or formulir.data_lm_kosong()
     bay = [b for b in data.get('bay') or [] if b.get('bay')]
-    form_k = KorektifBaruForm(initial={'jenis_sinyal': 'TSD'})
+    # Tiap isian "Tidak": Corrective LM yang sudah menelusurinya, atau tautan membuat yang baru
+    # dengan gardu induk, bay, sinyal, dan jenisnya sudah terisi.
+    sudah = {_kunci_sinyal(k.bay, k.nama_sinyal): k for k in korektif}
+    url_baru = reverse('lm_korektif_baru')
+    temuan = [{'bay': b, 'sinyal': s, 'jenis': j, 'posisi': p,
+               'korektif': sudah.get(_kunci_sinyal(b, s)),
+               'url': f'{url_baru}?{urlencode({"lm": encode(lm.pk), "jenis": j, "bay": b, "sinyal": s})}'}
+              for b, s, j, p in formulir.ketidaksesuaian(data)]
     return render(request, 'lm_scada/detail.html', {
         'lm': lm,
         'r': formulir.ringkas_lm(data),
         'blok': [{'nomor': i, 'bay': b, 'baris': formulir.baris_bay(b)} for i, b in enumerate(bay, 1)],
-        'temuan': formulir.ketidaksesuaian(data),
+        'temuan': temuan,
         'keterangan': formulir.KETERANGAN_LM,
         'korektif': korektif,
-        'form_k': form_k,
         'bisa_ubah': can_edit(request.user) and not lm.terkunci,
+        'bisa_telusuri': can_edit(request.user),
         'bisa_hapus': can_soft_delete(request.user) and not lm.terkunci,
-        'izin_ttd': _izin_ttd(request.user, lm),
-        'punya_ttd_profil': _punya_ttd_profil(request.user),
+        **_konteks_ttd(request, lm, 'lm_ttd', 'lm_ttd_batal'),
     })
 
 
@@ -242,7 +295,7 @@ def lm_isian(request, pk):
     lm = _lm(pk)
     if request.method == 'POST':
         if lm.terkunci:        # sebelum validasi: isian apa pun tidak akan tersimpan
-            return _terkunci_json()
+            return _terkunci_json(lm)
         try:
             payload = _baca_json(request)
             data = formulir.bersihkan_lm(payload.get('data'))
@@ -251,7 +304,7 @@ def lm_isian(request, pk):
         with transaction.atomic():
             lm = LeadMeasure.objects.select_for_update().get(pk=lm.pk)
             if lm.terkunci:
-                return _terkunci_json()
+                return _terkunci_json(lm)
             if lm.versi != payload['versi']:
                 return _bentrok(lm)
             berubah = data != lm.data
@@ -295,7 +348,7 @@ def lm_isian(request, pk):
 @login_required
 def lm_ekspor(request, pk):
     lm = _lm(pk)
-    return _respons_excel(ekspor.tulis_excel(lm, _korektif_aktif(lm)), _nama_berkas(lm))
+    return _respons_excel(ekspor.tulis_excel(lm), _nama_berkas(lm))
 
 
 @login_required
@@ -317,34 +370,72 @@ def lm_hapus(request, pk):
 
 # ── Corrective LM ────────────────────────────────────────────────────────────
 
+def _lm_asal(hid):
+    """LM BASIC dari ``?lm=<hashid>`` tombol Telusuri — None bila tidak ada/terhapus."""
+    pk = decode(hid) if hid else None
+    if not pk:
+        return None
+    return LeadMeasure.objects.filter(pk=pk, is_deleted=False).select_related('lokasi').first()
+
+
 @login_required
 @require_can_edit
-@require_POST
-def korektif_tambah(request, pk):
-    lm = _lm(pk)
-    if lm.terkunci:
-        return _tolak_terkunci(request, lm)
-    form = KorektifBaruForm(request.POST)
-    if not form.is_valid():
-        messages.error(request, 'Pilih jenis sinyal (TSD / TM / RC) untuk corrective LM.')
-        return redirect('lm_detail', pk=lm.pk)
-    k = form.save(commit=False)
-    k.lm = lm
-    k.tanggal = timezone.localdate()
-    k.pelaksana = (lm.pelaksana or [''])[0]
-    k.mengetahui = lm.mengetahui
-    k.urutan = (lm.korektif.aggregate(m=Max('urutan'))['m'] or 0) + 1
-    k.created_by = k.updated_by = request.user
-    k.save()
-    _log(request, AuditLog.CREATE, k, 'Corrective LM ditambahkan')
-    messages.success(request, f'Corrective LM {k.judul_pendek} dibuat. Lengkapi isiannya di bawah ini.')
-    return redirect('lm_korektif_ubah', pk=k.pk)
+def korektif_baru(request):
+    """Corrective LM baru. Dari tombol Telusuri (``?lm=&jenis=&bay=&sinyal=``) gardu induk,
+    bay, dan sinyalnya sudah terisi, dan formulirnya merujuk LM BASIC asal itu."""
+    asal = _lm_asal(request.GET.get('lm'))
+    awal = {'tanggal': timezone.localdate(), 'jenis_sinyal': 'TSD'}
+    if asal:
+        awal.update(lokasi=asal.lokasi, nama_gi=asal.nama_gi, area=asal.area,
+                    bay=request.GET.get('bay', ''), nama_sinyal=request.GET.get('sinyal', ''))
+        if request.GET.get('jenis') in formulir.JENIS_SINYAL:
+            awal['jenis_sinyal'] = request.GET['jenis']
+    form = KorektifForm(request.POST or None, buat=True, initial=awal)
+    if request.method == 'POST' and form.is_valid():
+        k = form.save(commit=False)
+        if asal:
+            k.lm = asal
+            k.pelaksana = (asal.pelaksana or [''])[0]
+            k.mengetahui = asal.mengetahui
+        k.created_by = k.updated_by = request.user
+        k.save()
+        _log(request, AuditLog.CREATE, k, f'Ditelusuri dari {asal.nomor}' if asal else 'Corrective LM baru')
+        messages.success(request, f'{k.nomor} dibuat untuk {k.nama_gi}. Lengkapi isian Corrective LM di bawah ini.')
+        return redirect('lm_korektif_ubah', pk=k.pk)
+    return render(request, 'lm_scada/korektif_form.html', {
+        'form': form, 'asal': asal, 'buat': True, 'judul': 'Corrective LM Baru',
+        'daftar_bay': asal.nama_bay if asal else [],
+    })
+
+
+@login_required
+@require_can_edit
+def korektif_data(request, pk):
+    """Ubah gardu induk Corrective LM. Isian lain diubah dari editor."""
+    k = _korektif(pk)
+    if k.terkunci:
+        return _tolak_terkunci(request, k)
+    form = KorektifForm(request.POST or None, instance=k)
+    if request.method == 'POST' and form.is_valid():
+        if form.has_changed():
+            k = form.save(commit=False)
+            k.updated_by = request.user
+            with transaction.atomic():
+                if CorrectiveLM.objects.select_for_update().get(pk=k.pk).terkunci:
+                    return _tolak_terkunci(request, k)
+                k.save(update_fields=['lokasi', 'nama_gi', 'area', 'updated_by', 'updated_at'])
+            _log(request, AuditLog.UPDATE, k, 'Gardu induk diubah')
+            messages.success(request, 'Data Corrective LM disimpan.')
+        else:
+            messages.info(request, 'Tidak ada perubahan.')
+        return redirect('lm_korektif_detail', pk=k.pk)
+    return render(request, 'lm_scada/korektif_form.html', {
+        'form': form, 'k': k, 'buat': False, 'judul': f'Ubah {k.nomor}'})
 
 
 def _konteks_korektif(k):
     return {
         'k': k,
-        'lm': k.lm,
         'r': k.ringkas(),
         'baris': formulir.baris_korektif_tampilan(k.jenis_sinyal, k.data),
         'penjelasan': formulir.JENIS_SINYAL.get(k.jenis_sinyal, ''),
@@ -356,8 +447,9 @@ def korektif_detail(request, pk):
     k = _korektif(pk)
     return render(request, 'lm_scada/korektif_detail.html', {
         **_konteks_korektif(k),
-        'bisa_ubah': can_edit(request.user) and not k.lm.terkunci,
-        'bisa_hapus': can_soft_delete(request.user) and not k.lm.terkunci,
+        'bisa_ubah': can_edit(request.user) and not k.terkunci,
+        'bisa_hapus': can_soft_delete(request.user) and not k.terkunci,
+        **_konteks_ttd(request, k, 'lm_korektif_ttd', 'lm_korektif_ttd_batal'),
     })
 
 
@@ -401,18 +493,18 @@ def _bersihkan_korektif(payload):
 def korektif_ubah(request, pk):
     k = _korektif(pk)
     if request.method == 'POST':
-        if k.lm.terkunci:      # sebelum validasi: isian apa pun tidak akan tersimpan
-            return _terkunci_json()
+        if k.terkunci:         # sebelum validasi: isian apa pun tidak akan tersimpan
+            return _terkunci_json(k)
         try:
             payload = _baca_json(request)
             baru = _bersihkan_korektif(payload)
         except formulir.DataTidakValid as e:
             return JsonResponse({'ok': False, 'error': str(e)}, status=400)
         with transaction.atomic():
-            # Kunci baris LM lebih dulu: TTD yang masuk bersamaan menunggu simpan ini, atau sebaliknya.
-            if LeadMeasure.objects.select_for_update().get(pk=k.lm_id).terkunci:
-                return _terkunci_json()
-            k = CorrectiveLM.objects.select_for_update().select_related('lm').get(pk=k.pk)
+            # Dikunci barisnya: TTD yang masuk bersamaan menunggu simpan ini, atau sebaliknya.
+            k = CorrectiveLM.objects.select_for_update().get(pk=k.pk)
+            if k.terkunci:
+                return _terkunci_json(k)
             if k.versi != payload['versi']:
                 return _bentrok(k)
             berubah = any(getattr(k, f) != v for f, v in baru.items())
@@ -433,10 +525,11 @@ def korektif_ubah(request, pk):
         return JsonResponse({'ok': True, 'versi': k.versi, 'berubah': berubah, 'ringkas': ringkas,
                              'url': reverse('lm_korektif_detail', kwargs={'pk': k.pk})})
 
-    if k.lm.terkunci:
-        return _tolak_terkunci(request, k.lm, reverse('lm_korektif_detail', kwargs={'pk': k.pk}))
+    if k.terkunci:
+        return _tolak_terkunci(request, k)
     return render(request, 'lm_scada/korektif_ubah.html', {
         **_konteks_korektif(k),
+        'daftar_bay': k.lm_asal.nama_bay if k.lm_asal else [],
         'jenis_list': list(formulir.JENIS_SINYAL),
         'protokol_list': formulir.PROTOKOL,
         'status_list': formulir.STATUS,
@@ -452,7 +545,7 @@ def korektif_ubah(request, pk):
 @login_required
 def korektif_ekspor(request, pk):
     k = _korektif(pk)
-    return _respons_excel(ekspor.tulis_excel_korektif(k), _nama_berkas(k.lm, f'CORR {k.judul_pendek}'))
+    return _respons_excel(ekspor.tulis_excel_korektif(k), _nama_berkas(k))
 
 
 @login_required
@@ -460,125 +553,143 @@ def korektif_ekspor(request, pk):
 @require_POST
 def korektif_hapus(request, pk):
     k = _korektif(pk)
-    if k.lm.terkunci:
-        messages.error(request, 'Corrective LM dari Lead Measure yang sudah ditandatangani tidak bisa dihapus. '
-                                'Batalkan TTD-nya dulu.')
+    if k.terkunci:
+        messages.error(request, 'Corrective LM yang sudah ditandatangani tidak bisa dihapus. Batalkan TTD-nya dulu.')
         return redirect('lm_korektif_detail', pk=k.pk)
     k.is_deleted = True
     k.deleted_by = request.user
     k.save(update_fields=['is_deleted', 'deleted_by', 'updated_at'])
     _log(request, AuditLog.DELETE, k, 'Soft delete — bisa dipulihkan dari Admin')
-    messages.success(request, f'Corrective LM {k.judul_pendek} dihapus. Administrator bisa memulihkannya '
+    messages.success(request, f'{k.nomor} dihapus. Administrator bisa memulihkannya '
                               f'dari Admin → Corrective Lead Measure.')
-    return redirect('lm_detail', pk=k.lm.pk)
+    return redirect(reverse('lm_list') + '?jenis=korektif')
 
 
-# ── Tanda tangan ─────────────────────────────────────────────────────────────
+# ── Tanda tangan (sama untuk LM BASIC & Corrective LM) ───────────────────────
 
 
-@login_required
-@require_POST
-def lm_ttd(request, pk):
-    """Tandatangani LM sebagai Engineer UP2B atau AM (field POST ``peran``)."""
+def _tandatangani(request, obj):
+    """Tandatangani ``obj`` sebagai Engineer UP2B atau AM (field POST ``peran``)."""
     peran = request.POST.get('peran')
-    if peran not in ('engineer', 'am'):
+    if peran not in ('engineer', 'am') or not ttd.bisa_ttd(request.user, peran):
         raise PermissionDenied
-    if not ttd.bisa_ttd(request.user, peran):
-        raise PermissionDenied
-    lm = _lm(pk)
+    url = obj.get_absolute_url()
+    jenis = obj.JENIS_DOK
     with transaction.atomic():
-        lm = LeadMeasure.objects.select_for_update().get(pk=lm.pk)
+        obj = type(obj).objects.select_for_update().get(pk=obj.pk)
         if peran == 'engineer':
-            if lm.ttd_engineer_at:
-                messages.info(request, f'Lead Measure ini sudah ditandatangani Engineer ({lm.ttd_engineer_nama}).')
-                return redirect('lm_detail', pk=lm.pk)
-            if not lm.nama_bay:
-                messages.error(request, 'Belum ada bay di formulir LM BASIC — isi dulu sebelum ditandatangani.')
-                return redirect('lm_detail', pk=lm.pk)
+            if obj.ttd_engineer_at:
+                messages.info(request, f'{jenis} ini sudah ditandatangani Engineer ({obj.ttd_engineer_nama}).')
+                return redirect(url)
+            if not obj.siap_ttd:
+                messages.error(request, obj.pesan_belum_siap)
+                return redirect(url)
         else:
-            if not lm.ttd_engineer_at:
-                messages.error(request, 'Lead Measure ini belum ditandatangani Engineer UP2B Sistem Makassar.')
-                return redirect('lm_detail', pk=lm.pk)
-            if lm.ttd_am_at:
-                messages.info(request, f'Lead Measure ini sudah ditandatangani AM ({lm.ttd_am_nama}).')
-                return redirect('lm_detail', pk=lm.pk)
+            if not obj.ttd_engineer_at:
+                messages.error(request, f'{jenis} ini belum ditandatangani Engineer UP2B Sistem Makassar.')
+                return redirect(url)
+            if obj.ttd_am_at:
+                messages.info(request, f'{jenis} ini sudah ditandatangani AM ({obj.ttd_am_nama}).')
+                return redirect(url)
         try:
-            field = ttd.isi_slot(lm, peran, request.user, timezone.now())
+            field = ttd.isi_slot(obj, peran, request.user, timezone.now())
         except ttd.TtdTidakSiap as e:
             messages.error(request, str(e))
-            return redirect('lm_detail', pk=lm.pk)
-        lm.save(update_fields=field + ['updated_at'])
+            return redirect(url)
+        obj.save(update_fields=field + ['updated_at'])
     label = 'Engineer UP2B' if peran == 'engineer' else 'AM'
-    _log(request, AuditLog.UPDATE, lm, f'TTD {label} oleh {getattr(lm, f"ttd_{peran}_nama")} — {_teks_lm(lm.ringkas())}')
+    _log(request, AuditLog.UPDATE, obj,
+         f'TTD {label} oleh {getattr(obj, f"ttd_{peran}_nama")} — {_teks_ringkas(obj)}')
     if peran == 'engineer':
-        _kabari_am(request, lm)
-        messages.success(request, 'Lead Measure ditandatangani sebagai Engineer UP2B Sistem Makassar dan kini '
-                                  'menunggu TTD Assistant Manager. Isinya terkunci sampai TTD dibatalkan.')
+        _kabari_am(obj)
+        messages.success(request, f'{jenis} ditandatangani sebagai Engineer UP2B Sistem Makassar dan kini '
+                                  f'menunggu TTD Assistant Manager. Isinya terkunci sampai TTD dibatalkan.')
     else:
-        messages.success(request, 'Lead Measure ditandatangani sebagai Assistant Manager — dokumen selesai.')
-    return redirect('lm_detail', pk=lm.pk)
+        messages.success(request, f'{jenis} ditandatangani sebagai Assistant Manager — dokumen selesai.')
+    return redirect(url)
 
 
-def _kabari_am(request, lm):
+def _kabari_am(obj):
+    if isinstance(obj, CorrectiveLM):
+        isi = f'{obj.judul_pendek} — capaian {obj.ringkas()["capaian"]}%'
+    else:
+        isi = obj.ringkas()['kesimpulan']
     try:
         from notifikasi.views import notif_ke_am
         notif_ke_am(
             tipe='lm_ttd_am',
-            judul='Lead Measure SCADA Menunggu TTD AM',
-            pesan=(f'{lm.ttd_engineer_nama} menandatangani {lm.nomor} — {lm.nama_gi} '
-                   f'({lm.ringkas()["kesimpulan"]}). Menunggu tanda tangan Asisten Manager.'),
+            judul=f'{obj.JENIS_DOK} SCADA Menunggu TTD AM',
+            pesan=(f'{obj.ttd_engineer_nama} menandatangani {obj.nomor} — {obj.nama_gi} ({isi}). '
+                   f'Menunggu tanda tangan Asisten Manager.'),
             level='info',
-            url=reverse('lm_detail', kwargs={'pk': lm.pk}),
+            url=obj.get_absolute_url(),
         )
     except Exception:
         pass
 
 
+def _batalkan_ttd(request, obj):
+    """Batalkan TTD (field POST ``peran``) — membuka kunci isian lagi."""
+    peran = request.POST.get('peran')
+    with transaction.atomic():
+        obj = type(obj).objects.select_for_update().get(pk=obj.pk)
+        izin = _izin_ttd(request.user, obj)
+        if peran not in ('engineer', 'am') or not izin[f'batal_{peran}']:
+            raise PermissionDenied
+        nama = getattr(obj, f'ttd_{peran}_nama')
+        obj.save(update_fields=ttd.kosongkan_slot(obj, peran) + ['updated_at'])
+    label = 'Engineer UP2B' if peran == 'engineer' else 'AM'
+    _log(request, AuditLog.UPDATE, obj, f'TTD {label} ({nama}) dibatalkan oleh {_nama_user(request.user)}')
+    messages.success(request, f'TTD {label} ({nama}) dibatalkan.' +
+                     ('' if obj.terkunci else f' Isi {obj.JENIS_DOK} bisa diubah lagi.'))
+    return redirect(obj.get_absolute_url())
+
+
+@login_required
+@require_POST
+def lm_ttd(request, pk):
+    return _tandatangani(request, _lm(pk))
+
+
 @login_required
 @require_POST
 def lm_ttd_batal(request, pk):
-    """Batalkan TTD (field POST ``peran``) — membuka kunci isian lagi."""
-    peran = request.POST.get('peran')
-    lm = _lm(pk)
-    with transaction.atomic():
-        lm = LeadMeasure.objects.select_for_update().get(pk=lm.pk)
-        izin = _izin_ttd(request.user, lm)
-        if peran not in ('engineer', 'am') or not izin[f'batal_{peran}']:
-            raise PermissionDenied
-        nama = getattr(lm, f'ttd_{peran}_nama')
-        lm.save(update_fields=ttd.kosongkan_slot(lm, peran) + ['updated_at'])
-    label = 'Engineer UP2B' if peran == 'engineer' else 'AM'
-    _log(request, AuditLog.UPDATE, lm, f'TTD {label} ({nama}) dibatalkan oleh {_nama_user(request.user)}')
-    messages.success(request, f'TTD {label} ({nama}) dibatalkan.' +
-                     ('' if lm.terkunci else ' Isi Lead Measure bisa diubah lagi.'))
-    return redirect('lm_detail', pk=lm.pk)
+    return _batalkan_ttd(request, _lm(pk))
+
+
+@login_required
+@require_POST
+def korektif_ttd(request, pk):
+    return _tandatangani(request, _korektif(pk))
+
+
+@login_required
+@require_POST
+def korektif_ttd_batal(request, pk):
+    return _batalkan_ttd(request, _korektif(pk))
 
 
 # ── PDF ──────────────────────────────────────────────────────────────────────
 
-def _konteks_pdf(lm, korektif, lm_basic=True):
+@login_required
+def lm_pdf(request, pk):
+    """Formulir LM BASIC saja — Corrective LM punya PDF sendiri."""
+    lm = _lm(pk)
     data = lm.data or formulir.data_lm_kosong()
     bay = [b for b in data.get('bay') or [] if b.get('bay')]
-    return {
+    return respons_pdf('lm_scada/pdf/lm.html', {
+        'judul': f'{lm.nomor} — LM BASIC {lm.nama_gi}',
         'lm': lm,
-        'lm_basic': lm_basic,
         'r': formulir.ringkas_lm(data),
         'blok': [{'nomor': i, 'bay': b, 'baris': formulir.baris_bay(b)} for i, b in enumerate(bay, 1)],
         'keterangan': formulir.KETERANGAN_LM,
-        'korektif': [_konteks_korektif(k) for k in korektif],
-    }
-
-
-@login_required
-def lm_pdf(request, pk):
-    """LM BASIC + semua Corrective LM dalam satu PDF, urutan sama dengan Excel."""
-    lm = _lm(pk)
-    return respons_pdf('lm_scada/pdf/lm.html', _konteks_pdf(lm, _korektif_aktif(lm)),
-                       _nama_berkas(lm, ext='pdf'))
+    }, _nama_berkas(lm, ext='pdf'))
 
 
 @login_required
 def korektif_pdf(request, pk):
     k = _korektif(pk)
-    return respons_pdf('lm_scada/pdf/lm.html', _konteks_pdf(k.lm, [k], lm_basic=False),
-                       _nama_berkas(k.lm, f'CORR {k.judul_pendek}', ext='pdf'))
+    return respons_pdf('lm_scada/pdf/lm.html', {
+        'judul': f'{k.nomor} — Corrective LM {k.nama_gi}',
+        'korektif': _konteks_korektif(k),
+    }, _nama_berkas(k, ext='pdf'))

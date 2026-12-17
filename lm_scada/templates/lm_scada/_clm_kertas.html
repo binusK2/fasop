@@ -1,9 +1,9 @@
-{% load lm_scada %}{% comment %}Isi formulir CORR LM (halaman lihat & PDF). Butuh: k, lm, r, baris, penjelasan.{% endcomment %}
+{% load lm_scada %}{% comment %}Isi formulir CORR LM (halaman lihat & PDF). Butuh: k, r, baris, penjelasan.{% endcomment %}
   {% include 'lm_scada/_clm_judul.html' %}
   <table class="lm-ident" style="margin-top:0;">
-    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ lm.area }}</td>
+    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ k.area }}</td>
         <td class="lbl" style="width:17%;">Tanggal</td><td class="isi tengah">{{ k.tanggal|date:"d-M-Y" }}</td></tr>
-    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ lm.nama_gi }}</td>
+    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ k.nama_gi }}</td>
         <td class="lbl">Pelaksana</td><td class="isi tengah">{{ k.pelaksana }}</td></tr>
     <tr><td class="lbl">Bay / Peralatan</td><td class="isi">{{ k.bay }}</td>
         <td class="lbl">RTU / Gateway SAS</td><td class="isi tengah">{{ k.rtu }}</td></tr>
@@ -43,7 +43,7 @@
 
   <div class="clm-bagian mt-2">F.&nbsp; TEMUAN &amp; TINDAK LANJUT</div>
   <div class="clm-temuan">{{ k.temuan }}</div>
-  {% with se=lm.slot_engineer sa=lm.slot_am %}
+  {% with se=k.slot_engineer sa=k.slot_am %}
   <table class="clm-ttd">
     <tr>
       <th>Pelaksana</th><th>Team Leader</th>

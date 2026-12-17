@@ -7,7 +7,21 @@ from .models import CorrectiveLM, LeadMeasure
 
 _TEKS = {'class': 'form-control form-control-sm'}
 _PILIH = {'class': 'form-select form-select-sm'}
+_LOKASI = forms.Select(attrs={'class': 'form-select form-select-sm select-lokasi',
+                              'data-placeholder': 'Cari gardu induk...'})
 JUMLAH_PELAKSANA = 5
+
+
+def nama_gi_bawaan(lokasi):
+    """Nama GI di formulir bila dikosongkan: "GI " + nama lokasi."""
+    nama = lokasi.nama
+    return nama if nama.upper().startswith('GI ') else f'GI {nama}'
+
+
+def _siapkan_lokasi(form):
+    form.fields['lokasi'].queryset = SiteLocation.objects.order_by('nama')
+    form.fields['lokasi'].empty_label = ''
+    form.fields['nama_gi'].required = False
 
 
 class LeadMeasureForm(forms.ModelForm):
@@ -25,8 +39,7 @@ class LeadMeasureForm(forms.ModelForm):
         model = LeadMeasure
         fields = ['lokasi', 'nama_gi', 'area', 'tegangan_kv', 'tanggal', 'mengetahui']
         widgets = {
-            'lokasi': forms.Select(attrs={'class': 'form-select form-select-sm select-lokasi',
-                                          'data-placeholder': 'Cari gardu induk...'}),
+            'lokasi': _LOKASI,
             'nama_gi': forms.TextInput(attrs={**_TEKS, 'placeholder': 'Kosongkan = "GI " + nama lokasi'}),
             'area': forms.Select(attrs=_PILIH),
             'tegangan_kv': forms.Select(attrs=_PILIH),
@@ -36,9 +49,7 @@ class LeadMeasureForm(forms.ModelForm):
 
     def __init__(self, *args, buat=False, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['lokasi'].queryset = SiteLocation.objects.order_by('nama')
-        self.fields['lokasi'].empty_label = ''
-        self.fields['nama_gi'].required = False
+        _siapkan_lokasi(self)
         self.fields['tegangan_kv'].choices = [('', '—')] + LeadMeasure.TEGANGAN_CHOICES
         nama = list(self.instance.pelaksana or []) if self.instance.pk else []
         for i in range(JUMLAH_PELAKSANA):
@@ -61,8 +72,7 @@ class LeadMeasureForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         if not data.get('nama_gi') and data.get('lokasi'):
-            nama = data['lokasi'].nama
-            data['nama_gi'] = nama if nama.upper().startswith('GI ') else f'GI {nama}'
+            data['nama_gi'] = nama_gi_bawaan(data['lokasi'])
         nama = [formulir.teks(data.get(f'pelaksana_{i + 1}'), 'Pelaksana', 100)
                 for i in range(JUMLAH_PELAKSANA)]
         data['pelaksana'] = [n for n in nama if n]
@@ -79,12 +89,42 @@ class LeadMeasureForm(forms.ModelForm):
         return obj
 
 
-class KorektifBaruForm(forms.ModelForm):
+class KorektifForm(forms.ModelForm):
+    """Data kepala Corrective LM. Isian daftar periksa diisi di editor.
+
+    ``buat=True``: formulir baru (gardu induk + tanggal + sinyal yang ditelusuri).
+    Selain itu "Ubah Data": hanya gardu induknya — sinyal, tanggal, dan nama
+    di kaki formulir diubah dari editor, supaya satu field tidak punya dua
+    tempat simpan."""
+
     class Meta:
         model = CorrectiveLM
-        fields = ['jenis_sinyal', 'bay', 'nama_sinyal']
+        fields = ['lokasi', 'nama_gi', 'area', 'tanggal', 'jenis_sinyal', 'bay', 'nama_sinyal']
         widgets = {
+            'lokasi': _LOKASI,
+            'nama_gi': forms.TextInput(attrs={**_TEKS, 'placeholder': 'Kosongkan = "GI " + nama lokasi'}),
+            'area': forms.Select(attrs=_PILIH),
+            'tanggal': forms.DateInput(attrs={**_TEKS, 'type': 'date'}, format='%Y-%m-%d'),
             'jenis_sinyal': forms.Select(attrs=_PILIH),
             'bay': forms.TextInput(attrs={**_TEKS, 'list': 'lm-daftar-bay', 'placeholder': 'mis. TRAFO-1'}),
-            'nama_sinyal': forms.TextInput(attrs={**_TEKS, 'placeholder': 'mis. Remote Control CB'}),
+            'nama_sinyal': forms.TextInput(attrs={**_TEKS, 'placeholder': 'mis. PMT, KONTROL CLOSE'}),
         }
+
+    def __init__(self, *args, buat=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        _siapkan_lokasi(self)
+        if not buat:
+            for f in ('tanggal', 'jenis_sinyal', 'bay', 'nama_sinyal'):
+                del self.fields[f]
+
+    def clean(self):
+        data = super().clean()
+        if not data.get('nama_gi') and data.get('lokasi'):
+            data['nama_gi'] = nama_gi_bawaan(data['lokasi'])
+        for f, label, maks in (('bay', 'Bay / Peralatan', 100), ('nama_sinyal', 'Nama Sinyal / Point', 150)):
+            if f in self.fields:
+                try:
+                    data[f] = formulir.teks(data.get(f), label, maks)
+                except formulir.DataTidakValid as e:
+                    self.add_error(f, str(e))
+        return data

@@ -71,7 +71,7 @@ Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama, plus PDF dan TTD digital Pengawas UP2B — lihat "Point to Point SCADA" |
-| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Dokumentasi) — Lead Measure kesiapan bay SCADA per gardu induk (formulir LM BASIC: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) beserta formulir Corrective LM per sinyal; format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital Engineer UP2B → AM — lihat "LM SCADA — Lead Measure" |
+| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Dokumentasi) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital Engineer UP2B → AM per formulir — lihat "LM SCADA — Lead Measure" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2534,22 +2534,43 @@ Digital & PDF" di bawah.
 
 ## LM SCADA — Lead Measure (`lm_scada/`)
 
-`/lm-scada/`: satu **Lead Measure** (`LM-YYYYMM-XXXX`) = pengecekan kesiapan bay
-SCADA di satu gardu induk (`lokasi` FK `devices.SiteLocation`, `nama_gi` = teks
-baris LOKASI formulir, area, tegangan, tanggal, mengetahui + 5 pelaksana).
-Isinya dua formulir dari satu draft baku, `lm_scada/aset/lm.xlsx`:
+`/lm-scada/` memuat **dua formulir mandiri** dari satu draft baku,
+`lm_scada/aset/lm.xlsx`. Tombol **LM Baru** membuka halaman pilih jenis
+(`lm_baru`), lalu masing-masing punya form buat, nomor, gardu induk (`lokasi`
+FK `devices.SiteLocation` + `nama_gi` = teks yang tercetak), TTD, kunci, Excel,
+dan PDF sendiri. Halaman daftar punya dua tab (`?jenis=basic|korektif`).
 
-| Formulir | Disimpan di | Bentuk |
+| Formulir | Model / nomor | Bentuk |
 |---|---|---|
-| **LM BASIC** | `LeadMeasure.data` (JSON `{'bay': [...]}`) | satu blok 6 baris per bay: Validitas TSD (6 sinyal × Panel/RCC), Akurasi TM (P/Q/V/I × Panel/RCC), Rekaman Kontrol PMT (Open/Close + catatan), keterangan |
-| **CORR LM** (Corrective) | `CorrectiveLM` (banyak per LM) | satu formulir per SINYAL: identitas sinyal, 27 item periksa bagian B–E (database RTU, wiring panel RTU, CRP & aux, master station), temuan & tindak lanjut |
+| **LM BASIC** | `LeadMeasure`, `LM-YYYYMM-XXXX`; isian di `data` (JSON `{'bay': [...]}`) | pengecekan kesiapan bay satu GI (area, tegangan, mengetahui + 5 pelaksana): satu blok 6 baris per bay — Validitas TSD (6 sinyal × Panel/RCC), Akurasi TM (P/Q/V/I × Panel/RCC), Rekaman Kontrol PMT (Open/Close + catatan), keterangan |
+| **Corrective LM** | `CorrectiveLM`, `CLM-YYYYMM-XXXX` | satu formulir per SINYAL: identitas sinyal, 27 item periksa bagian B–E (database RTU, wiring panel RTU, CRP & aux, master station), temuan & tindak lanjut |
 
-Bentuk bersarang ini disengaja: draft-nya satu workbook berisi kedua sheet, dan
-catatan kaki LM BASIC sendiri menyuruh menelusuri setiap "Tidak" di formulir
-detail. Halaman LM menampilkan daftar isian "Tidak" dengan tombol **Telusuri**
-yang mengisikan bay/sinyal/jenisnya ke kartu Corrective LM baru. Dijaga
-`lm_scada/tests.py`.
+Sampai Des 2026 Corrective LM menumpang pada satu LM (GI, area, dan TTD milik
+LM; menghapus LM ikut menutupnya). Dipisah atas permintaan pengguna: saat
+menambah LM, pengguna memilih LM BASIC **atau** Corrective LM. Yang tersisa dari
+hubungan lamanya hanya rujukan opsional **`CorrectiveLM.lm`** ("Ditelusuri dari
+LM BASIC", `SET_NULL`): catatan kaki LM BASIC menyuruh menelusuri setiap
+"Tidak", jadi halaman LM BASIC mendaftar isian "Tidak" dengan tautan
+**Telusuri** ke `korektif/baru/?lm=<hashid>&jenis=&bay=&sinyal=` — GI, area,
+bay, sinyal, dan jenisnya terisi, pelaksana & mengetahui disalin dari LM-nya.
+Sinyal yang sudah ditelusuri (bay + sinyal sama, tanpa beda huruf) menunjuk
+Corrective LM-nya, bukan Telusuri lagi. Dijaga `lm_scada/tests.py`.
 
+- **Rujukan itu tidak mengikat apa pun**: TTD LM BASIC tidak mengunci
+  corrective-nya, menghapus LM BASIC tidak menghapusnya (halaman corrective
+  menulis "LM BASIC asalnya sudah dihapus"), dan Excel/PDF LM BASIC tidak lagi
+  membawa sheet/halaman corrective. Menelusuri temuan LM yang sudah
+  ditandatangani justru alur normalnya, jadi Telusuri tetap tampil di LM
+  terkunci (dijaga `can_edit`, bukan kunci LM).
+- **Migrasi `0002`–`0004` memindahkan data lama tanpa mengubah artinya**:
+  tambah kolom nullable → isi (`0003`, RunPython) → wajibkan. Dipecah karena
+  PostgreSQL menolak `ALTER TABLE` setelah `UPDATE` di transaksi yang sama
+  ("pending trigger events"). `0003` menyalin GI/area/tanggal dan **TTD** LM
+  induknya (dulu TTD LM berlaku untuk corrective-nya, jadi tetap
+  tertandatangani & terkunci), menandai terhapus corrective milik LM yang sudah
+  terhapus (dulu memang tak terlihat), dan memberi nomor CLM per bulan dibuat.
+  Dijaga `MigrasiKorektifMandiriTest`, yang menjalankan migrasinya mundur-maju
+  di dalam transaksi tes (PostgreSQL saja).
 - **`lm_scada/formulir.py` satu-satunya definisi isi formulir**: label TSD/TM/
   KONTROL, kunci sel (`tsd{i}_panel|rcc`, `tm{i}_…`, `kontrol_open|close`),
   item CORR LM beserta kolom **Berlaku** (TSD/TM/RC), kesimpulan, validasi.
@@ -2570,37 +2591,42 @@ yang mengisikan bay/sinyal/jenisnya ke kartu Corrective LM baru. Dijaga
   tanda tangan, dan area cetak ikut digeser (`fitToHeight=0` + kepala tabel
   8:9 diulang per halaman). `copy_worksheet` openpyxl TIDAK menyalin dropdown
   maupun pewarnaan bersyarat — `_salin_aturan()` memasangnya ulang; jangan
-  dihapus karena "templatnya sudah punya". Excel LM berisi sheet LM BASIC +
-  satu sheet CORR per corrective; tiap corrective juga bisa diunduh sendiri.
+  dihapus karena "templatnya sudah punya". Satu berkas per formulir:
+  `tulis_excel(lm)` = sheet LM BASIC, `tulis_excel_korektif(k)` = sheet CORR LM
+  (GI & area dari corrective itu sendiri).
 - **Mengganti draft = mengganti `aset/lm.xlsx`**, tapi konstanta posisi di
   `ekspor.py` (`KEPALA`, `BLOK`, `KAKI`, `BARIS_PELAKSANA`, `BARIS_MENGETAHUI`)
   dan `formulir.BARIS_BAGIAN_AWAL` harus mengikuti. Templat itu draft asli yang
   dibersihkan dari isian contoh (nama orang, data GI lain) — dijaga tes.
 - **Nama bay unik tanpa membedakan huruf besar/kecil**, di form buat LM maupun
-  editor: nama bay adalah identitas yang dipakai Corrective LM dan judul sheet
-  Excel. Bay tanpa nama yang masih kosong dibuang diam-diam saat simpan; yang
-  sudah berisi ditolak (tidak bisa dicetak).
+  editor: nama bay adalah identitas yang dipakai Telusuri. Bay tanpa nama yang
+  masih kosong dibuang diam-diam saat simpan; yang sudah berisi ditolak (tidak
+  bisa dicetak).
 - Editor LM BASIC (`isian.html`) dan CORR (`korektif_ubah.html`) menyimpan lewat
   POST JSON dengan kunci optimistis `versi` + `tetap`, sama persis dengan
   editor P2P/Tabel Data (409 saat bentrok, simpan tanpa perubahan tidak
-  menaikkan versi maupun menulis audit log). URL editor LM BASIC sengaja
-  `isian/ubah/` supaya tertangkap `POLA_TAUTAN_UBAH` tes Management.
+  menaikkan versi maupun menulis audit log). GI/area Corrective LM diubah dari
+  **Ubah Data** (`korektif/<hid>/data/ubah/`); sisanya dari editor. URL editor
+  sengaja berakhiran `/ubah/` dan form buatnya `/baru/` supaya tertangkap
+  `POLA_TAUTAN_UBAH` tes Management.
 
-Akses sama dengan P2P: lihat & ekspor = semua yang login; buat/isi/corrective =
-`require_can_edit`; hapus LM/corrective = `require_can_soft_delete` (soft,
-dipulihkan dari Admin → Lead Measure SCADA; corrective milik LM yang terhapus
-ikut tertutup).
+Akses sama dengan P2P: lihat & ekspor = semua yang login; buat/isi/Telusuri =
+`require_can_edit`; hapus = `require_can_soft_delete` (soft, dipulihkan dari
+Admin → Lead Measure SCADA / Corrective Lead Measure).
 
-**Dua TTD digital untuk satu paket LM** (LM BASIC + semua corrective-nya):
-**Engineer UP2B Sistem Makassar** (Teknisi/superuser, "Diperiksa") lalu
-**Assistant Manager Fasilitas Operasi** (role AM/superuser, "Mengetahui"),
-hanya setelah Engineer — pola yang sama dengan Berita Acara. Setelah Engineer
-menandatangani, semua AM mendapat notifikasi `lm_ttd_am`. Draft kertas tidak
-punya kolom Engineer: di layar/PDF ia blok "Diperiksa" di antara Mengetahui dan
-PELAKSANA (Excel: kolom F..H kaki LM BASIC, `ekspor.BARIS_ENGINEER`), dan kotak
-keempat di kaki CORR (Excel CORR tetap 3 kotak — hanya nama AM yang ikut ke
-"Mengetahui"). Nama AM penanda tangan menggantikan `mengetahui` yang diketik
-(`nama_mengetahui`).
+**Dua TTD digital per formulir** — LM BASIC dan tiap Corrective LM
+ditandatangani sendiri-sendiri (`_DuaTtd` di `models.py`, view generik
+`_tandatangani`/`_batalkan_ttd`): **Engineer UP2B Sistem Makassar**
+(Teknisi/superuser, "Diperiksa") lalu **Assistant Manager Fasilitas Operasi**
+(role AM/superuser, "Mengetahui"), hanya setelah Engineer — pola yang sama
+dengan Berita Acara. Formulir baru bisa ditandatangani setelah berisi
+(`siap_ttd`: LM BASIC ber-bay, corrective ber-bay atau ber-sinyal). Setelah
+Engineer menandatangani, semua AM mendapat notifikasi `lm_ttd_am` yang menyebut
+jenis formulirnya. Draft kertas tidak punya kolom Engineer: di layar/PDF ia blok
+"Diperiksa" di antara Mengetahui dan PELAKSANA (Excel: kolom F..H kaki LM BASIC,
+`ekspor.BARIS_ENGINEER`), dan kotak keempat di kaki CORR (Excel CORR tetap 3
+kotak — hanya nama AM yang ikut ke "Mengetahui"). Nama AM penanda tangan
+menggantikan `mengetahui` yang diketik (`nama_mengetahui`).
 
 ---
 
@@ -2620,15 +2646,18 @@ lewat `slot()`, `isi_slot()`, `kosongkan_slot()`. Dijaga `devices/tests_ttd.py`.
   diterima (isi berkas, bukan nama); pengguna tanpa gambar di Profil ditolak
   dengan pesan yang menunjuk halaman Profil — tidak ada TTD tanpa gambar.
 - **Selama ada TTD, dokumennya terkunci**: ubah data, editor isian (GET
-  dialihkan, POST JSON `409` + `terkunci: true`), tambah/hapus lembar atau
-  corrective, dan hapus dokumen semuanya ditolak di server, dan tombolnya tidak
-  digambar. Simpan dari editor mengunci baris induk (`select_for_update`) dulu,
-  jadi TTD yang masuk bersamaan tidak bisa menyelip di tengah simpan.
+  dialihkan, POST JSON `409` + `terkunci: true`), tambah/hapus lembar P2P, dan
+  hapus dokumen semuanya ditolak di server, dan tombolnya tidak digambar.
+  Kuncinya milik dokumen yang ditandatangani saja — di LM SCADA tiap formulir
+  (LM BASIC, Corrective LM) punya TTD & kuncinya sendiri. Simpan dari editor
+  mengunci baris dokumennya (`select_for_update`; lembar P2P mengunci P2P
+  induknya) dulu, jadi TTD yang masuk bersamaan tidak bisa menyelip di tengah
+  simpan.
   **Pemeriksaan kunci dilakukan sebelum validasi isian** — kalau sesudahnya,
   editor yang terbuka saat dokumen ditandatangani menerima pesan validasi yang
   menyesatkan, bukan "terkunci".
 - **Membatalkan TTD membuka kuncinya**: penanda tangan sendiri atau superuser;
-  TTD Engineer LM juga boleh dikembalikan AM (untuk diperbaiki), dan tidak bisa
+  TTD Engineer LM SCADA juga boleh dikembalikan AM (untuk diperbaiki), dan tidak bisa
   ditarik selama AM sudah menandatangani. Semua TTD/batal dicatat ke `auditlog`.
   Viewer/Management: semua endpoint TTD menjawab 403 (dan `KunciTulisMiddleware`).
 
@@ -2637,7 +2666,8 @@ Template PDF (`lm_scada/pdf/lm.html`, `p2p/pdf/p2p.html`) **meng-include
 partial yang sama dengan halaman lihat** (`_lm_kepala/_lm_tabel/_lm_kaki`,
 `_clm_kertas`, `_lembar_kertas`) dan hanya menambah CSS cetak, jadi PDF tidak
 bisa berbeda isi dengan layar. Satu formulir = satu `<section class="halaman">`
-(page break); LM A4 portrait, P2P A4 landscape.
+(page break): PDF LM SCADA berisi satu formulir (LM BASIC atau satu Corrective
+LM, A4 portrait), PDF P2P semua lembarnya (A4 landscape).
 
 - **Dirender tanpa request dan tanpa URL**: gambar (TTD, logo PLN lewat
   `data_uri_static()`) dikirim sebagai data URI, karena WeasyPrint tidak
