@@ -849,6 +849,11 @@
             <span class="si-icon"><i class="bi bi-arrow-left-right"></i></span>
             Point to Point SCADA
         </a>
+        <a href="{% url 'lm_list' %}"
+           class="sidebar-link {% if url_name|slice:':3' == 'lm_' %}active{% endif %}">
+            <span class="si-icon"><i class="bi bi-clipboard2-check"></i></span>
+            LM SCADA
+        </a>
         {% endwith %}
     </div>
 

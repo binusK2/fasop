@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+{% comment %}
+PDF Lead Measure (fasop/pdf.py → WeasyPrint): LM BASIC lalu tiap Corrective LM
+di halaman baru, urutan sama dengan Excel. Isinya partial yang SAMA dengan
+halaman lihat (_lm_kepala/_lm_tabel/_lm_kaki, _clm_kertas), jadi PDF tidak bisa
+berbeda isi dengan layar; yang ditambahkan di sini hanya penyesuaian cetak A4.
+Dirender tanpa request: jangan memakai {% url %}/{% static %} untuk gambar.
+Butuh: lm, lm_basic, r, blok, keterangan, korektif (list konteks _konteks_korektif).
+{% endcomment %}
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ lm.nomor }} — Lead Measure {{ lm.nama_gi }}</title>
+{% include 'lm_scada/_gaya.html' %}
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 10mm 9mm 12mm;
+    @bottom-left { content: "FASOP · Lead Measure SCADA"; font: 7pt Arial, sans-serif; color: #6b7280; }
+    @bottom-right { content: "Halaman " counter(page) " / " counter(pages); font: 7pt Arial, sans-serif; color: #6b7280; }
+  }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Arial, Helvetica, sans-serif; }
+  .halaman + .halaman { break-before: page; }
+  .lm-kertas { border: 0; border-radius: 0; padding: 0; max-width: none !important; }
+  .lm-judul { font-size: 14pt !important; padding: 6px; }
+  .lm-sub { font-size: 8pt; }
+  table.lm-ident { font-size: 8.5pt; }
+  table.lm-ident td { height: auto; padding: 3px 6px; }
+  table.lm-ident td.isi { font-size: 9pt; }
+  .lm-kesimpulan .kv { font-size: 10pt; padding: 3px; }
+  .lm-kesimpulan .kv.angka { font-size: 11pt; }
+  .lm-wrap { overflow: visible; margin-top: 6px; }
+  table.lm-form { min-width: 0; font-size: 7pt; }
+  table.lm-form thead th { position: static; font-size: 7pt; }
+  table.lm-form thead { display: table-header-group; }
+  table.lm-form tbody { break-inside: avoid; page-break-inside: avoid; }
+  table.lm-form td.no { width: 22px; font-size: 9pt; }
+  table.lm-form td.bay { width: 78px; font-size: 8pt; }
+  table.lm-form td.lbl, table.lm-form td.ktl-lbl, table.lm-form td.ktl-ket { font-size: 6.8pt; }
+  table.lm-form td.pil { width: 40px; }
+  table.lm-form td.meas { width: 26px; }
+  table.lm-form td.ket { width: 120px; font-size: 7pt; }
+  /* Kertas A4 lebih sempit dari batas @media layar HP di _gaya.html; tata letak
+     kaki dikunci tiga kolom seperti formulir kertas. */
+  .lm-kaki { font-size: 8pt; gap: 14px; margin-top: 8px; break-inside: avoid;
+             grid-template-columns: 1fr 1fr 1.25fr !important; }
+  .lm-kaki table.lm-pelaksana { grid-column: auto !important; }
+  .lm-kaki .catatan-kaki { font-size: 7.3pt; }
+  table.lm-pelaksana { font-size: 8pt; }
+  table.lm-pelaksana td { height: 18px; padding: 2px 6px; }
+  .ttd-ruang { height: 56px; }
+  .ttd-ruang img { max-height: 54px; }
+
+  .clm-bagian { font-size: 8.5pt; padding: 3px 6px; }
+  .clm-penjelasan { font-size: 7.5pt; }
+  .clm-capaian .kv { font-size: 11pt; padding: 3px; }
+  table.clm-form { min-width: 0; font-size: 7.3pt; margin-top: 6px; }
+  table.clm-form th { font-size: 7.3pt; padding: 3px; }
+  table.clm-form td { padding: 2px 4px; }
+  table.clm-form td.judul { font-size: 7.8pt; }
+  table.clm-form td.kode { width: 28px; }
+  table.clm-form td.hasil { width: 88px; }
+  table.clm-form td.berlaku { width: 52px; font-size: 6.5pt; }
+  table.clm-form td.status { width: 40px; }
+  table.clm-form td.catatan { width: 100px; }
+  table.clm-form tr { break-inside: avoid; }
+  .clm-temuan { font-size: 8pt; min-height: 50px; }
+  table.clm-ttd { font-size: 8pt; break-inside: avoid; }
+  table.clm-ttd tr.ruang td { height: 62px; }
+  table.clm-ttd tr.nama td { font-size: 7.5pt; }
+  .mt-2 { margin-top: 6px; }
+  .fw-bold { font-weight: 700; }
+</style>
+</head>
+<body>
+{% if lm_basic %}
+<section class="halaman">
+  <div class="lm-kertas">
+    {% include 'lm_scada/_lm_kepala.html' %}
+    {% include 'lm_scada/_lm_tabel.html' %}
+    {% include 'lm_scada/_lm_kaki.html' %}
+  </div>
+</section>
+{% endif %}
+{% for c in korektif %}
+<section class="halaman">
+  <div class="lm-kertas">
+    {% include 'lm_scada/_clm_kertas.html' with k=c.k r=c.r baris=c.baris penjelasan=c.penjelasan %}
+  </div>
+</section>
+{% endfor %}
+</body>
+</html>

@@ -1,0 +1,19 @@
+{% comment %}Kepala formulir LM BASIC: judul, identitas, kesimpulan. Butuh: lm, r.{% endcomment %}
+<div class="lm-judul">FORM PENGECEKAN KESIAPAN BAY SCADA GARDU INDUK</div>
+<div class="lm-sub">Validitas TSD &amp; Akurasi TM&nbsp; •&nbsp; Equipment&nbsp; →&nbsp; Panel&nbsp; →&nbsp; RCC</div>
+<table class="lm-ident">
+  <tr>
+    <td class="lbl" style="width:12%;">LOKASI</td><td class="isi" style="width:43%;">{{ lm.nama_gi }}</td>
+    <td class="lbl" style="width:17%;">AREA</td><td class="isi tengah">{{ lm.area }}</td>
+  </tr>
+  <tr>
+    <td class="lbl">TANGGAL</td><td class="isi">{{ lm.tanggal|date:"d-M-Y" }}</td>
+    <td class="lbl">TEGANGAN GI (kV)</td><td class="isi tengah">{{ lm.tegangan_kv|default:"" }}</td>
+  </tr>
+</table>
+<div class="lm-kesimpulan">
+  <div class="kp n">KESIMPULAN</div><div class="kp s">SESUAI</div><div class="kp t">TIDAK SESUAI</div>
+  <div class="kv lm-ks-{{ r.kode }}" id="lm-kesimpulan">{{ r.kesimpulan }}</div>
+  <div class="kv angka" id="lm-sesuai">{{ r.sesuai }}</div>
+  <div class="kv angka" id="lm-tidak">{{ r.tidak }}</div>
+</div>

@@ -1,0 +1,1 @@
+{% comment %}Lencana status TTD Lead Measure. Butuh: lm.{% endcomment %}<span class="badge {% if lm.status_ttd == 'selesai' %}text-bg-success{% elif lm.status_ttd == 'engineer' %}text-bg-warning{% else %}text-bg-light border{% endif %}" title="Status tanda tangan digital">{% if lm.terkunci %}<i class="bi bi-lock-fill me-1"></i>{% endif %}{{ lm.label_status_ttd }}</span>

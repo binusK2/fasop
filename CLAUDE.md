@@ -70,7 +70,8 @@ Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (
 | `streaming/` | Field maintenance live streaming (WebRTC WHIP/WHEP via MediaMTX, `deploy/mediamtx.yml`); Teknisi broadcasts, Teknisi/AM view, only AM can join as Pengawas for 2-way talkback; teknisi's video is recorded (server-side ffmpeg transcode, see below) and pengawas's talkback audio is recorded as a **separate** clip (`LiveSession.talkback_recording_path`) rather than mixed into one file; recordings kept 7 days (`purge_old_recordings` cron). Sesi juga bisa bersumber dari **kamera CCTV Ezviz** atau **kamera action lewat RTMP** (sesinya terbuka otomatis, lihat "Live Streaming — Sumber Kamera Action (RTMP)") alih-alih kamera teknisi, dan semua sesi live bisa ditonton sekaligus di **Multi View** (`/streaming/multi-view/`) — lihat "Live Streaming — Sumber Ezviz & Multi View" |
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
-| `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama — lihat "Point to Point SCADA" |
+| `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama, plus PDF dan TTD digital Pengawas UP2B — lihat "Point to Point SCADA" |
+| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Dokumentasi) — Lead Measure kesiapan bay SCADA per gardu induk (formulir LM BASIC: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) beserta formulir Corrective LM per sinyal; format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital Engineer UP2B → AM — lihat "LM SCADA — Lead Measure" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2517,8 +2518,143 @@ Akses: lihat & ekspor = semua yang login; buat P2P / tambah & isi lembar =
 `require_can_edit`; hapus P2P/lembar = `require_can_soft_delete` (soft,
 dipulihkan dari Admin → Point to Point SCADA; lembar milik P2P yang terhapus
 ikut tertutup). Tautan & form tulis hanya digambar untuk yang berhak, jadi
-halaman ini lolos tes role Management. Formulir Lead Measure (LM) belum ada —
-akan menyusul sebagai jenis formulir baru di `formulir.JENIS`.
+halaman ini lolos tes role Management. Formulir Lead Measure TIDAK menjadi jenis
+lembar P2P — bentuknya berbeda (blok 6 baris per bay, bukan point × langkah
+uji), jadi ia menu sendiri: lihat "LM SCADA — Lead Measure".
+
+**TTD digital hanya di kolom Pengawas UP2B Sistem Makassar** (= Pengawas 1,
+`P2P.ttd_pengawas*`), ditandatangani Teknisi/superuser dan berlaku untuk semua
+lembar P2P itu. Pengawas 2 dan Pelaksana tetap nama ketikan (TTD basah di
+kertas). Nama penanda tangan menggantikan `pengawas1_nama` di layar, Excel, dan
+PDF (`P2P.tanda_tangan()`); membatalkan TTD mengembalikan nama ketikan. Aturan
+TTD, kunci isian, dan PDF-nya sama dengan LM SCADA — lihat "Tanda Tangan
+Digital & PDF" di bawah.
+
+---
+
+## LM SCADA — Lead Measure (`lm_scada/`)
+
+`/lm-scada/`: satu **Lead Measure** (`LM-YYYYMM-XXXX`) = pengecekan kesiapan bay
+SCADA di satu gardu induk (`lokasi` FK `devices.SiteLocation`, `nama_gi` = teks
+baris LOKASI formulir, area, tegangan, tanggal, mengetahui + 5 pelaksana).
+Isinya dua formulir dari satu draft baku, `lm_scada/aset/lm.xlsx`:
+
+| Formulir | Disimpan di | Bentuk |
+|---|---|---|
+| **LM BASIC** | `LeadMeasure.data` (JSON `{'bay': [...]}`) | satu blok 6 baris per bay: Validitas TSD (6 sinyal × Panel/RCC), Akurasi TM (P/Q/V/I × Panel/RCC), Rekaman Kontrol PMT (Open/Close + catatan), keterangan |
+| **CORR LM** (Corrective) | `CorrectiveLM` (banyak per LM) | satu formulir per SINYAL: identitas sinyal, 27 item periksa bagian B–E (database RTU, wiring panel RTU, CRP & aux, master station), temuan & tindak lanjut |
+
+Bentuk bersarang ini disengaja: draft-nya satu workbook berisi kedua sheet, dan
+catatan kaki LM BASIC sendiri menyuruh menelusuri setiap "Tidak" di formulir
+detail. Halaman LM menampilkan daftar isian "Tidak" dengan tombol **Telusuri**
+yang mengisikan bay/sinyal/jenisnya ke kartu Corrective LM baru. Dijaga
+`lm_scada/tests.py`.
+
+- **`lm_scada/formulir.py` satu-satunya definisi isi formulir**: label TSD/TM/
+  KONTROL, kunci sel (`tsd{i}_panel|rcc`, `tm{i}_…`, `kontrol_open|close`),
+  item CORR LM beserta kolom **Berlaku** (TSD/TM/RC), kesimpulan, validasi.
+  Halaman lihat, editor, dan ekspor membaca dari sana; tes mencocokkan label
+  dan item-nya dengan templat Excel sel per sel.
+- **Kesimpulan & capaian = rumus draft, dihitung ulang di Python**
+  (`ringkas_lm`, `ringkas_korektif`) untuk layar, sedangkan Excel tetap
+  membawa RUMUSNYA (A6/F6/I6, SUMPRODUCT CORR) supaya berkas yang diisi tangan
+  sesudahnya tetap menghitung sendiri. Aturannya: ada "Tidak" →
+  ADA KETIDAKSESUAIAN; ada sel kosong di bay bernama → DALAM PENGECEKAN; semua
+  terisi → SIAP. Capaian CORR hanya menghitung item yang berlaku untuk jenis
+  sinyalnya, dan N/A terhitung sudah diperiksa — sama dengan draft.
+- **Ekspor menyalin templat, bukan menggambar ulang** (`lm_scada/ekspor.py`):
+  kepala, blok bay berselang-seling, kaki, dropdown (Sesuai/Tidak/N/A,
+  OK/NOK/N/A, area, tegangan, jenis, protokol), pewarnaan bersyarat, kolom
+  bantu L/M (tersembunyi), dan pengaturan cetak. Formulir kertasnya 6 blok;
+  bay lebih dari itu menambah blok, lalu rumus, sqref dropdown/pewarnaan, kaki
+  tanda tangan, dan area cetak ikut digeser (`fitToHeight=0` + kepala tabel
+  8:9 diulang per halaman). `copy_worksheet` openpyxl TIDAK menyalin dropdown
+  maupun pewarnaan bersyarat — `_salin_aturan()` memasangnya ulang; jangan
+  dihapus karena "templatnya sudah punya". Excel LM berisi sheet LM BASIC +
+  satu sheet CORR per corrective; tiap corrective juga bisa diunduh sendiri.
+- **Mengganti draft = mengganti `aset/lm.xlsx`**, tapi konstanta posisi di
+  `ekspor.py` (`KEPALA`, `BLOK`, `KAKI`, `BARIS_PELAKSANA`, `BARIS_MENGETAHUI`)
+  dan `formulir.BARIS_BAGIAN_AWAL` harus mengikuti. Templat itu draft asli yang
+  dibersihkan dari isian contoh (nama orang, data GI lain) — dijaga tes.
+- **Nama bay unik tanpa membedakan huruf besar/kecil**, di form buat LM maupun
+  editor: nama bay adalah identitas yang dipakai Corrective LM dan judul sheet
+  Excel. Bay tanpa nama yang masih kosong dibuang diam-diam saat simpan; yang
+  sudah berisi ditolak (tidak bisa dicetak).
+- Editor LM BASIC (`isian.html`) dan CORR (`korektif_ubah.html`) menyimpan lewat
+  POST JSON dengan kunci optimistis `versi` + `tetap`, sama persis dengan
+  editor P2P/Tabel Data (409 saat bentrok, simpan tanpa perubahan tidak
+  menaikkan versi maupun menulis audit log). URL editor LM BASIC sengaja
+  `isian/ubah/` supaya tertangkap `POLA_TAUTAN_UBAH` tes Management.
+
+Akses sama dengan P2P: lihat & ekspor = semua yang login; buat/isi/corrective =
+`require_can_edit`; hapus LM/corrective = `require_can_soft_delete` (soft,
+dipulihkan dari Admin → Lead Measure SCADA; corrective milik LM yang terhapus
+ikut tertutup).
+
+**Dua TTD digital untuk satu paket LM** (LM BASIC + semua corrective-nya):
+**Engineer UP2B Sistem Makassar** (Teknisi/superuser, "Diperiksa") lalu
+**Assistant Manager Fasilitas Operasi** (role AM/superuser, "Mengetahui"),
+hanya setelah Engineer — pola yang sama dengan Berita Acara. Setelah Engineer
+menandatangani, semua AM mendapat notifikasi `lm_ttd_am`. Draft kertas tidak
+punya kolom Engineer: di layar/PDF ia blok "Diperiksa" di antara Mengetahui dan
+PELAKSANA (Excel: kolom F..H kaki LM BASIC, `ekspor.BARIS_ENGINEER`), dan kotak
+keempat di kaki CORR (Excel CORR tetap 3 kotak — hanya nama AM yang ikut ke
+"Mengetahui"). Nama AM penanda tangan menggantikan `mengetahui` yang diketik
+(`nama_mengetahui`).
+
+---
+
+## Tanda Tangan Digital & PDF — LM SCADA dan P2P (`devices/ttd.py`, `fasop/pdf.py`)
+
+**`devices/ttd.py`** memegang aturan siapa boleh menandatangani sebagai apa
+(`ROLE_TTD`: `engineer` = Teknisi, `am` = Asisten Manager; superuser selalu
+boleh, Management tidak pernah) dan slot TTD di model dokumen: empat field
+berawalan sama `ttd_<slot>` (FK User), `_nama`, `_gambar`, `_at`, dibaca/diisi
+lewat `slot()`, `isi_slot()`, `kosongkan_slot()`. Dijaga `devices/tests_ttd.py`.
+
+- **Gambar TTD DISALIN ke dokumen saat menandatangani** (PNG ≤ 600×240 sebagai
+  data URI di `ttd_<slot>_gambar`), bukan dirujuk ke `UserProfile.signature`.
+  Dokumen yang sudah ditandatangani tidak boleh ikut berubah ketika pemiliknya
+  mengganti/menghapus tanda tangan di Profil, dan halaman lihat maupun PDF tidak
+  perlu membuka berkas media siapa pun. Hanya PNG/JPEG/MPO/WebP/GIF yang
+  diterima (isi berkas, bukan nama); pengguna tanpa gambar di Profil ditolak
+  dengan pesan yang menunjuk halaman Profil — tidak ada TTD tanpa gambar.
+- **Selama ada TTD, dokumennya terkunci**: ubah data, editor isian (GET
+  dialihkan, POST JSON `409` + `terkunci: true`), tambah/hapus lembar atau
+  corrective, dan hapus dokumen semuanya ditolak di server, dan tombolnya tidak
+  digambar. Simpan dari editor mengunci baris induk (`select_for_update`) dulu,
+  jadi TTD yang masuk bersamaan tidak bisa menyelip di tengah simpan.
+  **Pemeriksaan kunci dilakukan sebelum validasi isian** — kalau sesudahnya,
+  editor yang terbuka saat dokumen ditandatangani menerima pesan validasi yang
+  menyesatkan, bukan "terkunci".
+- **Membatalkan TTD membuka kuncinya**: penanda tangan sendiri atau superuser;
+  TTD Engineer LM juga boleh dikembalikan AM (untuk diperbaiki), dan tidak bisa
+  ditarik selama AM sudah menandatangani. Semua TTD/batal dicatat ke `auditlog`.
+  Viewer/Management: semua endpoint TTD menjawab 403 (dan `KunciTulisMiddleware`).
+
+**`fasop/pdf.py`** → `respons_pdf(template, ctx, nama)`: WeasyPrint dari HTML.
+Template PDF (`lm_scada/pdf/lm.html`, `p2p/pdf/p2p.html`) **meng-include
+partial yang sama dengan halaman lihat** (`_lm_kepala/_lm_tabel/_lm_kaki`,
+`_clm_kertas`, `_lembar_kertas`) dan hanya menambah CSS cetak, jadi PDF tidak
+bisa berbeda isi dengan layar. Satu formulir = satu `<section class="halaman">`
+(page break); LM A4 portrait, P2P A4 landscape.
+
+- **Dirender tanpa request dan tanpa URL**: gambar (TTD, logo PLN lewat
+  `data_uri_static()`) dikirim sebagai data URI, karena WeasyPrint tidak
+  memuat `/static/` dari server sendiri. Partial yang memakai `{% static %}`
+  (kop P2P) menerima `logo_data` untuk PDF.
+- **Tanpa WeasyPrint/GTK** (laptop Windows) dokumen yang sama dikirim sebagai
+  HTML siap cetak dengan pita "Ctrl+P → Simpan sebagai PDF" (tersembunyi saat
+  dicetak) — bukan 500. Itu juga cara memeriksa tampilan PDF secara lokal.
+  Header `X-PDF-Cadangan` wajib `str` polos: `escape()` (SafeString) membuat
+  wsgiref/runserver melempar 500 yang tidak tertangkap test client.
+- **Aturan `@media (max-width: 767px)` layar ikut terbaca** (kertas A4 lebih
+  sempit dari batas itu), jadi template PDF mengunci ulang tata letak kaki/kop
+  dengan `!important`. WeasyPrint tidak mendukung `writing-mode` vertikal —
+  kolom nama GI P2P di PDF dibuat horizontal; tanpa itu `rotate(180deg)`
+  mencetaknya terbalik.
+- Tes memalsukan modul `weasyprint` (`tests_ttd.WeasyPalsu`) dan memeriksa HTML
+  yang dikirim ke sana; PDF sungguhan hanya bisa dicek di server Linux.
 
 ---
 

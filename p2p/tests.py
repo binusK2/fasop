@@ -6,6 +6,8 @@
    Wingdings 2, blok tanda tangan.
 3. View: buat P2P → lembar baku, simpan isian (versi optimistis), soft delete.
 4. Akses: Viewer/Management hanya melihat — tanpa form POST maupun tautan ubah.
+5. TTD digital Pengawas UP2B Sistem Makassar: peran, kunci isian, pembatalan,
+   Excel & PDF.
 """
 import io
 import json
@@ -20,6 +22,7 @@ from openpyxl.utils import column_index_from_string
 from auditlog.models import AuditLog
 from devices.models import SiteLocation
 from devices.tests_management import AKSI_FORM_BOLEH, POLA_TAUTAN_UBAH, TAUTAN_BACA, _user
+from devices.tests_ttd import MediaTtdMixin, WeasyPalsu, beri_ttd
 
 from . import ekspor, formulir
 from .models import LembarP2P, P2P
@@ -434,3 +437,100 @@ class AksesTest(DasarP2P):
         resp = self._post_json(reverse('p2p_lembar_ubah', kwargs={'pk': self.tss.pk}),
                                {'versi': 1, 'data': self.tss.data})
         self.assertEqual(resp.status_code, 403)
+
+
+class TtdTest(MediaTtdMixin, DasarP2P):
+    """TTD digital hanya di kolom Pengawas UP2B Sistem Makassar; setelahnya P2P terkunci."""
+
+    def setUp(self):
+        super().setUp()
+        beri_ttd(self.tek)
+        self.url = reverse('p2p_detail', kwargs={'pk': self.p.pk})
+
+    def _ttd(self, user):
+        self.client.force_login(user)
+        return self.client.post(reverse('p2p_ttd', kwargs={'pk': self.p.pk}))
+
+    def test_engineer_menandatangani_kolom_pengawas_up2b(self):
+        self.assertRedirects(self._ttd(self.tek), self.url)
+        self.p.refresh_from_db()
+        nama = self.tek.profile.get_display_name()
+        self.assertTrue(self.p.terkunci)
+        self.assertEqual(self.p.ttd_pengawas_nama, nama)
+        peran, instansi, nama1 = self.p.tanda_tangan()[0]
+        self.assertEqual((instansi, nama1), ('UP2B SISTEM MAKASSAR', nama))
+        # Kolom lain tetap nama ketikan, tanpa TTD digital.
+        self.assertEqual([t['slot'] for t in self.p.kolom_ttd()[1:]], [None, None])
+        isi = self.client.get(reverse('p2p_lembar_detail', kwargs={'pk': self.tss.pk})).content.decode()
+        self.assertIn(self.p.ttd_pengawas_gambar, isi)
+        self.assertEqual(isi.count('<img src="data:image/png'), 1)
+        wb = openpyxl.load_workbook(io.BytesIO(
+            self.client.get(reverse('p2p_lembar_ekspor', kwargs={'pk': self.tss.pk})).content))
+        nilai = [c.value for ws in wb for row in ws.iter_rows() for c in row]
+        self.assertIn(nama, nilai)
+        self.assertNotIn('RIZKY', nilai)
+        self.assertTrue(AuditLog.objects.filter(model_name='P2P', detail__contains='TTD Pengawas').exists())
+
+    def test_hanya_engineer_dan_perlu_lembar(self):
+        self.assertEqual(self._ttd(beri_ttd(_user('am', 'asisten_manager'))).status_code, 403)
+        self.assertEqual(self._ttd(_user('mgmt', 'management')).status_code, 403)
+        self.p.lembar.update(is_deleted=True)
+        self._ttd(self.tek)
+        self.p.refresh_from_db()
+        self.assertFalse(self.p.terkunci)
+
+    def test_terkunci_dan_pembatalan(self):
+        self._ttd(self.tek)
+        isi = self.client.get(self.url).content.decode()
+        for url in (reverse('p2p_ubah', kwargs={'pk': self.p.pk}), reverse('p2p_hapus', kwargs={'pk': self.p.pk}),
+                    reverse('p2p_lembar_tambah', kwargs={'pk': self.p.pk}),
+                    reverse('p2p_lembar_ubah', kwargs={'pk': self.tss.pk})):
+            self.assertNotIn(url, isi)
+        self.assertRedirects(self.client.get(reverse('p2p_ubah', kwargs={'pk': self.p.pk})), self.url)
+        self.assertRedirects(self.client.get(reverse('p2p_lembar_ubah', kwargs={'pk': self.tss.pk})),
+                             reverse('p2p_lembar_detail', kwargs={'pk': self.tss.pk}))
+        resp = self.client.post(reverse('p2p_lembar_ubah', kwargs={'pk': self.tss.pk}),
+                                data=json.dumps({'versi': self.tss.versi, 'data': self.tss.data}),
+                                content_type='application/json')
+        self.assertEqual(resp.status_code, 409)
+        self.assertTrue(resp.json()['terkunci'])
+        self.client.post(reverse('p2p_lembar_tambah', kwargs={'pk': self.p.pk}), {'lembar-jenis': ['tm']})
+        self.client.post(reverse('p2p_lembar_hapus', kwargs={'pk': self.tss.pk}))
+        self.client.post(reverse('p2p_hapus', kwargs={'pk': self.p.pk}))
+        self.assertEqual(self.p.lembar.filter(is_deleted=False).count(), 2)
+        self.p.refresh_from_db()
+        self.assertFalse(self.p.is_deleted)
+        # Teknisi lain tidak bisa membatalkan TTD orang lain; penanda tangannya bisa.
+        self.client.force_login(_user('tek2', 'technician'))
+        self.assertEqual(self.client.post(reverse('p2p_ttd_batal', kwargs={'pk': self.p.pk})).status_code, 403)
+        self.client.force_login(self.tek)
+        self.client.post(reverse('p2p_ttd_batal', kwargs={'pk': self.p.pk}))
+        self.p.refresh_from_db()
+        self.assertFalse(self.p.terkunci)
+        self.assertEqual(self.p.tanda_tangan()[0][2], 'RIZKY')
+        self.assertEqual(self.client.get(reverse('p2p_ubah', kwargs={'pk': self.p.pk})).status_code, 200)
+
+    def test_pdf_semua_lembar_dan_satu_lembar(self):
+        self._ttd(self.tek)
+        self.p.refresh_from_db()
+        palsu = WeasyPalsu()
+        with palsu.pasang():
+            resp = self.client.get(reverse('p2p_pdf', kwargs={'pk': self.p.pk}))
+            satu = self.client.get(reverse('p2p_lembar_pdf', kwargs={'pk': self.rcd.pk}))
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+        self.assertIn('P2P BANTAENG SMELTER 150kV 2020-12-17.pdf', resp['Content-Disposition'])
+        semua, rcd = palsu.html
+        self.assertEqual(semua.count('<section class="halaman">'), 2)
+        self.assertEqual(rcd.count('<section class="halaman">'), 1)
+        self.assertIn('FR.02', semua)
+        self.assertIn('FR.04', rcd)
+        self.assertIn('CB uji ulang', rcd)
+        self.assertEqual(semua.count(self.p.ttd_pengawas_gambar), 2)
+        self.assertEqual(semua.count('<div class="logo"><img src="data:image/png;base64,'), 2)
+        self.assertNotIn('/static/', semua)
+        self.assertEqual(satu.status_code, 200)
+
+    def test_pdf_tanpa_lembar_kembali_ke_halaman(self):
+        self.client.force_login(self.tek)
+        self.p.lembar.update(is_deleted=True)
+        self.assertRedirects(self.client.get(reverse('p2p_pdf', kwargs={'pk': self.p.pk})), self.url)

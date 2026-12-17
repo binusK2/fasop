@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+{% comment %}
+PDF Point to Point SCADA (fasop/pdf.py → WeasyPrint): satu lembar per halaman,
+A4 landscape karena tabel formulir FR.01–FR.04 lebar. Isinya partial yang SAMA
+dengan halaman lihat lembar (_lembar_kertas), jadi PDF tidak bisa berbeda isi
+dengan layar. Dirender tanpa request: logo dikirim sebagai logo_data.
+Butuh: p, daftar (list konteks views._konteks_lembar), logo_data.
+{% endcomment %}
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ p.nomor }} — Point to Point SCADA {{ p.nama_gi }}</title>
+{% include 'p2p/_gaya.html' %}
+<style>
+  @page {
+    size: A4 landscape;
+    margin: 9mm 9mm 11mm;
+    @bottom-left { content: "FASOP · Point to Point SCADA"; font: 7pt Arial, sans-serif; color: #6b7280; }
+    @bottom-right { content: "Halaman " counter(page) " / " counter(pages); font: 7pt Arial, sans-serif; color: #6b7280; }
+  }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Arial, Helvetica, sans-serif; }
+  .halaman + .halaman { break-before: page; }
+  .p2p-kertas { border: 0; border-radius: 0; padding: 0; }
+  /* Kunci tata letak kertas: aturan @media layar HP di _gaya.html tidak boleh ikut. */
+  .p2p-kop { grid-template-columns: 70px 1fr 150px !important; }
+  .p2p-kop .kode { display: flex !important; }
+  .p2p-ttd { grid-template-columns: 1.3fr 1fr 1fr 1fr !important; }
+  .p2p-kop .logo img { height: 50px; }
+  .p2p-kop .judul { font-size: 12pt; padding: 5px 10px; }
+  .p2p-kop .kode { font-size: 8pt; }
+  .p2p-ident { font-size: 9pt; margin: 8px 0 6px; padding: 4px 10px; }
+  .p2p-wrap { overflow: visible; max-height: none; }
+  table.p2p-form { font-size: 7.5pt; }
+  table.p2p-form thead th { position: static; }
+  table.p2p-form thead { display: table-header-group; }
+  table.p2p-form th, table.p2p-form td { padding: 2px 3px; }
+  table.p2p-form td { white-space: normal; }
+  table.p2p-form td.cek { font-size: 10pt; width: 30px; }
+  table.p2p-form td.kiri { min-width: 0; }
+  table.p2p-form tr { break-inside: avoid; }
+  /* WeasyPrint tidak mendukung writing-mode vertikal; tanpa ini rotate(180deg)
+     membuat nama GI tercetak terbalik. */
+  table.p2p-form td.gi { writing-mode: horizontal-tb; transform: none; white-space: normal; width: 60px; font-size: 7pt; }
+  .p2p-ttd { font-size: 8.5pt; margin-top: 10px; break-inside: avoid; }
+  .p2p-ttd .catatan { min-height: 80px; }
+  .ttd-ruang { height: 52px; }
+  .ttd-ruang img { max-height: 50px; }
+  .fw-bold { font-weight: 700; }
+  .mb-1 { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+{% for c in daftar %}
+<section class="halaman">
+  <div class="p2p-kertas">
+    {% include 'p2p/_lembar_kertas.html' with l=c.l j=c.j titik=c.titik jumlah_baris=c.jumlah_baris tanggal_panjang=c.tanggal_panjang %}
+  </div>
+</section>
+{% endfor %}
+</body>
+</html>

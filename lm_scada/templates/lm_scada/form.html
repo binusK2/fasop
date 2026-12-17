@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block title %}{{ judul }} — LM SCADA{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  {% if lm %}
+  <a href="{% url 'lm_detail' lm.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }}</a>
+  {% else %}
+  <a href="{% url 'lm_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> LM SCADA</a>
+  {% endif %}
+  <h4 class="mb-0 fw-semibold mt-1">{{ judul }}</h4>
+  {% if not lm %}<small class="text-muted">Pilih gardu induk dan tulis daftar bay-nya. Isian Validitas TSD, Akurasi TM, dan Rekaman Kontrol diisi di halaman berikutnya.</small>{% endif %}
+</div>
+
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white fw-semibold small">Gardu Induk</div>
+        <div class="card-body">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form.lokasi.id_for_label }}">Substation / Gardu Induk <span class="text-danger">*</span></label>
+            {{ form.lokasi }}
+            {% for e in form.lokasi.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form.nama_gi.id_for_label }}">Lokasi di formulir</label>
+            {{ form.nama_gi }}
+            <div class="form-text">Tertulis di baris "LOKASI" formulir, mis. <em>GI Panakkukang</em>.</div>
+            {% for e in form.nama_gi.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="row g-2">
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1" for="{{ form.tanggal.id_for_label }}">Tanggal <span class="text-danger">*</span></label>
+              {{ form.tanggal }}
+              {% for e in form.tanggal.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1" for="{{ form.area.id_for_label }}">Area <span class="text-danger">*</span></label>
+              {{ form.area }}
+              {% for e in form.area.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1" for="{{ form.tegangan_kv.id_for_label }}">Tegangan GI</label>
+              {{ form.tegangan_kv }}
+            </div>
+          </div>
+          {% if form.daftar_bay %}
+          <div class="mt-2">
+            <label class="form-label small fw-semibold mb-1" for="{{ form.daftar_bay.id_for_label }}">{{ form.daftar_bay.label }}</label>
+            {{ form.daftar_bay }}
+            <div class="form-text">{{ form.daftar_bay.help_text }}</div>
+            {% for e in form.daftar_bay.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white fw-semibold small">Tanda tangan formulir</div>
+        <div class="card-body">
+          <label class="form-label small fw-semibold mb-1" for="{{ form.mengetahui.id_for_label }}">Mengetahui — Assistant Manager Fasilitas Operasi</label>
+          {{ form.mengetahui }}
+          <label class="form-label small fw-semibold mb-1 mt-3">Pelaksana</label>
+          {% for f in form.pelaksana_fields %}
+          <div class="input-group input-group-sm mb-1">
+            <span class="input-group-text" style="width:34px;justify-content:center;">{{ forloop.counter }}</span>
+            {{ f }}
+          </div>
+          {% endfor %}
+          <div class="form-text">Dicetak di blok tanda tangan LM BASIC. Nama boleh dikosongkan dan diisi tangan setelah dicetak.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-3 d-flex gap-2">
+    <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-check2-circle me-1"></i>{% if lm %}Simpan{% else %}Buat &amp; Isi LM BASIC{% endif %}</button>
+    <a href="{% if lm %}{% url 'lm_detail' lm.pk %}{% else %}{% url 'lm_list' %}{% endif %}" class="btn btn-outline-secondary btn-sm">Batal</a>
+  </div>
+</form>
+
+<script>
+// "Lokasi di formulir" mengikuti pilihan gardu induk selama belum diketik sendiri.
+document.addEventListener('DOMContentLoaded', function () {
+  var lokasi = document.getElementById('{{ form.lokasi.id_for_label }}');
+  var nama = document.getElementById('{{ form.nama_gi.id_for_label }}');
+  if (!lokasi || !nama) return;
+  var otomatis = !nama.value;
+  nama.addEventListener('input', function () { otomatis = !nama.value; });
+  lokasi.addEventListener('change', function () {
+    if (!otomatis) return;
+    var opt = lokasi.options[lokasi.selectedIndex];
+    var teks = opt && opt.value ? opt.text : '';
+    nama.value = teks && !/^GI /i.test(teks) ? 'GI ' + teks : teks;
+  });
+});
+</script>
+{% endblock %}

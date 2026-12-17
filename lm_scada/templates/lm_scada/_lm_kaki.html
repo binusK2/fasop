@@ -1,0 +1,34 @@
+{% comment %}
+Kaki formulir LM BASIC: keterangan + tanda tangan. Butuh: lm, keterangan.
+Blok Engineer UP2B tidak ada di draft kertas — ditambahkan di antara Mengetahui
+dan PELAKSANA (posisi yang sama dengan kolom F..H di Excel).
+{% endcomment %}
+<div class="lm-kaki">
+  <div class="catatan-kaki">
+    <b>Keterangan :</b>
+    {% for k in keterangan %}<div>{{ k }}</div>{% endfor %}
+    <div>* Bila ada "Tidak", telusuri dengan formulir Corrective LM.</div>
+  </div>
+  {% with s=lm.slot_am %}
+  <div class="lm-ttd-blok">
+    <div>Mengetahui,</div>
+    <div>Assistant Manager Fasilitas Operasi</div>
+    {% include 'devices/_ttd_gambar.html' %}
+    <div class="nama {% if not lm.nama_mengetahui %}kosong{% endif %}">( {{ lm.nama_mengetahui|default:"Nama / Tanggal" }}{% if s.ada %} / {{ s.waktu|date:"d-m-Y" }}{% endif %} )</div>
+  </div>
+  {% endwith %}
+  {% with s=lm.slot_engineer %}
+  <div class="lm-ttd-blok">
+    <div>Diperiksa,</div>
+    <div>Engineer UP2B Sistem Makassar</div>
+    {% include 'devices/_ttd_gambar.html' %}
+    <div class="nama {% if not s.ada %}kosong{% endif %}">( {% if s.ada %}{{ s.nama }} / {{ s.waktu|date:"d-m-Y" }}{% else %}Nama / Tanggal{% endif %} )</div>
+  </div>
+  {% endwith %}
+  <table class="lm-pelaksana">
+    <tr><th colspan="2">PELAKSANA</th></tr>
+    {% for n in lm.pelaksana_5 %}
+    <tr><td class="n">{{ forloop.counter }}</td><td class="isi">{{ n }}</td></tr>
+    {% endfor %}
+  </table>
+</div>

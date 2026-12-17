@@ -9,9 +9,13 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
+from devices import ttd
 from devices.models import SiteLocation
 
 from . import formulir
+
+
+LABEL_PENGAWAS = 'Pengawas UP2B Sistem Makassar'
 
 
 def _nomor_p2p():
@@ -45,6 +49,16 @@ class P2P(models.Model):
                                           verbose_name='Pelaksana — instansi')
     pelaksana_nama = models.CharField(max_length=100, blank=True, verbose_name='Pelaksana — nama')
 
+    # Tanda tangan digital Pengawas UP2B Sistem Makassar (= Pengawas 1), oleh
+    # engineer UP2B (devices/ttd.py). Berlaku untuk semua lembar P2P ini; selama
+    # ada TTD, data P2P dan lembarnya terkunci. Pengawas 2 & Pelaksana tetap
+    # ditandatangani basah di kertas.
+    ttd_pengawas = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='TTD Pengawas UP2B')
+    ttd_pengawas_nama = models.CharField(max_length=150, blank=True, verbose_name='TTD Pengawas UP2B — nama')
+    ttd_pengawas_gambar = models.TextField(blank=True, editable=False)
+    ttd_pengawas_at = models.DateTimeField(null=True, blank=True, verbose_name='TTD Pengawas UP2B — waktu')
+
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+', verbose_name='Dibuat oleh')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -69,11 +83,30 @@ class P2P(models.Model):
         super().save(*args, **kwargs)
 
     def tanda_tangan(self):
+        """(peran, instansi, nama) blok tanda tangan formulir. Nama Pengawas 1
+        = penanda tangan digital bila sudah TTD."""
+        nama1 = self.ttd_pengawas_nama if self.ttd_pengawas_at else self.pengawas1_nama
         return [
-            ('Pengawas', self.pengawas1_instansi, self.pengawas1_nama),
+            ('Pengawas', self.pengawas1_instansi, nama1),
             ('Pengawas', self.pengawas2_instansi, self.pengawas2_nama),
             ('Pelaksana', self.pelaksana_instansi, self.pelaksana_nama),
         ]
+
+    def kolom_ttd(self):
+        """Blok tanda tangan untuk halaman lihat & PDF: kolom pertama membawa slot TTD digital."""
+        hasil = []
+        for i, (peran, instansi, nama) in enumerate(self.tanda_tangan()):
+            hasil.append({'peran': peran, 'instansi': instansi, 'nama': nama,
+                          'slot': self.slot_pengawas if i == 0 else None})
+        return hasil
+
+    @property
+    def terkunci(self):
+        return self.ttd_pengawas_at is not None
+
+    @property
+    def slot_pengawas(self):
+        return ttd.slot(self, 'pengawas', LABEL_PENGAWAS, self.pengawas1_instansi)
 
 
 class LembarP2P(models.Model):

@@ -1,0 +1,64 @@
+{% load lm_scada %}{% comment %}Isi formulir CORR LM (halaman lihat & PDF). Butuh: k, lm, r, baris, penjelasan.{% endcomment %}
+  {% include 'lm_scada/_clm_judul.html' %}
+  <table class="lm-ident" style="margin-top:0;">
+    <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ lm.area }}</td>
+        <td class="lbl" style="width:17%;">Tanggal</td><td class="isi tengah">{{ k.tanggal|date:"d-M-Y" }}</td></tr>
+    <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ lm.nama_gi }}</td>
+        <td class="lbl">Pelaksana</td><td class="isi tengah">{{ k.pelaksana }}</td></tr>
+    <tr><td class="lbl">Bay / Peralatan</td><td class="isi">{{ k.bay }}</td>
+        <td class="lbl">RTU / Gateway SAS</td><td class="isi tengah">{{ k.rtu }}</td></tr>
+    <tr><td class="lbl">Nama Sinyal / Point</td><td class="isi">{{ k.nama_sinyal }}</td>
+        <td class="lbl">Jenis Sinyal</td><td class="isi tengah fw-bold">{{ k.jenis_sinyal }}</td></tr>
+    <tr><td class="lbl">ASDU / IOA</td><td class="isi">{{ k.asdu_ioa }}</td>
+        <td class="lbl">Protokol</td><td class="isi tengah">{{ k.protokol }}</td></tr>
+  </table>
+  <div class="clm-penjelasan">{{ penjelasan }}</div>
+  {% include 'lm_scada/_clm_capaian.html' %}
+
+  <div class="table-responsive">
+    <table class="clm-form">
+      <thead><tr>
+        <th>No</th><th>Item Pengecekan</th><th>Standar / Acuan</th><th>Hasil Ukur / Kondisi</th>
+        <th>Berlaku</th><th>Status</th><th>Catatan</th>
+      </tr></thead>
+      <tbody>
+        {% for b in baris %}
+        {% if b.judul %}
+        <tr><td colspan="7" class="judul">{{ b.judul }}</td></tr>
+        {% else %}
+        <tr{% if not b.berlaku %} class="redam"{% endif %}>
+          <td class="kode">{{ b.item.kode }}</td>
+          <td>{{ b.item.item }}</td>
+          <td class="std">{{ b.item.standar }}</td>
+          <td class="hasil isi">{{ b.hasil }}</td>
+          <td class="berlaku">{{ b.item.berlaku_teks }}</td>
+          <td class="status isi {{ b.status|lm_kelas:'clm-v-' }}">{{ b.status }}</td>
+          <td class="catatan isi">{{ b.catatan }}</td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="clm-bagian mt-2">F.&nbsp; TEMUAN &amp; TINDAK LANJUT</div>
+  <div class="clm-temuan">{{ k.temuan }}</div>
+  {% with se=lm.slot_engineer sa=lm.slot_am %}
+  <table class="clm-ttd">
+    <tr>
+      <th>Pelaksana</th><th>Team Leader</th>
+      <th>Engineer UP2B Sistem Makassar</th><th>Mengetahui</th>
+    </tr>
+    <tr class="ruang">
+      <td></td><td></td>
+      <td>{% include 'devices/_ttd_gambar.html' with s=se %}</td>
+      <td>{% include 'devices/_ttd_gambar.html' with s=sa %}</td>
+    </tr>
+    <tr class="nama">
+      <td>Nama / Tanggal : {{ k.pelaksana }}</td>
+      <td>Nama / Tanggal : {{ k.team_leader }}</td>
+      <td>Nama / Tanggal : {% if se.ada %}{{ se.nama }} / {{ se.waktu|date:"d-m-Y" }}{% endif %}</td>
+      <td>Nama / Tanggal : {% if sa.ada %}{{ sa.nama }} / {{ sa.waktu|date:"d-m-Y" }}{% else %}{{ k.mengetahui }}{% endif %}</td>
+    </tr>
+  </table>
+  {% endwith %}

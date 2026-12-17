@@ -1,0 +1,357 @@
+{% extends 'base.html' %}
+{% block title %}Isi LM BASIC · {{ lm.nama_gi }} — LM SCADA{% endblock %}
+
+{% block content %}
+{% include 'lm_scada/_gaya.html' %}
+<style>
+  table.lm-form td.pil, table.lm-form td.bay, table.lm-form td.ket, table.lm-form td.ktl-ket { padding: 0; }
+  table.lm-form button.pil-btn { display: block; width: 100%; min-height: 23px; border: 0; background: transparent;
+       font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 2px 4px; }
+  table.lm-form button.pil-btn:hover { background: rgba(15, 23, 42, .06); }
+  table.lm-form button.pil-btn:focus-visible { outline: 2px solid #f59e0b; outline-offset: -2px; }
+  table.lm-form td.bay input { width: 100%; border: 0; background: transparent; text-align: center; font: inherit;
+       font-weight: 700; padding: 4px; outline: none; }
+  table.lm-form td.bay input:focus, table.lm-form td.ket textarea:focus, table.lm-form td.ktl-ket textarea:focus {
+       background: #fef9c3; box-shadow: inset 0 0 0 2px #f59e0b; }
+  table.lm-form td.bay input.salah { background: #fee2e2; }
+  table.lm-form td.ket textarea { display: block; width: 100%; min-height: 146px; border: 0; background: transparent;
+       resize: vertical; font: inherit; padding: 4px 6px; outline: none; }
+  table.lm-form td.ktl-ket textarea { display: block; width: 100%; min-height: 46px; border: 0; background: transparent;
+       resize: none; font: inherit; padding: 2px 5px; outline: none; }
+  table.lm-form td.no .aksi { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 4px; }
+  table.lm-form td.no .aksi button { border: 0; background: transparent; color: #64748b; padding: 0 3px; font-size: 12px;
+       line-height: 1.4; border-radius: 3px; }
+  table.lm-form td.no .aksi button:hover { background: #e2e8f0; color: #0f172a; }
+  table.lm-form td.no .aksi button.hapus:hover { background: #fee2e2; color: #b91c1c; }
+  .lm-bar { position: sticky; top: 0; z-index: 20; background: var(--bs-body-bg, #f5f7fb); padding: 8px 0; }
+  .lm-bantu kbd { font-size: 10.5px; }
+</style>
+
+<div class="lm-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div style="min-width:0;">
+    <a href="{% url 'lm_detail' lm.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ lm.nomor }} · {{ lm.nama_gi }}</a>
+    <h5 class="mb-0 fw-semibold">Isi LM BASIC</h5>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span id="lm-status" class="small text-muted"></span>
+    <button type="button" id="btn-simpan" class="btn btn-outline-primary btn-sm" title="Ctrl+S"><i class="bi bi-floppy me-1"></i>Simpan</button>
+    <button type="button" id="btn-selesai" class="btn btn-warning btn-sm"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Selesai</button>
+  </div>
+</div>
+<div id="lm-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+{% csrf_token %}
+<div class="lm-kertas">
+  {% include 'lm_scada/_lm_kepala.html' %}
+  <div class="lm-wrap">
+    <table class="lm-form" id="lm-tabel">
+      {% include 'lm_scada/_lm_thead.html' %}
+    </table>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+    <div class="input-group input-group-sm" style="max-width:360px;">
+      <input type="text" id="in-bay-baru" class="form-control" maxlength="100" placeholder="Nama bay baru, mis. OHL TELLO-3">
+      <button type="button" id="btn-tambah-bay" class="btn btn-outline-primary"><i class="bi bi-plus-lg me-1"></i>Tambah bay</button>
+    </div>
+    <span class="small text-muted lm-bantu">
+      Klik sel untuk berganti <b>Sesuai → Tidak → N/A → kosong</b>. Saat sel terpilih:
+      <kbd>S</kbd> Sesuai, <kbd>T</kbd> Tidak, <kbd>N</kbd> N/A (lalu turun satu sel), <kbd>Backspace</kbd> kosongkan, panah untuk pindah sel.
+    </span>
+  </div>
+
+  {% include 'lm_scada/_lm_kaki.html' %}
+  <div class="small mt-2"><a href="{% url 'lm_ubah' lm.pk %}"><i class="bi bi-pencil me-1"></i>Ubah lokasi, tanggal, area, tegangan, atau nama tanda tangan</a></div>
+</div>
+
+{{ data_editor|json_script:"data-editor" }}
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data-editor').textContent);
+  var bays = (D.data && D.data.bay) || [];
+  var versi = D.versi;
+  var kotor = false, menyimpan = false;
+  var tabel = document.getElementById('lm-tabel');
+  var elStatus = document.getElementById('lm-status');
+  var elError = document.getElementById('lm-error');
+  var KOLOM_PIL = ['panel', 'rcc'];
+  var SIKLUS = [''].concat(D.pilihan);         // '' → Sesuai → Tidak → N/A → ''
+  var KUNCI_HURUF = {s: 'Sesuai', t: 'Tidak', n: 'N/A'};
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function kunciBaru() {
+    var a = new Uint8Array(4);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function bayBaru(nama) {
+    var b = {kunci: kunciBaru(), bay: nama, keterangan: ''};
+    D.sel_pilihan.forEach(function (s) { b[s] = ''; });
+    Object.keys(D.sel_teks).forEach(function (s) { b[s] = ''; });
+    return b;
+  }
+  function kelas(v) { return v ? 'lm-v-' + (v === 'N/A' ? 'NA' : v) : ''; }
+  function tampilError(pesan) {
+    elError.textContent = pesan || '';
+    elError.classList.toggle('d-none', !pesan);
+  }
+  function tandaiKotor() {
+    kotor = true;
+    elStatus.textContent = 'Belum disimpan';
+    elStatus.className = 'small text-warning fw-semibold';
+  }
+
+  // ── Ringkasan langsung (aturan yang sama dengan formulir.ringkas_lm) ────
+  function perbaruiRingkas() {
+    var sesuai = 0, tidak = 0, kosong = 0, bernama = 0;
+    bays.forEach(function (b) {
+      var punyaNama = !!(b.bay || '').trim();
+      if (punyaNama) bernama++;
+      D.sel_pilihan.forEach(function (s) {
+        var v = b[s] || '';
+        if (v === 'Sesuai') sesuai++;
+        else if (v === 'Tidak') tidak++;
+        else if (!v && punyaNama) kosong++;
+      });
+    });
+    var kode = !bernama ? 'kosong' : tidak ? 'tidak' : kosong ? 'cek' : 'siap';
+    var el = document.getElementById('lm-kesimpulan');
+    el.textContent = D.kesimpulan[kode];
+    el.className = 'kv lm-ks-' + kode;
+    document.getElementById('lm-sesuai').textContent = sesuai;
+    document.getElementById('lm-tidak').textContent = tidak;
+  }
+
+  // ── Gambar ─────────────────────────────────────────────────────────────
+  function sel(i, s, r, c) {
+    var v = bays[i][s] || '';
+    return '<td class="pil ' + kelas(v) + '"><button type="button" class="pil-btn" data-i="' + i + '" data-s="' + s +
+      '" data-r="' + r + '" data-c="' + c + '">' + esc(v) + '</button></td>';
+  }
+  function gambar() {
+    Array.prototype.slice.call(tabel.tBodies).forEach(function (tb) { tb.remove(); });
+    if (!bays.length) {
+      var kosong = document.createElement('tbody');
+      kosong.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4" style="font-size:13px;">' +
+        'Belum ada bay. Tulis nama bay di bawah tabel lalu tekan <b>Tambah bay</b>.</td></tr>';
+      tabel.appendChild(kosong);
+    }
+    bays.forEach(function (b, i) {
+      var tb = document.createElement('tbody');
+      tb.className = i % 2 ? 'genap' : 'ganjil';
+      var h = '';
+      for (var k = 0; k < D.tsd.length; k++) {
+        var r = i * D.tsd.length + k;
+        h += '<tr' + (k === 0 ? ' class="awal"' : '') + '>';
+        if (k === 0) {
+          h += '<td class="no" rowspan="6">' + (i + 1) + '<div class="aksi">' +
+            '<button type="button" data-aksi="naik" data-i="' + i + '" title="Naikkan"' + (i === 0 ? ' disabled' : '') + '><i class="bi bi-chevron-up"></i></button>' +
+            '<button type="button" data-aksi="turun" data-i="' + i + '" title="Turunkan"' + (i === bays.length - 1 ? ' disabled' : '') + '><i class="bi bi-chevron-down"></i></button>' +
+            '<button type="button" class="hapus" data-aksi="hapus" data-i="' + i + '" title="Hapus bay"><i class="bi bi-trash"></i></button>' +
+            '</div></td>';
+          h += '<td class="bay" rowspan="6"><input type="text" maxlength="100" data-i="' + i + '" data-f="bay" value="' + esc(b.bay) + '" placeholder="Nama bay"></td>';
+        }
+        h += '<td class="lbl">' + esc(D.tsd[k]) + '</td>';
+        h += sel(i, 'tsd' + k + '_panel', r, 0) + sel(i, 'tsd' + k + '_rcc', r, 1);
+        if (k < D.tm.length) {
+          h += '<td class="lbl meas">' + esc(D.tm[k]) + '</td>' + sel(i, 'tm' + k + '_panel', r, 2) + sel(i, 'tm' + k + '_rcc', r, 3);
+        } else {
+          h += '<td class="mati"></td><td class="mati"></td><td class="mati"></td>';
+        }
+        if (k === 0 || k === 3) {
+          var arah = k === 0 ? 'open' : 'close';
+          h += '<td class="ktl-lbl">KONTROL ' + arah.toUpperCase() + '</td>' + sel(i, 'kontrol_' + arah, r, 4);
+        } else if (k === 1 || k === 4) {
+          var f = k === 1 ? 'ket_open' : 'ket_close';
+          h += '<td class="lbl ktl-ket" colspan="2" rowspan="2"><textarea rows="2" maxlength="' + D.sel_teks[f] +
+            '" data-i="' + i + '" data-f="' + f + '" placeholder="Catatan rekaman">' + esc(b[f]) + '</textarea></td>';
+        }
+        if (k === 0) {
+          h += '<td class="ket" rowspan="6"><textarea maxlength="' + D.maks_keterangan + '" data-i="' + i +
+            '" data-f="keterangan" placeholder="Keterangan">' + esc(b.keterangan) + '</textarea></td>';
+        }
+        h += '</tr>';
+      }
+      tb.innerHTML = h;
+      tabel.appendChild(tb);
+    });
+    perbaruiRingkas();
+  }
+
+  function setNilai(btn, v) {
+    var b = bays[+btn.dataset.i];
+    if ((b[btn.dataset.s] || '') === v) return;
+    b[btn.dataset.s] = v;
+    btn.textContent = v;
+    btn.parentNode.className = 'pil ' + kelas(v);
+    tandaiKotor();
+    perbaruiRingkas();
+  }
+
+  // Pindah fokus antar-sel pilihan: baris global r (bay × 6 + k), kolom c (D E G H J).
+  function pindah(btn, dr, dc) {
+    var r = +btn.dataset.r, c = +btn.dataset.c;
+    var semua = Array.prototype.slice.call(tabel.querySelectorAll('button.pil-btn'));
+    var calon = null, jarak = Infinity;
+    semua.forEach(function (x) {
+      var xr = +x.dataset.r, xc = +x.dataset.c, d;
+      if (dr) {
+        if (xc !== c || (xr - r) * dr <= 0) return;
+        d = Math.abs(xr - r);
+      } else {
+        if (xr !== r || (xc - c) * dc <= 0) return;
+        d = Math.abs(xc - c);
+      }
+      if (d < jarak) { jarak = d; calon = x; }
+    });
+    if (calon) calon.focus();
+  }
+
+  tabel.addEventListener('click', function (e) {
+    var btn = e.target.closest('button.pil-btn');
+    if (btn) {
+      var v = bays[+btn.dataset.i][btn.dataset.s] || '';
+      setNilai(btn, SIKLUS[(SIKLUS.indexOf(v) + 1) % SIKLUS.length]);
+      return;
+    }
+    var aksi = e.target.closest('button[data-aksi]');
+    if (!aksi) return;
+    var i = +aksi.dataset.i;
+    if (aksi.dataset.aksi === 'naik' && i > 0) {
+      bays.splice(i - 1, 0, bays.splice(i, 1)[0]); tandaiKotor(); gambar();
+    } else if (aksi.dataset.aksi === 'turun' && i < bays.length - 1) {
+      bays.splice(i + 1, 0, bays.splice(i, 1)[0]); tandaiKotor(); gambar();
+    } else if (aksi.dataset.aksi === 'hapus') {
+      var b = bays[i];
+      var terisi = D.sel_pilihan.some(function (s) { return b[s]; }) || b.keterangan || b.ket_open || b.ket_close;
+      var hapus = function () { bays.splice(i, 1); tandaiKotor(); gambar(); };
+      if (terisi) {
+        fasopConfirm('Hapus bay "' + (b.bay || 'tanpa nama') + '" beserta isiannya?', hapus,
+                     {title: 'Hapus bay', okLabel: 'Hapus'});
+      } else {
+        hapus();
+      }
+    }
+  });
+
+  tabel.addEventListener('keydown', function (e) {
+    var btn = e.target.closest('button.pil-btn');
+    if (btn) {
+      var huruf = (e.key || '').toLowerCase();
+      if (KUNCI_HURUF[huruf] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault(); setNilai(btn, KUNCI_HURUF[huruf]); pindah(btn, 1, 0);
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault(); setNilai(btn, '');
+      } else if (e.key === 'ArrowDown') { e.preventDefault(); pindah(btn, 1, 0); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); pindah(btn, -1, 0); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); pindah(btn, 0, 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); pindah(btn, 0, -1); }
+      return;
+    }
+    // Catatan rekaman kontrol hanya satu baris di formulir: Enter tidak membuat baris baru.
+    if (e.key === 'Enter' && e.target.matches('textarea[data-f^="ket_"]')) e.preventDefault();
+  });
+
+  tabel.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el.dataset || !el.dataset.f) return;
+    bays[+el.dataset.i][el.dataset.f] = el.value;
+    if (el.dataset.f === 'bay') { el.classList.remove('salah'); perbaruiRingkas(); }
+    tandaiKotor();
+  });
+
+  // ── Tambah bay ─────────────────────────────────────────────────────────
+  var inBayBaru = document.getElementById('in-bay-baru');
+  function tambahBay() {
+    var nama = inBayBaru.value.replace(/\s+/g, ' ').trim();
+    if (!nama) { inBayBaru.focus(); return; }
+    if (bays.length >= D.maks_bay) { tampilError('Maksimal ' + D.maks_bay + ' bay dalam satu formulir.'); return; }
+    var kembar = bays.some(function (b) { return (b.bay || '').trim().toLowerCase() === nama.toLowerCase(); });
+    if (kembar) { tampilError('Bay "' + nama + '" sudah ada di formulir ini.'); inBayBaru.select(); return; }
+    tampilError('');
+    bays.push(bayBaru(nama));
+    inBayBaru.value = '';
+    tandaiKotor();
+    gambar();
+    var akhir = tabel.tBodies[tabel.tBodies.length - 1];
+    var pertama = akhir && akhir.querySelector('button.pil-btn');
+    if (pertama) { pertama.focus(); pertama.scrollIntoView({block: 'center'}); }
+  }
+  document.getElementById('btn-tambah-bay').addEventListener('click', tambahBay);
+  inBayBaru.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tambahBay(); } });
+
+  // ── Simpan ─────────────────────────────────────────────────────────────
+  function cekNama() {
+    var dipakai = {};
+    for (var i = 0; i < bays.length; i++) {
+      var b = bays[i], nama = (b.bay || '').replace(/\s+/g, ' ').trim();
+      var terisi = D.sel_pilihan.some(function (s) { return b[s]; }) || b.keterangan || b.ket_open || b.ket_close;
+      var input = tabel.querySelector('input[data-f="bay"][data-i="' + i + '"]');
+      if (!nama && terisi) { input.classList.add('salah'); input.focus(); return 'Bay nomor ' + (i + 1) + ' sudah diisi tapi belum diberi nama.'; }
+      if (nama && dipakai[nama.toLowerCase()]) { input.classList.add('salah'); input.focus(); return 'Bay "' + nama + '" tertulis lebih dari sekali.'; }
+      if (nama) dipakai[nama.toLowerCase()] = true;
+    }
+    return '';
+  }
+
+  function simpan(selesai) {
+    if (menyimpan) return;
+    var salah = cekNama();
+    tampilError(salah);
+    if (salah) return;
+    menyimpan = true;
+    elStatus.textContent = 'Menyimpan…';
+    elStatus.className = 'small text-muted';
+    fetch(window.location.pathname, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify({versi: versi, tetap: !selesai, data: {bay: bays}})
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return {ok: false, error: 'Server menjawab HTTP ' + resp.status + ' — isian belum tersimpan.'};
+      });
+    }).then(function (j) {
+      menyimpan = false;
+      if (j.ok) {
+        kotor = false;
+        versi = j.versi;
+        if (selesai) { window.location.href = j.url; return; }
+        // Server membuang bay tanpa nama yang masih kosong — samakan layar dengannya.
+        if (j.data && j.data.bay.length !== bays.length) { bays = j.data.bay; gambar(); }
+        var jam = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
+        elStatus.textContent = (j.berubah ? 'Tersimpan ' : 'Tidak ada perubahan · ') + jam;
+        elStatus.className = 'small text-success fw-semibold';
+        return;
+      }
+      tampilError(j.error || 'Gagal menyimpan.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    }).catch(function () {
+      menyimpan = false;
+      tampilError('Tidak bisa menghubungi server — periksa koneksi, lalu tekan Simpan lagi. Isian Anda masih ada di layar.');
+      elStatus.textContent = 'Belum tersimpan';
+      elStatus.className = 'small text-danger fw-semibold';
+    });
+  }
+  document.getElementById('btn-simpan').addEventListener('click', function () { simpan(false); });
+  document.getElementById('btn-selesai').addEventListener('click', function () { simpan(true); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); simpan(false); }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (kotor) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  gambar();
+})();
+</script>
+{% endblock %}

@@ -44,6 +44,7 @@
           <th style="width:110px;">Tanggal</th>
           <th class="text-end" style="width:70px;">Lembar</th>
           <th style="width:220px;">Pelaksana</th>
+          <th style="width:120px;">TTD Pengawas</th>
           <th style="width:190px;">Terakhir diubah</th>
         </tr>
       </thead>
@@ -58,6 +59,7 @@
           <td style="white-space:nowrap;">{{ p.tanggal|date:"d M Y" }}</td>
           <td class="text-end">{{ p.n_lembar }}</td>
           <td class="small">{{ p.pelaksana_instansi|default:"—" }}</td>
+          <td>{% include 'p2p/_status_ttd.html' %}</td>
           <td class="text-muted small" style="white-space:nowrap;">
             {{ p.updated_at|date:"d M Y H:i" }}<br>
             {% if p.updated_by %}{{ p.updated_by.get_full_name|default:p.updated_by.username }}{% endif %}
