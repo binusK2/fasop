@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 {% comment %}
-PDF Lead Measure (fasop/pdf.py → WeasyPrint): LM BASIC lalu tiap Corrective LM
-di halaman baru, urutan sama dengan Excel. Isinya partial yang SAMA dengan
-halaman lihat (_lm_kepala/_lm_tabel/_lm_kaki, _clm_kertas), jadi PDF tidak bisa
-berbeda isi dengan layar; yang ditambahkan di sini hanya penyesuaian cetak A4.
+PDF LM SCADA (fasop/pdf.py → WeasyPrint), satu formulir per berkas: LM BASIC
+(butuh lm, r, blok, keterangan) ATAU satu Corrective LM (butuh korektif =
+konteks views._konteks_korektif). Isinya partial yang SAMA dengan halaman lihat
+(_lm_kepala/_lm_tabel/_lm_kaki, _clm_kertas), jadi PDF tidak bisa berbeda isi
+dengan layar; yang ditambahkan di sini hanya penyesuaian cetak A4.
 Dirender tanpa request: jangan memakai {% url %}/{% static %} untuk gambar.
-Butuh: lm, lm_basic, r, blok, keterangan, korektif (list konteks _konteks_korektif).
 {% endcomment %}
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ lm.nomor }} — Lead Measure {{ lm.nama_gi }}</title>
+<title>{{ judul }}</title>
 {% include 'lm_scada/_gaya.html' %}
 <style>
   @page {
@@ -76,7 +76,7 @@ Butuh: lm, lm_basic, r, blok, keterangan, korektif (list konteks _konteks_korekt
 </style>
 </head>
 <body>
-{% if lm_basic %}
+{% if lm %}
 <section class="halaman">
   <div class="lm-kertas">
     {% include 'lm_scada/_lm_kepala.html' %}
@@ -85,12 +85,12 @@ Butuh: lm, lm_basic, r, blok, keterangan, korektif (list konteks _konteks_korekt
   </div>
 </section>
 {% endif %}
-{% for c in korektif %}
+{% if korektif %}
 <section class="halaman">
   <div class="lm-kertas">
-    {% include 'lm_scada/_clm_kertas.html' with k=c.k r=c.r baris=c.baris penjelasan=c.penjelasan %}
+    {% include 'lm_scada/_clm_kertas.html' with k=korektif.k r=korektif.r baris=korektif.baris penjelasan=korektif.penjelasan %}
   </div>
 </section>
-{% endfor %}
+{% endif %}
 </body>
 </html>
