@@ -1,0 +1,215 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Dashboard Lead Measure {{ tahun }} — FASOP{% endblock %}
+{% block page_title %}Dashboard Lead Measure{% endblock %}
+
+{% block extra_head %}{% include 'lead_measure/_gaya.html' %}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-0 fw-semibold">Dashboard Lead Measure {{ tahun }}</h4>
+    <small class="text-muted">Progress LM Telekomunikasi &amp; Prosis UP2B Sistem Makassar{% if ultg_pilih %} — <strong>{{ ultg_pilih.nama }}</strong>{% endif %}</small>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    {% include 'lead_measure/_saring.html' %}
+    {% if bisa_ubah %}<a href="{% url 'lead_target_ubah' %}?tahun={{ tahun }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-bullseye me-1"></i>Atur Target</a>{% endif %}
+  </div>
+</div>
+
+<div class="alert alert-light border small py-2 mb-4">
+  <i class="bi bi-info-circle me-1"></i>
+  <strong>Realisasi</strong> = jumlah pekerjaan pemeliharaan Preventive tahun {{ tahun }} (termasuk form offline yang diunggah, baik yang sudah maupun belum divalidasi AM) — untuk SCAN KIT, jumlah unit yang di-scan;
+  satu perangkat yang dipelihara dua kali terhitung dua. <strong>Cakupan</strong> = perangkat yang sudah dipelihara minimal sekali dibanding populasinya.
+  {% if tahun_berjalan %}Garis hitam di bar = target linier s.d. bulan ini ({{ target_kini|floatformat:1 }}%).{% endif %}
+  {% if ultg_pilih %}Saat disaring per ULTG, target = populasi ULTG itu (target manual berlaku untuk seluruh UP2B).{% endif %}
+</div>
+
+{% for b in bidang %}
+<section class="lmt-bidang mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h5 class="mb-0 fw-semibold">LM {{ b.nama }}
+      <span class="badge text-bg-light border fw-normal ms-1" title="Rata-rata capaian LM yang punya data, tiap LM dibatasi 100%">rata-rata {% if b.rata is None %}–{% else %}{{ b.rata|floatformat:1 }}%{% endif %}</span>
+    </h5>
+    <a href="{% url b.url %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}" class="small">Lihat data LM {{ b.nama }} <i class="bi bi-arrow-right"></i></a>
+  </div>
+
+  {# ── Kartu progress ── #}
+  <div class="row g-3 mb-3">
+    {% for l in b.lm %}
+    <div class="col-md-6 col-xl-4">
+      <a href="{% url b.url %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}&amp;tab={{ l.kode }}" class="text-reset text-decoration-none d-block h-100">
+        <div class="card shadow-sm h-100 lmt-kartu" style="--lmt-warna: {{ l.warna }}">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <span><span class="nomor">LM {{ l.nomor }}</span> <span class="small fw-semibold ms-1" style="color: {{ l.warna }}">{{ l.singkat }}</span></span>
+              <i class="bi {{ l.ikon }} fs-5" style="color: {{ l.warna }}"></i>
+            </div>
+            <div class="fw-semibold small mb-1">{{ l.judul }}</div>
+            <div class="text-muted" style="font-size:.75rem">{{ l.sasaran }}</div>
+            {% if l.tanpa_data %}
+            <div class="d-flex align-items-end justify-content-between mt-3 mb-2">
+              <div class="persen kosong"><i class="bi bi-database-x me-1"></i>Belum ada sumber data</div>
+              <div class="text-end small">target <strong>{{ l.target|default:'–' }}</strong></div>
+            </div>
+            <div class="lmt-bar"><span style="width: 0"></span></div>
+            <div class="mt-2 small text-muted">Realisasi akan dihitung begitu datanya tersedia di FASOP.</div>
+            {% else %}
+            <div class="d-flex align-items-end justify-content-between mt-3 mb-2">
+              <div class="persen">{% if l.persen is None %}–{% else %}{{ l.persen|floatformat:1 }}%{% endif %}</div>
+              <div class="text-end small">
+                <strong>{{ l.realisasi }}</strong> / {{ l.target|default:'–' }} {% if l.kode == 'tel2' %}GI{% elif l.jenis_data == 'isian' %}{{ l.satuan }}{% else %}pekerjaan{% endif %}<br>
+                <span class="text-muted">{% if l.target_manual %}target {{ tahun }}{% elif l.jenis_data == 'isian' %}target belum diisi{% else %}target = populasi{% endif %}{% if l.sisa %} · sisa {{ l.sisa }}{% endif %}</span>
+              </div>
+            </div>
+            <div class="lmt-bar" title="Garis hitam: target linier s.d. bulan ini ({{ target_kini|floatformat:1 }}%)">
+              <span style="width: {{ l.persen_bar|floatformat:'0' }}%"></span>
+              {% if target_kini %}<i style="left: {{ target_kini|floatformat:'0' }}%"></i>{% endif %}
+            </div>
+            <div class="mt-2 small text-muted">
+              {% if l.kode == 'tel2' %}{{ l.cakupan }}/{{ l.populasi }} GI terpasang{% if l.tidak_target %} · {{ l.tidak_target }} GI tidak ditargetkan{% endif %}
+              {% elif l.jenis_data == 'isian' %}{{ l.kegiatan }} kegiatan di <strong class="text-body">{{ l.cakupan }}</strong> lokasi{% if l.temuan %} · <span class="text-danger">{{ l.temuan }} dengan ketidaksesuaian</span>{% endif %}
+              {% else %}Cakupan <strong class="text-body">{{ l.cakupan }}/{{ l.populasi }}</strong> {{ l.satuan }}{% if l.cakupan_persen is not None %} ({{ l.cakupan_persen|floatformat:0 }}%){% endif %}{% endif %}
+            </div>
+            {% if l.kode != 'tel2' and l.realisasi %}
+            <div class="small mt-1">
+              <span class="text-success"><i class="bi bi-patch-check"></i> {{ l.sudah_ttd }} sudah TTD AM</span>
+              {% if l.belum_ttd %}<span class="text-warning-emphasis ms-2"><i class="bi bi-hourglass-split"></i> {{ l.belum_ttd }} belum TTD</span>{% endif %}
+              {% if l.dari_offline %}<span class="text-muted ms-2" title="Pekerjaan yang berasal dari form offline"><i class="bi bi-file-earmark-arrow-up"></i> {{ l.dari_offline }} form offline</span>{% endif %}
+            </div>
+            {% endif %}
+            {% if l.rincian_jenis %}
+            <div class="d-flex flex-wrap gap-3 mt-2 small text-muted">
+              {% for j in l.rincian_jenis %}<span title="{{ j.cakupan }}/{{ j.populasi }} perangkat sudah dipelihara">{{ j.label }}: <strong class="text-body">{{ j.realisasi }}</strong></span>{% endfor %}
+            </div>
+            {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="row g-3 mb-3">
+    {# ── Grafik kumulatif ── #}
+    <div class="col-xl-7">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white fw-semibold small">Realisasi kumulatif per bulan — {{ tahun }}</div>
+        <div class="card-body">
+          <div class="lmt-grafik"><canvas data-grafik="grafik-{{ b.kode }}" aria-label="Grafik realisasi kumulatif LM {{ b.nama }}"></canvas></div>
+        </div>
+      </div>
+    </div>
+    {# ── Per ULTG ── #}
+    <div class="col-xl-5">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white fw-semibold small d-flex justify-content-between">
+          <span>Per ULTG <span class="text-muted fw-normal">— realisasi &amp; cakupan</span></span>
+          {% if ultg_pilih %}<a href="{% querystring ultg=None %}" class="small">Tampilkan semua</a>{% endif %}
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0 lmt-tabel lmt-ultg">
+            <thead><tr><th>ULTG</th>{% for l in b.lm %}<th title="{{ l.judul }}">LM {{ l.nomor }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for u in b.per_ultg %}
+              <tr{% if ultg_pilih and u.ultg and u.ultg.pk == ultg_pilih.pk %} class="dipilih"{% endif %}>
+                <td class="text-nowrap">
+                  {% if u.hid %}<a href="{% querystring ultg=u.hid %}">{{ u.nama }}</a>
+                  {% else %}<span class="text-muted">{{ u.nama }}</span>{% endif %}
+                </td>
+                {% for s in u.lm %}
+                <td>
+                  {% if s.populasi %}
+                  <div class="d-flex justify-content-between small gap-2" title="{{ s.realisasi }} pekerjaan · cakupan {{ s.cakupan }}/{{ s.populasi }}"><strong>{{ s.realisasi }}</strong><span class="text-muted">{{ s.cakupan }}/{{ s.populasi }}</span></div>
+                  <div class="lmt-mini"><span style="width: {{ s.cakupan_persen|floatformat:'0' }}%; background: {{ s.warna }}"></span></div>
+                  {% elif s.realisasi %}
+                  <div class="small" title="{{ s.realisasi }} unit dari {{ s.kegiatan }} kegiatan"><strong>{{ s.realisasi }}</strong> <span class="text-muted">unit</span></div>
+                  {% else %}<span class="text-muted small">–</span>{% endif %}
+                </td>
+                {% endfor %}
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center text-muted py-3">Belum ada data.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# ── Rekap per bulan (bentuk monitoring LM) ── #}
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white fw-semibold small">Realisasi per bulan &amp; semester — {{ tahun }} <span class="text-muted fw-normal">(hijau = mencapai target bulan/semester)</span></div>
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered mb-0 lmt-rekap">
+        <thead class="table-light">
+          <tr>
+            <th>LM</th>{% if b.ada_sebelum %}<th title="Terpasang sebelum {{ tahun }}">Sblm</th>{% endif %}
+            {% for nm in bulan|slice:':6' %}<th>{{ nm }}</th>{% endfor %}<th class="smt">SMT 1</th>
+            {% for nm in bulan|slice:'6:' %}<th>{{ nm }}</th>{% endfor %}<th class="smt">SMT 2</th>
+            <th>Total</th><th>Target</th><th>%</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for l in b.lm %}
+          <tr>
+            <td class="text-nowrap"><span class="fw-semibold" style="color: {{ l.warna }}">LM {{ l.nomor }}</span> {{ l.singkat }}</td>
+            {% if b.ada_sebelum %}<td>{{ l.rekap.sebelum|default:'' }}</td>{% endif %}
+            {% for c in l.rekap.bulan|slice:':6' %}<td class="{% if c.masa_depan %}depan{% elif c.capai %}capai{% endif %}">{% if c.n is None or c.masa_depan %}–{% else %}{{ c.n }}{% endif %}</td>{% endfor %}
+            <td class="smt{% if l.rekap.smt1.capai %} capai{% endif %}" title="Target semester {{ l.rekap.target_smt|floatformat:'-1'|default:'–' }}">{% if l.rekap.smt1.n is None or l.rekap.smt1.masa_depan %}–{% else %}{{ l.rekap.smt1.n }}{% endif %}</td>
+            {% for c in l.rekap.bulan|slice:'6:' %}<td class="{% if c.masa_depan %}depan{% elif c.capai %}capai{% endif %}">{% if c.n is None or c.masa_depan %}–{% else %}{{ c.n }}{% endif %}</td>{% endfor %}
+            <td class="smt{% if l.rekap.smt2.capai %} capai{% endif %}" title="Target semester {{ l.rekap.target_smt|floatformat:'-1'|default:'–' }}">{% if l.rekap.smt2.n is None or l.rekap.smt2.masa_depan %}–{% else %}{{ l.rekap.smt2.n }}{% endif %}</td>
+            <td class="fw-semibold">{% if l.realisasi is None %}–{% else %}{{ l.realisasi }}{% endif %}</td>
+            <td>{{ l.target|default:'–' }}</td>
+            <td class="fw-semibold">{% if l.persen is None %}–{% else %}{{ l.persen|floatformat:1 }}%{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{ b.grafik|json_script:b.grafik_id }}
+</section>
+{% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/chart.js@4.5.1/dist/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+  var saring = document.getElementById('lmt-saring');
+  saring.querySelectorAll('select').forEach(function (s) {
+    s.addEventListener('change', function () { saring.submit(); });
+  });
+  if (!window.Chart) return;
+  document.querySelectorAll('canvas[data-grafik]').forEach(function (kanvas) {
+    var sumber = document.getElementById(kanvas.dataset.grafik);
+    if (!sumber) return;
+    var data = JSON.parse(sumber.textContent);
+    var seri = data.seri.map(function (s) {
+      return { label: s.label, data: s.nilai, borderColor: s.warna, backgroundColor: s.warna,
+               tension: .25, pointRadius: 3, spanGaps: false };
+    });
+    seri.push({ label: 'Target linier', data: data.linier, borderColor: '#adb5bd', borderDash: [6, 4],
+                pointRadius: 0, borderWidth: 1.5 });
+    new Chart(kanvas, {
+      type: 'line',
+      data: { labels: data.bulan, datasets: seri },
+      options: {
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: { y: { min: 0, suggestedMax: 100, ticks: { callback: function (v) { return v + '%'; } } } },
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: { callbacks: { label: function (c) {
+            return c.dataset.label + ': ' + (c.parsed.y == null ? '–' : c.parsed.y.toFixed(1) + '%');
+          } } }
+        }
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

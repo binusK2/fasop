@@ -1,0 +1,259 @@
+{% extends 'base.html' %}
+{% block title %}LM {{ nama }} {{ tahun }} — FASOP{% endblock %}
+{% block page_title %}LM {{ nama }}{% endblock %}
+
+{% block extra_head %}{% include 'lead_measure/_gaya.html' %}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-0 fw-semibold">LM {{ nama }} {{ tahun }}</h4>
+    <small class="text-muted">Data rincian per Lead Measure{% if ultg_pilih %} — <strong>{{ ultg_pilih.nama }}</strong>{% endif %} ·
+      <a href="{% url 'lead_dashboard' %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}">progress di Dashboard LM</a></small>
+  </div>
+  {% include 'lead_measure/_saring.html' %}
+</div>
+
+<ul class="nav nav-tabs" id="rincian">
+  {% for l in lm %}
+  <li class="nav-item">
+    <a class="nav-link{% if tab == l.kode %} active{% endif %}" href="{% querystring tab=l.kode %}" title="{{ l.judul }}">
+      <span class="fw-semibold" style="color: {{ l.warna }}">LM {{ l.nomor }}</span> {{ l.singkat }}
+      {% if not l.tanpa_data %}<span class="badge rounded-pill text-bg-light border">{{ l.realisasi }}</span>{% endif %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+
+{% with l=lm_aktif %}
+<div class="card border-0 shadow-sm rounded-top-0 mb-4">
+  <div class="card-body pb-2">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+      <div>
+        <div class="fw-semibold">{{ l.judul }}</div>
+        <div class="small text-muted">Sumber: {{ l.sumber }}.</div>
+        {% if not l.tanpa_data %}
+        <div class="small mt-1">
+          {% if l.kode == 'tel2' %}
+          <strong>{{ l.cakupan }}</strong>/{{ l.populasi }} GI terpasang{% if l.tidak_target %} · {{ l.tidak_target }} tidak ditargetkan{% endif %}
+          {% elif l.jenis_data == 'isian' %}
+          <strong>{{ l.realisasi }}</strong> unit dari {{ l.kegiatan }} kegiatan di {{ l.cakupan }} lokasi · target {{ tahun }}: <strong>{{ l.target|default:'belum diisi' }}</strong>
+          {% if l.temuan %}· <span class="text-danger">{{ l.temuan }} kegiatan dengan ketidaksesuaian</span>{% endif %}
+          {% if l.realisasi %}· <span class="text-success">{{ l.sudah_ttd }} sudah TTD AM</span>{% if l.belum_ttd %} · <span class="text-warning-emphasis">{{ l.belum_ttd }} belum TTD AM</span>{% endif %}{% endif %}
+          {% else %}
+          <strong>{{ l.realisasi }}</strong> pekerjaan · cakupan <strong>{{ l.cakupan }}</strong>/{{ l.populasi }} {{ l.satuan }}
+          {% if l.realisasi %}· <span class="text-success">{{ l.sudah_ttd }} sudah TTD AM</span>{% if l.belum_ttd %} · <span class="text-warning-emphasis">{{ l.belum_ttd }} belum TTD AM</span>{% endif %}{% if l.dari_offline %} · {{ l.dari_offline }} dari form offline{% endif %}{% endif %}
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% if not l.tanpa_data %}
+      <div class="d-flex flex-wrap gap-2 align-items-center lmt-filter">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Saring status">
+          <button type="button" class="btn btn-outline-secondary active" data-saring="semua">Semua</button>
+          {% if l.jenis_data == 'isian' %}
+          <button type="button" class="btn btn-outline-warning" data-saring="belum_ttd">Belum TTD</button>
+          <button type="button" class="btn btn-outline-success" data-saring="sudah_ttd">Sudah TTD</button>
+          {% else %}
+          <button type="button" class="btn btn-outline-danger" data-saring="belum">Belum</button>
+          <button type="button" class="btn btn-outline-success" data-saring="sudah">Sudah</button>
+          {% if l.kode != 'tel2' %}<button type="button" class="btn btn-outline-warning" data-saring="belum_ttd">Belum TTD</button>{% endif %}
+          {% endif %}
+        </div>
+        <input type="search" class="form-control form-control-sm" style="width: 200px" placeholder="Cari lokasi / perangkat…" id="lmt-cari">
+        {% if l.jenis_data == 'isian' and bisa_ubah %}<a href="{% url 'lead_scan_baru' %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Tambah Kegiatan</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if l.tanpa_data %}
+  <div class="card-body pt-0">
+    <div class="alert alert-secondary mb-0">
+      <div class="fw-semibold mb-1"><i class="bi bi-database-x me-1"></i>Belum ada sumber data di FASOP</div>
+      <div class="small">{{ l.sasaran }}. Target {{ tahun }}: <strong>{{ l.target|default:'belum diisi' }}</strong>.
+        Realisasi LM ini belum bisa dihitung, dan LM ini tidak ikut rata-rata di dashboard sampai datanya tersedia.</div>
+      {% if bisa_ubah %}<a href="{% url 'lead_target_ubah' %}?tahun={{ tahun }}" class="btn btn-sm btn-outline-secondary mt-2"><i class="bi bi-bullseye me-1"></i>Atur target</a>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 lmt-tabel" id="lmt-rincian">
+      {% if l.jenis_data == 'isian' %}
+      <thead><tr>
+        <th>#</th><th>Tanggal</th><th>Lokasi</th><th>ULTG</th><th class="text-center">Unit</th>
+        <th>Ketidaksesuaian</th><th>Tindak lanjut</th><th>Pelaksana</th><th>Status TTD AM</th>
+        {% if bisa_ubah or bisa_hapus or bisa_ttd_am %}<th></th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for b in l.baris %}{% with s=b.scan %}
+        <tr data-status="sudah" data-ttd="{% if s.sudah_ttd %}sudah{% else %}belum{% endif %}">
+          <td class="text-muted">{{ forloop.counter }}</td>
+          <td class="text-nowrap">{{ s.tanggal|date:'d-m-Y' }}</td>
+          <td class="fw-semibold text-nowrap">{{ b.lokasi }}</td>
+          <td class="text-nowrap">{{ b.ultg_nama }}</td>
+          <td class="text-center">{{ s.jumlah }}</td>
+          <td class="small">{% if s.ada_temuan %}<span class="text-danger">{{ s.ketidaksesuaian|linebreaksbr }}</span>{% else %}<span class="text-success">Sesuai Grid Code</span>{% endif %}</td>
+          <td class="small">{{ s.tindak_lanjut|default:'–'|linebreaksbr }}</td>
+          <td class="small">{{ s.pelaksana }}</td>
+          <td class="text-nowrap small">
+            {% if s.sudah_ttd %}<span class="badge text-bg-success">Sudah TTD</span><br><span class="text-muted">{{ s.ttd_am_nama }} · {{ s.ttd_am_at|date:'d-m-Y' }}</span>
+            {% else %}<span class="badge text-bg-warning">Belum TTD AM</span>{% endif %}
+          </td>
+          {% if bisa_ubah or bisa_hapus or bisa_ttd_am %}
+          <td class="text-end text-nowrap">
+            {% if s.sudah_ttd %}
+              {% if user.is_superuser or s.ttd_am_id == user.pk %}
+              <form method="post" action="{% url 'lead_scan_batal_ttd' s.pk %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="tahun" value="{{ tahun }}"><input type="hidden" name="ultg" value="{{ ultg_hid }}">
+                <button type="submit" class="btn btn-outline-secondary btn-sm" title="Batalkan TTD" data-konfirmasi="Batalkan TTD {{ b.lokasi }} {{ s.tanggal|date:'d-m-Y' }}? Isian akan bisa diubah lagi."><i class="bi bi-arrow-counterclockwise"></i></button>
+              </form>
+              {% endif %}
+            {% else %}
+              {% if bisa_ttd_am %}
+              <form method="post" action="{% url 'lead_scan_ttd' s.pk %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="tahun" value="{{ tahun }}"><input type="hidden" name="ultg" value="{{ ultg_hid }}">
+                <button type="submit" class="btn btn-success btn-sm" title="Tandatangani (TTD AM)" data-konfirmasi="Tandatangani kegiatan SCAN KIT {{ b.lokasi }} {{ s.tanggal|date:'d-m-Y' }}? Setelah itu isian terkunci."><i class="bi bi-pen"></i> TTD</button>
+              </form>
+              {% endif %}
+              {% if bisa_ubah %}<a href="{% url 'lead_scan_ubah' s.pk %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}" class="btn btn-outline-primary btn-sm" title="Ubah"><i class="bi bi-pencil"></i></a>{% endif %}
+              {% if bisa_hapus %}
+              <form method="post" action="{% url 'lead_scan_hapus' s.pk %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="tahun" value="{{ tahun }}"><input type="hidden" name="ultg" value="{{ ultg_hid }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm" title="Hapus" data-konfirmasi="Hapus kegiatan SCAN KIT {{ b.lokasi }} {{ s.tanggal|date:'d-m-Y' }}?"><i class="bi bi-trash"></i></button>
+              </form>
+              {% endif %}
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+      {% endwith %}{% empty %}
+        <tr><td colspan="10" class="text-center text-muted py-4">Belum ada kegiatan SCAN KIT di {{ tahun }}{% if ultg_pilih %} untuk {{ ultg_pilih.nama }}{% endif %}.{% if bisa_ubah %} Klik <strong>Tambah Kegiatan</strong> untuk mencatat.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+      {% elif l.kode == 'tel2' %}
+      <thead><tr>
+        <th>#</th><th>Gardu Induk</th><th>ULTG</th><th class="text-center">Rectifier 48 V</th>
+        <th class="text-center" title="Perangkat berjenis DC-MON yang terdaftar di Peralatan untuk GI ini">DC-MON di Peralatan</th>
+        <th>Status</th><th>Tgl Terpasang</th><th>Perangkat</th><th>Keterangan</th><th>Diperbarui</th>
+        {% if bisa_ubah %}<th></th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for b in l.baris %}
+        <tr data-status="{% if not b.dihitung %}lain{% elif b.selesai %}sudah{% else %}belum{% endif %}">
+          <td class="text-muted">{{ forloop.counter }}</td>
+          <td class="fw-semibold text-nowrap">{{ b.lokasi }}</td>
+          <td class="text-nowrap">{{ b.ultg_nama }}</td>
+          <td class="text-center">{{ b.jumlah_rectifier }}</td>
+          <td class="text-center">{% if b.ada_dcmon %}<i class="bi bi-check-circle-fill text-success" title="Ada"></i>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+          <td>
+            {% if b.selesai %}<span class="badge text-bg-success">Terpasang</span>
+            {% elif b.status == 'terpasang' %}<span class="badge text-bg-warning" title="Tanggal terpasang setelah tahun {{ tahun }}">Terpasang setelah {{ tahun }}</span>
+            {% elif b.status == 'proses' %}<span class="badge text-bg-info">Dalam pemasangan</span>
+            {% elif b.status == 'tidak_target' %}<span class="badge text-bg-secondary">Tidak ditargetkan</span>
+            {% else %}<span class="badge text-bg-danger">Belum terpasang</span>{% endif %}
+          </td>
+          <td class="text-nowrap">{{ b.catatan.tanggal_pasang|date:'d-m-Y'|default:'–' }}</td>
+          <td>{{ b.catatan.perangkat|default:'–' }}</td>
+          <td class="small">{{ b.catatan.keterangan|default:''|linebreaksbr }}</td>
+          <td class="small text-muted text-nowrap">{% if b.catatan %}{{ b.catatan.updated_at|date:'d-m-Y' }}{% if b.catatan.updated_by %}<br>{{ b.catatan.updated_by.profile.display_name|default:b.catatan.updated_by.get_username }}{% endif %}{% else %}–{% endif %}</td>
+          {% if bisa_ubah %}
+          <td class="text-end">
+            {% if b.site %}<a href="{% url 'lead_tel_baterai_ubah' b.site.pk %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}" class="btn btn-outline-primary btn-sm" title="Ubah status"><i class="bi bi-pencil"></i></a>
+            {% else %}<span class="small text-danger" title="Nama lokasi ini belum ada di Daftar Site">lokasi belum terdaftar</span>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+      {% empty %}
+        <tr><td colspan="11" class="text-center text-muted py-4">Tidak ada GI dengan rectifier 48 V{% if ultg_pilih %} di {{ ultg_pilih.nama }}{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+      {% else %}
+      <thead><tr>
+        <th>#</th><th>Lokasi</th><th>ULTG</th><th>Perangkat</th>{% if l.per_jenis %}<th>Jenis</th>{% endif %}
+        <th class="d-none d-xxl-table-cell">Merk / Tipe</th><th class="text-center">Pekerjaan</th><th>Pemeliharaan {{ tahun }}</th><th>Status TTD AM</th>
+      </tr></thead>
+      <tbody>
+      {% for b in l.baris %}
+        <tr data-status="{% if b.selesai %}sudah{% else %}belum{% endif %}"{% if b.jumlah_belum_ttd %} data-ttd="belum"{% endif %}>
+          <td class="text-muted">{{ forloop.counter }}</td>
+          <td class="fw-semibold text-nowrap">{{ b.lokasi }}</td>
+          <td class="text-nowrap">{{ b.ultg_nama }}</td>
+          <td><a href="{% url 'device_detail' b.device.pk %}">{{ b.device.nama }}</a></td>
+          {% if l.per_jenis %}<td class="small">{{ b.jenis }}</td>{% endif %}
+          <td class="small d-none d-xxl-table-cell">{{ b.device.merk|default:'' }}{% if b.device.type %} / {{ b.device.type }}{% endif %}</td>
+          <td class="text-center">{{ b.jumlah|default:'–' }}</td>
+          <td>
+            {% for c in b.catatan %}
+              {% if c.maintenance %}<a href="{% url 'maintenance_view' c.maintenance.pk %}"{% else %}<span{% endif %}
+                class="badge lmt-pm {% if c.ttd %}text-bg-success{% else %}text-bg-warning{% endif %}"
+                title="{% if c.sumber == 'offline' %}Form offline · {% endif %}{% if c.ttd %}sudah TTD AM{% elif c.maintenance %}belum TTD AM (Open){% else %}menunggu validasi AM{% endif %}">
+                {% if c.sumber == 'offline' %}<i class="bi bi-file-earmark-arrow-up"></i> {% endif %}{{ c.tanggal|date:'d-m-Y' }}
+              {% if c.maintenance %}</a>{% else %}</span>{% endif %}
+            {% empty %}<span class="text-muted">–</span>{% endfor %}
+          </td>
+          <td class="text-nowrap">
+            {% if not b.selesai %}<span class="badge text-bg-danger">Belum dipelihara</span>
+            {% elif b.jumlah_belum_ttd %}<span class="badge text-bg-warning">{{ b.jumlah_belum_ttd }} belum TTD</span>{% if b.jumlah_ttd %} <span class="badge text-bg-success">{{ b.jumlah_ttd }} sudah</span>{% endif %}
+            {% else %}<span class="badge text-bg-success">Sudah TTD</span>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Tidak ada perangkat{% if ultg_pilih %} di {{ ultg_pilih.nama }}{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+      {% endif %}
+    </table>
+  </div>
+  {% if l.jenis_data == 'pemeliharaan' %}
+  <div class="card-footer bg-white small text-muted">
+    <span class="badge text-bg-success">dd-mm-yyyy</span> sudah TTD Asisten Manager ·
+    <span class="badge text-bg-warning">dd-mm-yyyy</span> belum TTD (pemeliharaan masih Open, atau form offline menunggu validasi AM) ·
+    <i class="bi bi-file-earmark-arrow-up"></i> dari form offline. Form offline yang ditolak tidak dihitung.
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var saring = document.getElementById('lmt-saring');
+  saring.querySelectorAll('select').forEach(function (s) {
+    s.addEventListener('change', function () { saring.submit(); });
+  });
+  var tabel = document.getElementById('lmt-rincian');
+  if (!tabel) return;
+  var status = 'semua', cari = document.getElementById('lmt-cari');
+  var terapkan = function () {
+    var q = (cari.value || '').toLowerCase();
+    tabel.querySelectorAll('tbody tr[data-status]').forEach(function (tr) {
+      var cocokStatus = status === 'semua'
+        || (status === 'belum_ttd' && tr.dataset.ttd === 'belum')
+        || (status === 'sudah_ttd' && tr.dataset.ttd === 'sudah')
+        || tr.dataset.status === status;
+      var cocok = cocokStatus && (!q || tr.textContent.toLowerCase().indexOf(q) !== -1);
+      tr.style.display = cocok ? '' : 'none';
+    });
+  };
+  document.querySelectorAll('[data-saring]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-saring]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      status = b.dataset.saring;
+      terapkan();
+    });
+  });
+  cari.addEventListener('input', terapkan);
+  // Tombol aksi isian (TTD, batal TTD, hapus) dikonfirmasi lewat popup bersama.
+  tabel.querySelectorAll('button[data-konfirmasi]').forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      confirmSubmit(b.form, b.dataset.konfirmasi);
+    });
+  });
+})();
+</script>
+{% endblock %}

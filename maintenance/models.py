@@ -1863,7 +1863,8 @@ class FormOffline(models.Model):
 
     Selama MENUNGGU validasi, form ini sengaja tidak dihitung di mana pun —
     bukan di Laporan Pemeliharaan, riwayat perangkat, jadwal, maupun health
-    index. Begitu divalidasi, satu baris `Maintenance` (Preventive, Done,
+    index. Satu-satunya pengecualian Lead Measure (`lead_measure/umum.py`),
+    yang mengukur pekerjaan yang sudah terlaksana dan menandainya "belum TTD". Begitu divalidasi, satu baris `Maintenance` (Preventive, Done,
     signed_by = AM yang memvalidasi) dibuat dan ditautkan lewat
     `maintenance`. Semua perhitungan yang sudah ada otomatis memasukkannya
     tanpa satu pun query lain yang perlu tahu soal form offline.
