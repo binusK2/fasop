@@ -19,6 +19,7 @@ class Notifikasi(models.Model):
         ('ba_ttd_am',           'BA — Menunggu TTD AM'),
         ('lm_ttd',              'LM SCADA — Permintaan TTD'),
         ('lm_ttd_am',           'LM SCADA — Menunggu TTD AM'),
+        ('lead_ttd_am',         'Lead Measure — Menunggu TTD AM'),
         ('live_dimulai',        'Live Streaming Dimulai'),
         ('zabbix_state',        'Zabbix — Perubahan Status Host'),
         ('form_offline_validasi', 'Form Offline — Menunggu Validasi AM'),

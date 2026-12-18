@@ -1,0 +1,11 @@
+<form method="get" class="d-flex flex-wrap gap-2 align-items-center" id="lmt-saring">
+  {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+  <select name="tahun" class="form-select form-select-sm w-auto" aria-label="Tahun">
+    {% for t in daftar_tahun %}<option value="{{ t }}"{% if t == tahun %} selected{% endif %}>{{ t }}</option>{% endfor %}
+  </select>
+  <select name="ultg" class="form-select form-select-sm w-auto" aria-label="ULTG">
+    <option value="">Semua ULTG</option>
+    {% for hid, nama in daftar_ultg %}<option value="{{ hid }}"{% if hid == ultg_hid %} selected{% endif %}>{{ nama }}</option>{% endfor %}
+  </select>
+  <noscript><button type="submit" class="btn btn-primary btn-sm">Tampilkan</button></noscript>
+</form>

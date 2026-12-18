@@ -72,7 +72,7 @@ Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama, plus PDF dan TTD digital Pengawas UP2B — lihat "Point to Point SCADA" |
 | `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Lead Measure) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital per formulir (pelaksana yang dipilih → Asisten Manager) — lihat "LM SCADA — Lead Measure" |
-| `lead_measure/` | **Lead Measure per bidang** (`/lead-measure/`, menu di bagian Lead Measure bersama LM SCADA) — saat ini **LM Telekomunikasi** (`/lead-measure/telekomunikasi/`): progress tahunan tiga LM — PM Preventive rectifier 48 V di GI, pemasangan online monitoring battery 48 V (isian manual per GI), PM Radio/VoIP di GI — dihitung dari data Pemeliharaan, bukan disimpan; LM Prosis menyusul — lihat "Lead Measure — LM Telekomunikasi" |
+| `lead_measure/` | **Lead Measure per bidang** (`/lead-measure/`, menu di bagian Lead Measure bersama LM SCADA) — **Dashboard LM** (progress, grafik kumulatif, per ULTG, rekap bulan/semester, target per LM per tahun) terpisah dari halaman data **LM Telekomunikasi** (REC48 / DCMON / VOICE) dan **LM Prosis** (SO DSMT / SCAN KIT / SO DFR). Realisasi = jumlah pekerjaan Preventive termasuk form offline, dengan status TTD AM; dihitung, bukan disimpan — lihat "Lead Measure — Dashboard, LM Telekomunikasi & LM Prosis" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2667,50 +2667,156 @@ permintaan pengguna — draft kertasnya memang tidak punya).
 
 ---
 
-## Lead Measure — LM Telekomunikasi (`lead_measure/`)
+## Lead Measure — Dashboard, LM Telekomunikasi & LM Prosis (`lead_measure/`)
 
-`/lead-measure/telekomunikasi/` menampilkan progress **per tahun** tiga Lead
-Measure bidang telekomunikasi: kartu per LM (realisasi/target, sisa, garis
-target linier s.d. bulan berjalan), grafik kumulatif per bulan, ringkasan per
-ULTG, dan rincian per perangkat/GI. Sidebar: bagian **Lead Measure** (bersama
-LM SCADA, yang dipindah dari bagian Dokumentasi; LM Prosis menyusul di bagian
-yang sama). Nama URL berawalan `lead_`, **bukan `lm_`** — sidebar menandai LM
-SCADA aktif untuk setiap url_name berawalan `lm_`. Dijaga `lead_measure/tests.py`.
+Bagian sidebar **Lead Measure**: Dashboard LM · LM SCADA (formulir, lihat "LM
+SCADA") · LM Telekomunikasi · LM Prosis. Grafik dan progress hanya ada di
+**Dashboard LM** (`/lead-measure/`), sedangkan halaman tiap bidang
+(`/lead-measure/telekomunikasi/`, `/lead-measure/prosis/`) hanya menampilkan
+data rinciannya, satu tab per LM. Pemisahan ini permintaan pengguna (Des 2026).
+Nama URL berawalan `lead_`, **bukan `lm_`**, karena sidebar menandai LM SCADA
+aktif untuk setiap url_name berawalan `lm_`. Dijaga `lead_measure/tests.py`.
 
-| LM | Target (penyebut) | Selesai bila | Sumber |
-|----|-------------------|--------------|--------|
-| 1 | rectifier 48 V di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
-| 2 | GI yang punya rectifier 48 V, kecuali "Tidak ditargetkan" | status Terpasang + tanggal ≤ 31 Des tahun itu | isian manual `MonitoringBaterai` |
-| 3 | perangkat Radio & VoIP di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
+| LM | Singkat | Populasi | Sumber realisasi |
+|----|---------|----------|------------------|
+| Tel 1 | REC48 | rectifier 48 V di GI | pemeliharaan Preventive |
+| Tel 2 | DCMON | GI yang punya rectifier 48 V, kecuali "Tidak ditargetkan" | isian manual `MonitoringBaterai` |
+| Tel 3 | VOICE | Radio & VoIP di GI | pemeliharaan Preventive |
+| Prosis 1 | SO DSMT | Rele Defense Scheme (**tanpa ADS**), UFLS, Master Trip — tidak dibatasi GI | pemeliharaan Preventive |
+| Prosis 2 | SCAN KIT | — (tanpa populasi, target manual saja) | isian kegiatan `ScanKit` + TTD AM |
+| Prosis 3 | SO DFR | DFR & PMU | pemeliharaan Preventive |
 
-- **`lead_measure/telekomunikasi.py` satu-satunya tempat aturannya** (`hitung()`);
-  view hanya menggambar. Ekspor atau API nanti wajib memanggil fungsi yang sama.
-- **Populasi**: belum dihapus, `status_operasi='operasi'`, `status_aset='UP2B'`,
-  dan lokasinya Gardu Induk (`adalah_gi()`: kata pertama GI/GIS/GITET — PLTx,
-  PB, UP2B, gudang tidak ikut). Rectifier = `perangkat_catu_daya()` milik
-  dashboard Catu Daya, jadi kedua halaman sepakat perangkat mana yang disebut
-  rectifier; `tegangan_output` kosong dianggap 48 V (sepertiga Catu Daya belum
-  diisi spesifikasinya), yang diisi selain 48 tidak ikut.
-- **Pemeliharaan dibaca lewat `Maintenance.objects`** (manager-nya membuang yang
-  di-soft-delete) dengan rentang `date__gte/__lt` tahun lokal, bukan
-  `date__year` — 1 Jan 00.30 WITA adalah 31 Des UTC. Pemeliharaan yang masih
-  Open (belum TTD AM) tetap terhitung terlaksana, tapi ditandai
-  "belum TTD AM" di rincian. Satu query untuk semua perangkat — jumlah query
-  `hitung()` tidak tumbuh mengikuti jumlah perangkat (dijaga tes).
-- **Lokasi dicocokkan lewat `kunci_lokasi()`** (huruf besar, spasi dirapatkan):
-  `Device.lokasi` teks bebas, sedangkan ULTG & `SiteLocation` memakai
-  `SiteLocation.nama`. GI yang tidak ada di ULTG mana pun masuk "(Tanpa ULTG)".
-- **LM 2 tidak punya daftar GI sendiri**: GI target = GI yang punya rectifier
-  48 V di Peralatan; `MonitoringBaterai` (satu baris per `SiteLocation`) hanya
-  mencatat statusnya. GI tanpa baris = belum terpasang. "Terpasang" wajib
-  bertanggal (tanpa tanggal GI itu tidak masuk tahun mana pun), "Tidak
-  ditargetkan" wajib beralasan. Pemasangan sebelum tahun yang dilihat terhitung
-  sejak Januari di grafik kumulatif. Kolom "DC-MON di Peralatan" hanya petunjuk
-  (perangkat berjenis DC-MON di GI itu), tidak ikut menghitung.
-- **Ubah status = `require_can_edit`** (`/telekomunikasi/baterai/<hid>/ubah/`,
-  hashid `SiteLocation`), tercatat di `auditlog` hanya bila ada yang berubah;
-  tombolnya hanya digambar untuk yang boleh, jadi Management melihat semua tab
-  tanpa tautan ubah. Isiannya juga bisa disunting dari Admin → Lead Measure.
+Singkatan dan cara hitungnya mengikuti Excel "Monitoring LM UIP3BSUL" yang
+dipakai UIP3B, supaya angka FASOP bisa disandingkan dengan laporan itu.
+
+**Pembagian modul:**
+
+- `umum.py` memuat aturan bersama: populasi, realisasi pemeliharaan + form
+  offline, `ringkas()`, kumulatif.
+- `telekomunikasi.py` dan `prosis.py` hanya mendefinisikan LM (`LM`) dan
+  populasinya.
+- `progress.py` (`hitung()` / `hitung_bidang()`) merakit progress, target, dan
+  rekap bulanan untuk dashboard maupun halaman data.
+- View hanya menggambar. Ekspor atau API nanti wajib memanggil fungsi yang sama.
+- Bidang baru (mis. LM SCADA versi progress) = modul baru dengan `KODE`/`NAMA`/
+  `LM`/`baris_semua()`, lalu didaftarkan di `progress.BIDANG` dan `URL_BIDANG`.
+
+### Realisasi = jumlah pekerjaan, cakupan terpisah
+
+- **Realisasi menghitung PEKERJAAN, bukan perangkat unik**, sama seperti Excel
+  monitoring LM. Satu perangkat yang dipelihara dua kali terhitung dua, dan
+  % realisasi boleh lewat 100 %.
+  - Bar kartu dan rata-rata per bidang dibatasi 100 per LM. Kalau tidak, satu
+    LM yang 280 % menutupi LM lain yang tertinggal.
+  - Jumlah perangkat yang sudah tersentuh minimal sekali disebut **cakupan**
+    (unik / populasi). Ia ditampilkan terpisah di kartu, tabel per ULTG, dan
+    tab data.
+  - LM 2 (baterai) tetap dihitung per GI: satu GI terpasang = satu.
+- **Target per LM per tahun diisi di halaman Atur Target**
+  (`/lead-measure/target/ubah/`, `require_can_edit`, model
+  `TargetLeadMeasure`, unik `kode` + `tahun`).
+  - Kosong berarti target = jumlah populasi. Mengosongkan target menghapus
+    barisnya.
+  - Isian harus bilangan bulat ≥ 1; titik ribuan diterima, koma ditolak. Satu
+    isian salah = tidak ada yang tersimpan.
+  - Perubahan dicatat ke `auditlog` hanya bila ada yang berubah.
+- **Target manual hanya berlaku tanpa saringan ULTG.** Targetnya angka seluruh
+  UP2B; dipakai untuk satu ULTG, persennya tidak bermakna. Saat disaring,
+  target kembali ke populasi ULTG itu.
+- **Rekap per bulan & semester di dashboard** (bentuk kolom Excel monitoring):
+  - target bulan = target/12, target semester = target/2;
+  - sel hijau = bulan/semester itu mencapai targetnya;
+  - bulan yang belum datang = "–";
+  - kolom "Sblm" (pemasangan baterai sebelum tahun itu) hanya muncul kalau ada
+    isinya.
+
+### Form offline ikut terhitung, dengan status TTD
+
+`umum.realisasi_pemeliharaan()` membaca pemeliharaan Preventive di tahun itu
+dari dua query. Jumlah query tidak tumbuh mengikuti jumlah perangkat (dijaga
+tes).
+
+| Jalur | Dibaca dari | Status TTD AM |
+|---|---|---|
+| Pemeliharaan FASOP | `Maintenance.objects` | `status == 'Done'` = sudah TTD, `Open` = belum |
+| Form offline **divalidasi** | `Maintenance` hasil validasi (`select_related('form_offline')`) | sudah (dibuat `Done`) |
+| Form offline **menunggu** | `FormOffline` berstatus menunggu | belum — menunggu validasi AM |
+
+- **Form yang sudah divalidasi TIDAK dibaca lagi dari `FormOffline`.** Validasi
+  membuat baris `Maintenance` sendiri; kalau dua-duanya dibaca, satu pekerjaan
+  terhitung dua kali (dijaga tes). Form yang ditolak tidak dihitung.
+- Ini **sengaja berbeda dari aturan `FormOffline` di tempat lain** (Laporan
+  Pemeliharaan, health index, jadwal tidak menghitung form yang menunggu).
+  Lead Measure mengukur pekerjaan yang SUDAH dilaksanakan di lapangan, dan form
+  offline yang belum divalidasi adalah pekerjaan yang sudah terlaksana.
+  Karena itu statusnya ditandai "belum TTD", bukan disembunyikan.
+- Tab data menggambar tiap pekerjaan sebagai lencana tanggal:
+  - hijau = sudah TTD AM, kuning = belum;
+  - ikon berkas = dari form offline;
+  - lencana menaut ke `maintenance_view` bila sudah punya baris `Maintenance`.
+  Berkas form yang masih menunggu sengaja tidak ditautkan: hanya pengunggah/AM
+  yang boleh membukanya (`offline_form_berkas`).
+- Kolom "Status TTD AM" + saringan **Belum TTD** menjawab "pekerjaan mana yang
+  masih menunggu tanda tangan".
+
+### Populasi
+
+- **Syarat umum**: belum dihapus, `status_operasi='operasi'`,
+  `status_aset='UP2B'` (`umum.aset_dihitung()`).
+- **LM Telekomunikasi** hanya di Gardu Induk (`adalah_gi()`: kata pertama
+  GI/GIS/GITET — PLTx, PB, UP2B, gudang tidak ikut).
+  - Rectifier = `perangkat_catu_daya()` milik dashboard Catu Daya, jadi kedua
+    halaman sepakat perangkat mana yang disebut rectifier.
+  - `tegangan_output` kosong dianggap 48 V (sepertiga Catu Daya belum diisi
+    spesifikasinya); yang diisi selain 48 tidak ikut.
+- **LM Prosis tidak dibatasi GI**: rele defense scheme di pembangkit (mis. UFR
+  island PLTU) termasuk.
+- **ADS dikeluarkan dari SO DSMT** (`prosis.KECUALI_AWALAN`, dikenali dari kata
+  pertama nama perangkat). Di Excel monitoring, ADS dicatat sebagai kolom
+  tersendiri di luar jumlah SO DSMT. Kalau ADS kelak punya LM sendiri, cukup
+  pindahkan awalannya ke populasi LM itu.
+- **PMU belum punya jenis di Peralatan.** Begitu `DeviceType` bernama "PMU"
+  dibuat, perangkatnya otomatis ikut LM Prosis 3 tanpa perubahan kode (nama
+  jenis dicocokkan `iexact`).
+- **SCAN KIT (Prosis 2) = isian kegiatan** (`models.ScanKit`, tab LM 2 di
+  `/lead-measure/prosis/`), bentuk baris Excel monitoring: tanggal, lokasi
+  (pembangkit di atas pilihan), jumlah unit, pelaksana, ketidaksesuaian,
+  tindak lanjut.
+  - Realisasi = jumlah **unit**, bukan kegiatan (`umum.ringkas_isian()`,
+    `jenis_data='isian'`). Tanpa populasi, jadi target HANYA dari halaman
+    Target; tanpa target persennya `None` dan tidak ikut rata-rata — bukan
+    dihitung terhadap barisnya sendiri (selalu 100 %).
+  - Isian langsung terhitung sebagai "belum TTD" sampai Asisten Manager
+    (atau superuser, `devices.ttd.bisa_ttd(user, 'am')`) menandatanganinya;
+    isian baru mengirim notifikasi `lead_ttd_am` ke AM. Selama sudah TTD,
+    ubah/hapus ditolak di server; batal TTD hanya penanda tangan/superuser.
+  - Tambah/ubah = `require_can_edit`, hapus = `require_can_soft_delete`
+    (soft, dipulihkan dari Admin → Scan KIT). Query baru wajib
+    `is_deleted=False` sendiri.
+  - Jalur `tanpa_data` (baris `None`) di `progress.py` tetap ada untuk LM
+    berikutnya yang belum punya sumber data.
+
+### Lain-lain
+
+- **Pemeliharaan dibaca lewat `Maintenance.objects`** (yang di-soft-delete sudah
+  terbuang), dengan rentang `date__gte/__lt` tahun lokal, bukan `date__year`.
+  1 Jan 00.30 WITA adalah 31 Des UTC.
+- **Lokasi dicocokkan lewat `kunci_lokasi()`** (huruf besar, spasi
+  dirapatkan). `Device.lokasi` teks bebas, sedangkan ULTG & `SiteLocation`
+  memakai `SiteLocation.nama`. GI yang tidak ada di ULTG mana pun masuk
+  "(Tanpa ULTG)".
+- **LM Tel 2 tidak punya daftar GI sendiri**: GI target = GI yang punya
+  rectifier 48 V di Peralatan; `MonitoringBaterai` (satu baris per
+  `SiteLocation`) hanya mencatat statusnya.
+  - GI tanpa baris = belum terpasang.
+  - "Terpasang" wajib bertanggal, "Tidak ditargetkan" wajib beralasan.
+  - Pemasangan sebelum tahun yang dilihat terhitung sejak Januari.
+  - Kolom "DC-MON di Peralatan" hanya petunjuk, tidak ikut menghitung.
+  - Ubah status = `require_can_edit` (`/telekomunikasi/baterai/<hid>/ubah/`,
+    hashid `SiteLocation`), dicatat ke `auditlog` hanya bila berubah.
+- **Tombol tulis (Atur Target, ubah status baterai) hanya digambar untuk yang
+  boleh.** Karena itu Management melihat dashboard dan semua tab tanpa tautan
+  ubah; tesnya membuka setiap tab dengan pemeriksaan tes role Management.
 
 ## Tanda Tangan Digital & PDF — LM SCADA dan P2P (`devices/ttd.py`, `fasop/pdf.py`)
 

@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}Target Lead Measure {{ tahun }} — FASOP{% endblock %}
+{% block page_title %}Dashboard Lead Measure{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <a href="{{ kembali }}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Dashboard Lead Measure {{ tahun }}</a>
+    <h4 class="mb-0 fw-semibold mt-1">Target Lead Measure {{ tahun }}</h4>
+    <small class="text-muted">Target jumlah pekerjaan per tahun. Kosongkan untuk memakai jumlah populasi sebagai target.</small>
+  </div>
+  <form method="get" class="d-flex gap-2 align-items-center" id="lmt-tahun">
+    <select name="tahun" class="form-select form-select-sm w-auto" aria-label="Tahun">
+      {% for t in daftar_tahun %}<option value="{{ t }}"{% if t == tahun %} selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit" class="btn btn-primary btn-sm">Ganti</button></noscript>
+  </form>
+</div>
+
+{% if ada_galat %}<div class="alert alert-danger py-2">Ada target yang tidak valid — periksa baris bertanda merah. Belum ada yang disimpan.</div>{% endif %}
+
+<form method="post" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="tahun" value="{{ tahun }}">
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th style="min-width: 260px">LM</th><th class="text-center">Populasi</th><th class="text-center">Realisasi {{ tahun }}</th>
+              <th>Target {{ tahun }}</th><th>Keterangan</th></tr>
+        </thead>
+        <tbody>
+        {% for b in baris %}
+          {% ifchanged b.bidang %}<tr><th colspan="5" class="bg-body-tertiary small text-uppercase text-muted">LM {{ b.bidang }}</th></tr>{% endifchanged %}
+          <tr>
+            <td>
+              <div class="fw-semibold small"><span style="color: {{ b.lm.warna }}">LM {{ b.lm.nomor }}</span> {{ b.lm.singkat }}</div>
+              <div class="small text-muted">{{ b.lm.judul }}</div>
+            </td>
+            <td class="text-center">{{ b.populasi|default_if_none:'–' }}</td>
+            <td class="text-center">{{ b.realisasi|default_if_none:'–' }}</td>
+            <td>
+              <input type="text" inputmode="numeric" name="target_{{ b.lm.kode }}" value="{{ b.target }}"
+                     class="form-control form-control-sm{% if b.galat %} is-invalid{% endif %}" style="width: 110px"
+                     placeholder="{% if b.populasi is None %}–{% else %}{{ b.populasi }}{% endif %}"
+                     title="Kosong = ikuti populasi"
+                     aria-label="Target LM {{ b.bidang }} {{ b.lm.nomor }}">
+              {% if b.galat %}<div class="invalid-feedback">{{ b.galat }}</div>{% endif %}
+            </td>
+            <td><input type="text" name="ket_{{ b.lm.kode }}" value="{{ b.keterangan }}" maxlength="255"
+                       class="form-control form-control-sm" style="min-width: 180px" placeholder="mis. 90/semester"
+                       aria-label="Keterangan target LM {{ b.bidang }} {{ b.lm.nomor }}"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Simpan Target</button>
+    <a href="{{ kembali }}" class="btn btn-outline-secondary">Batal</a>
+  </div>
+  <p class="small text-muted mt-3 mb-0">
+    Target per bulan dan per semester di dashboard = target tahunan dibagi rata (12 dan 2).
+    Target manual berlaku untuk seluruh UP2B; saat dashboard disaring per ULTG, target kembali ke populasi ULTG itu.
+    Setiap perubahan dicatat di Audit Log.
+  </p>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var f = document.getElementById('lmt-tahun');
+  f.querySelector('select').addEventListener('change', function () { f.submit(); });
+})();
+</script>
+{% endblock %}
