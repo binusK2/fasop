@@ -30,12 +30,9 @@ BLOK = ((10, 15), (16, 21))        # gaya blok bay ganjil / genap
 KAKI = (46, 58)
 BARIS_PELAKSANA = 54               # J54..J58 di templat: Pelaksana 1–5
 BARIS_MENGETAHUI = 57              # B57 di templat: "( Nama / Tanggal )"
-# Blok Engineer UP2B Sistem Makassar — TIDAK ada di draft; diletakkan di kolom
-# F..H kaki yang kosong (antara Mengetahui dan PELAKSANA), gayanya meniru blok
-# Mengetahui. Baris relatif terhadap awal kaki templat.
-BARIS_ENGINEER = (53, 54, 57)      # "Diperiksa," / jabatan / "( Nama / Tanggal )"
-KOLOM_ENGINEER = ('F', 'H')
 BARIS_DATA = 10
+# CORR LM: sel "Nama / Tanggal :" di bawah kotak Pelaksana, Team Leader, Mengetahui (urutan SLOT_TTD).
+KAKI_KOREKTIF = ('A50', 'C50', 'E50')
 KOLOM_AKHIR = 13                   # A..M (L/M kolom bantu rumus kesimpulan)
 CETAK_AKHIR = 'K'
 # Kolom isian pilihan tiap baris blok (k = 0..5) — sama dengan rumus kolom M draft.
@@ -90,10 +87,6 @@ def _salin_halaman(src, dst):
     dst.sheet_properties.pageSetUpPr = copy(src.sheet_properties.pageSetUpPr)
     dst.page_margins = copy(src.page_margins)
     dst.print_options = copy(src.print_options)
-
-
-def _nama_ttd(label, nama):
-    return f'{label} {nama}' if nama else label
 
 
 # ── LM BASIC ─────────────────────────────────────────────────────────────────
@@ -164,12 +157,16 @@ def tulis_lm(wb, tpl, lm):
     ws['I6'] = f'=COUNTIF({d},"Tidak")+COUNTIF({e},"Tidak")+COUNTIF({j},"Tidak")'
 
     geser = kaki - KAKI[0]
-    for i, nama in enumerate((lm.pelaksana or [])[:5]):
-        ws[f'J{BARIS_PELAKSANA + geser + i}'] = nama
+    # Gambar TTD hanya di PDF; Excel membawa nama + tanggal TTD digitalnya.
+    for i, slot in enumerate(lm.SLOT_PELAKSANA):
+        nama = lm.nama_slot(slot)
+        waktu = getattr(lm, f'ttd_{slot}_at')
+        if nama:
+            ws[f'J{BARIS_PELAKSANA + geser + i}'] = (
+                f'{nama} / {timezone.localtime(waktu):%d-%m-%Y}' if waktu else nama)
     mengetahui = _nama_tanggal(lm.nama_mengetahui, lm.ttd_am_at)
     if mengetahui:
         ws[f'B{BARIS_MENGETAHUI + geser}'] = mengetahui
-    _tulis_engineer(ws, geser, lm)
 
     _salin_halaman(tpl, ws)
     ws.column_dimensions['M'].hidden = True       # kolom bantu rumus, seperti L
@@ -192,23 +189,6 @@ def _nama_tanggal(nama, waktu):
     return f'( {nama} )'
 
 
-def _tulis_engineer(ws, geser, lm):
-    """Blok tanda tangan Engineer UP2B di kaki LM BASIC (nama saja — gambar TTD hanya di PDF)."""
-    k1, k2 = KOLOM_ENGINEER
-    judul, jabatan, nama = (b + geser for b in BARIS_ENGINEER)
-    gaya = {judul: f'B{BARIS_ENGINEER[0] + geser}', jabatan: f'B{BARIS_ENGINEER[1] + geser}',
-            nama: f'B{BARIS_MENGETAHUI + geser}'}
-    for baris, nilai in ((judul, 'Diperiksa,'), (jabatan, 'Engineer UP2B Sistem Makassar'),
-                         (nama, _nama_tanggal(lm.ttd_engineer_nama, lm.ttd_engineer_at) or '( Nama / Tanggal )')):
-        ws.merge_cells(f'{k1}{baris}:{k2}{baris}')
-        sel = ws[f'{k1}{baris}']
-        sel._style = copy(ws[gaya[baris]]._style)
-        al = copy(sel.alignment)
-        al.horizontal, al.shrink_to_fit = 'center', True
-        sel.alignment = al
-        sel.value = nilai
-
-
 # ── CORR LM ──────────────────────────────────────────────────────────────────
 
 def tulis_korektif(wb, tpl, k, nama_sheet):
@@ -216,7 +196,7 @@ def tulis_korektif(wb, tpl, k, nama_sheet):
     ws.title = nama_sheet
     nilai = {
         'C4': k.area, 'G4': k.tanggal,
-        'C5': k.nama_gi, 'G5': k.pelaksana,
+        'C5': k.nama_gi, 'G5': k.nama_pelaksana,
         'C6': k.bay, 'G6': k.rtu,
         'C7': k.nama_sinyal, 'G7': k.jenis_sinyal,
         'C8': k.asdu_ioa, 'G8': k.protokol,
@@ -232,16 +212,25 @@ def tulis_korektif(wb, tpl, k, nama_sheet):
         ws[f'D{r}'] = x.get('hasil') or None
         ws[f'F{r}'] = x.get('status') or None
         ws[f'G{r}'] = x.get('catatan') or None
-    ws['A50'] = _nama_ttd('Nama / Tanggal :', k.pelaksana)
-    ws['C50'] = _nama_ttd('Nama / Tanggal :', k.team_leader)
-    mengetahui = k.nama_mengetahui
-    if k.ttd_am_at:
-        mengetahui = f'{mengetahui} / {timezone.localtime(k.ttd_am_at):%d-%m-%Y}'
-    ws['E50'] = _nama_ttd('Nama / Tanggal :', mengetahui)
+    _tulis_kaki_korektif(ws, k)
     _salin_halaman(tpl, ws)
     _salin_aturan(tpl, ws)
     ws.print_area = tpl.print_area.split('!')[-1].replace('$', '') if tpl.print_area else 'A1:G50'
     return ws
+
+
+def _tulis_kaki_korektif(ws, k):
+    """Baris "Nama / Tanggal :" di bawah ketiga kotak tanda tangan CORR → "( Nama / 17-12-2026 )"
+    di tengah, sama dengan kaki LM BASIC. Kotak yang belum punya nama tetap berlabel templat."""
+    for (slot, _, _), sel in zip(k.SLOT_TTD, KAKI_KOREKTIF):
+        nilai = _nama_tanggal(k.nama_slot(slot), getattr(k, f'ttd_{slot}_at'))
+        if not nilai:
+            continue
+        c = ws[sel]
+        al = copy(c.alignment)
+        al.horizontal, al.shrink_to_fit = 'center', True
+        c.alignment = al
+        c.value = nilai
 
 
 def _simpan(wb):

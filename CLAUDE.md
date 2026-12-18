@@ -71,7 +71,8 @@ Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama, plus PDF dan TTD digital Pengawas UP2B — lihat "Point to Point SCADA" |
-| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Dokumentasi) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital Engineer UP2B → AM per formulir — lihat "LM SCADA — Lead Measure" |
+| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Lead Measure) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital per formulir (pelaksana yang dipilih → Asisten Manager) — lihat "LM SCADA — Lead Measure" |
+| `lead_measure/` | **Lead Measure per bidang** (`/lead-measure/`, menu di bagian Lead Measure bersama LM SCADA) — saat ini **LM Telekomunikasi** (`/lead-measure/telekomunikasi/`): progress tahunan tiga LM — PM Preventive rectifier 48 V di GI, pemasangan online monitoring battery 48 V (isian manual per GI), PM Radio/VoIP di GI — dihitung dari data Pemeliharaan, bukan disimpan; LM Prosis menyusul — lihat "Lead Measure — LM Telekomunikasi" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2614,27 +2615,109 @@ Akses sama dengan P2P: lihat & ekspor = semua yang login; buat/isi/Telusuri =
 `require_can_edit`; hapus = `require_can_soft_delete` (soft, dipulihkan dari
 Admin → Lead Measure SCADA / Corrective Lead Measure).
 
-**Dua TTD digital per formulir** — LM BASIC dan tiap Corrective LM
-ditandatangani sendiri-sendiri (`_DuaTtd` di `models.py`, view generik
-`_tandatangani`/`_batalkan_ttd`): **Engineer UP2B Sistem Makassar**
-(Teknisi/superuser, "Diperiksa") lalu **Assistant Manager Fasilitas Operasi**
-(role AM/superuser, "Mengetahui"), hanya setelah Engineer — pola yang sama
-dengan Berita Acara. Formulir baru bisa ditandatangani setelah berisi
-(`siap_ttd`: LM BASIC ber-bay, corrective ber-bay atau ber-sinyal). Setelah
-Engineer menandatangani, semua AM mendapat notifikasi `lm_ttd_am` yang menyebut
-jenis formulirnya. Draft kertas tidak punya kolom Engineer: di layar/PDF ia blok
-"Diperiksa" di antara Mengetahui dan PELAKSANA (Excel: kolom F..H kaki LM BASIC,
-`ekspor.BARIS_ENGINEER`), dan kotak keempat di kaki CORR (Excel CORR tetap 3
-kotak — hanya nama AM yang ikut ke "Mengetahui"). Nama AM penanda tangan
-menggantikan `mengetahui` yang diketik (`nama_mengetahui`).
+**TTD digital per formulir** — LM BASIC dan tiap Corrective LM ditandatangani
+sendiri-sendiri, dengan aturan yang SAMA (basis abstrak `_Ttd` di `models.py`):
+penanda tangan tiap kotak DIPILIH di formulir (`user_<slot>`) dan hanya orang itu
+yang bisa menandatangani kotaknya — superuser pun tidak menandatangani kotak orang
+lain. Kotak pelaksana lebih dulu (urutan bebas), lalu Mengetahui (Asisten Manager).
+Subkelas cukup mendeklarasikan `SLOT_TTD` (slot, judul, label; `am` selalu
+terakhir) + `ROLE_PILIHAN`; `izin_ttd()`, `tolak_ttd()`, `info_slot()`,
+`status_ttd`, dan `menunggu_ttd()` generik, jadi view `_tandatangani`/
+`_batalkan_ttd`, kartu `_kartu_ttd.html`, dan notifikasinya tidak bercabang per
+formulir. **Tidak ada lagi kotak Engineer UP2B** di kedua formulir (Des 2026,
+permintaan pengguna — draft kertasnya memang tidak punya).
+
+| | LM BASIC | Corrective LM |
+|---|---|---|
+| Kotak (kaki kertas) | Mengetahui (kiri) + tabel PELAKSANA 1–5 (kanan), tiap baris ditandatangani pelaksananya | Pelaksana · Team Leader · Mengetahui |
+| Pelaksana | `user_pelaksana1..5`, Teknisi; baris kosong dilewati | `user_pelaksana`, `user_team_leader`, Teknisi |
+| Mengetahui | `user_am`: Asisten Manager **atau** Teknisi (permintaan pengguna) | sama |
+| Siap TTD | ada bay + minimal satu pelaksana + Mengetahui dipilih | ada bay/sinyal + ketiganya dipilih |
+| AM boleh TTD | setelah SEMUA pelaksana yang dipilih menandatangani | setelah Pelaksana & Team Leader |
+
+- **Pemilih penanda tangan satu mixin** (`forms._PenandaTangan`, dipakai
+  `LeadMeasureForm` & `KorektifForm`): pilihan dari `ROLE_PILIHAN`, satu orang
+  tidak boleh mengisi dua kotak, pelaksana pertama bawaan = pembuat formulir (bila
+  Teknisi). Dipilih di form buat / **Ubah Data**, bukan di editor — dan tidak bisa
+  ditukar setelah ada TTD (Ubah Data ikut terkunci). Orang terpilih yang kemudian
+  dinonaktifkan/ganti role tetap tercantum "(tidak aktif)", supaya menyimpan Ubah
+  Data tidak diam-diam mengosongkannya. Telusuri dari LM BASIC ikut memilihkan
+  Asisten Manager-nya di Corrective LM.
+- **Nama ketikan lama tetap jadi cadangan** untuk formulir dari sebelum penanda
+  tangan dipilih (`nama_slot()`: nama TTD → user terpilih → `nama_lama()`, yaitu
+  `LeadMeasure.pelaksana`/`mengetahui` dan teks `CorrectiveLM.pelaksana`/
+  `team_leader`/`mengetahui`), dan form Ubah Data menampilkannya sebagai "Nama
+  lama" sampai orangnya dipilih. Migrasi `0005` (Corrective) dan `0006` (LM BASIC)
+  membuang kolom `ttd_engineer*`; TTD AM yang sudah ada tetap.
+- **Kartu TTD LM BASIC hanya memuat baris pelaksana yang dipilih** (+ Mengetahui,
+  `slot_kartu()`), bukan lima baris "Belum dipilih"; kaki kertasnya tetap lima baris.
+- **Notifikasi hanya ke orang yang dipilih** (`lm_ttd` ke pelaksana yang belum,
+  `lm_ttd_am` ke Asisten Manager terpilih setelah semua pelaksana). **Nomor
+  formulir wajib di judulnya** (`LM BASIC LM-… Menunggu TTD AM`):
+  `notif_ke_user` tidak membuat notifikasi baru selama yang berjudul sama belum
+  dibaca, jadi dengan judul generik formulir kedua yang menunggu tidak pernah
+  dikabarkan.
+- **Nama/tanggal di kaki: "( Nama / dd-mm-yyyy )" di tengah bawah ruang tanda
+  tangan** (Mengetahui LM BASIC, ketiga kotak CORR) di layar, PDF, dan Excel;
+  baris PELAKSANA LM BASIC menulis nama + tanggal di sel namanya dan gambar TTD di
+  kolom sebelahnya. Tanggal hanya ada setelah ditandatangani digital; Excel tidak
+  membawa gambar. Kaki CORR satu partial (`_clm_kaki.html`) untuk halaman lihat,
+  PDF, dan editor; Excel CORR menulis `A50/C50/E50` (`ekspor.KAKI_KOREKTIF`),
+  LM BASIC `J54..J58` dan `B57`.
 
 ---
+
+## Lead Measure — LM Telekomunikasi (`lead_measure/`)
+
+`/lead-measure/telekomunikasi/` menampilkan progress **per tahun** tiga Lead
+Measure bidang telekomunikasi: kartu per LM (realisasi/target, sisa, garis
+target linier s.d. bulan berjalan), grafik kumulatif per bulan, ringkasan per
+ULTG, dan rincian per perangkat/GI. Sidebar: bagian **Lead Measure** (bersama
+LM SCADA, yang dipindah dari bagian Dokumentasi; LM Prosis menyusul di bagian
+yang sama). Nama URL berawalan `lead_`, **bukan `lm_`** — sidebar menandai LM
+SCADA aktif untuk setiap url_name berawalan `lm_`. Dijaga `lead_measure/tests.py`.
+
+| LM | Target (penyebut) | Selesai bila | Sumber |
+|----|-------------------|--------------|--------|
+| 1 | rectifier 48 V di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
+| 2 | GI yang punya rectifier 48 V, kecuali "Tidak ditargetkan" | status Terpasang + tanggal ≤ 31 Des tahun itu | isian manual `MonitoringBaterai` |
+| 3 | perangkat Radio & VoIP di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
+
+- **`lead_measure/telekomunikasi.py` satu-satunya tempat aturannya** (`hitung()`);
+  view hanya menggambar. Ekspor atau API nanti wajib memanggil fungsi yang sama.
+- **Populasi**: belum dihapus, `status_operasi='operasi'`, `status_aset='UP2B'`,
+  dan lokasinya Gardu Induk (`adalah_gi()`: kata pertama GI/GIS/GITET — PLTx,
+  PB, UP2B, gudang tidak ikut). Rectifier = `perangkat_catu_daya()` milik
+  dashboard Catu Daya, jadi kedua halaman sepakat perangkat mana yang disebut
+  rectifier; `tegangan_output` kosong dianggap 48 V (sepertiga Catu Daya belum
+  diisi spesifikasinya), yang diisi selain 48 tidak ikut.
+- **Pemeliharaan dibaca lewat `Maintenance.objects`** (manager-nya membuang yang
+  di-soft-delete) dengan rentang `date__gte/__lt` tahun lokal, bukan
+  `date__year` — 1 Jan 00.30 WITA adalah 31 Des UTC. Pemeliharaan yang masih
+  Open (belum TTD AM) tetap terhitung terlaksana, tapi ditandai
+  "belum TTD AM" di rincian. Satu query untuk semua perangkat — jumlah query
+  `hitung()` tidak tumbuh mengikuti jumlah perangkat (dijaga tes).
+- **Lokasi dicocokkan lewat `kunci_lokasi()`** (huruf besar, spasi dirapatkan):
+  `Device.lokasi` teks bebas, sedangkan ULTG & `SiteLocation` memakai
+  `SiteLocation.nama`. GI yang tidak ada di ULTG mana pun masuk "(Tanpa ULTG)".
+- **LM 2 tidak punya daftar GI sendiri**: GI target = GI yang punya rectifier
+  48 V di Peralatan; `MonitoringBaterai` (satu baris per `SiteLocation`) hanya
+  mencatat statusnya. GI tanpa baris = belum terpasang. "Terpasang" wajib
+  bertanggal (tanpa tanggal GI itu tidak masuk tahun mana pun), "Tidak
+  ditargetkan" wajib beralasan. Pemasangan sebelum tahun yang dilihat terhitung
+  sejak Januari di grafik kumulatif. Kolom "DC-MON di Peralatan" hanya petunjuk
+  (perangkat berjenis DC-MON di GI itu), tidak ikut menghitung.
+- **Ubah status = `require_can_edit`** (`/telekomunikasi/baterai/<hid>/ubah/`,
+  hashid `SiteLocation`), tercatat di `auditlog` hanya bila ada yang berubah;
+  tombolnya hanya digambar untuk yang boleh, jadi Management melihat semua tab
+  tanpa tautan ubah. Isiannya juga bisa disunting dari Admin → Lead Measure.
 
 ## Tanda Tangan Digital & PDF — LM SCADA dan P2P (`devices/ttd.py`, `fasop/pdf.py`)
 
 **`devices/ttd.py`** memegang aturan siapa boleh menandatangani sebagai apa
 (`ROLE_TTD`: `engineer` = Teknisi, `am` = Asisten Manager; superuser selalu
-boleh, Management tidak pernah) dan slot TTD di model dokumen: empat field
+boleh, Management tidak pernah — dipakai P2P; LM SCADA memakai orang yang
+dipilih per kotak, lihat "LM SCADA") dan slot TTD di model dokumen: empat field
 berawalan sama `ttd_<slot>` (FK User), `_nama`, `_gambar`, `_at`, dibaca/diisi
 lewat `slot()`, `isi_slot()`, `kosongkan_slot()`. Dijaga `devices/tests_ttd.py`.
 
@@ -2657,8 +2740,8 @@ lewat `slot()`, `isi_slot()`, `kosongkan_slot()`. Dijaga `devices/tests_ttd.py`.
   editor yang terbuka saat dokumen ditandatangani menerima pesan validasi yang
   menyesatkan, bukan "terkunci".
 - **Membatalkan TTD membuka kuncinya**: penanda tangan sendiri atau superuser;
-  TTD Engineer LM SCADA juga boleh dikembalikan AM (untuk diperbaiki), dan tidak bisa
-  ditarik selama AM sudah menandatangani. Semua TTD/batal dicatat ke `auditlog`.
+  di LM SCADA TTD pelaksana juga boleh dikembalikan Asisten Manager yang dipilih
+  (untuk diperbaiki), dan tidak bisa ditarik selama AM sudah menandatangani. Semua TTD/batal dicatat ke `auditlog`.
   Viewer/Management: semua endpoint TTD menjawab 403 (dan `KunciTulisMiddleware`).
 
 **`fasop/pdf.py`** → `respons_pdf(template, ctx, nama)`: WeasyPrint dari HTML.

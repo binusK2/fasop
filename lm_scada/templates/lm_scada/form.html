@@ -62,18 +62,25 @@
 
     <div class="col-lg-6">
       <div class="card border-0 shadow-sm h-100">
-        <div class="card-header bg-white fw-semibold small">Tanda tangan formulir</div>
+        <div class="card-header bg-white fw-semibold small">Penanda tangan</div>
         <div class="card-body">
-          <label class="form-label small fw-semibold mb-1" for="{{ form.mengetahui.id_for_label }}">Mengetahui — Assistant Manager Fasilitas Operasi</label>
-          {{ form.mengetahui }}
-          <label class="form-label small fw-semibold mb-1 mt-3">Pelaksana</label>
-          {% for f in form.pelaksana_fields %}
+          {% for p in form.penanda_tangan %}
+          {% if p.slot == 'am' %}
+          <label class="form-label small fw-semibold mb-1 mt-2" for="{{ p.f.id_for_label }}">Mengetahui — Assistant Manager Fasilitas Operasi</label>
+          {{ p.f }}
+          {% else %}
+          {% if forloop.first %}<label class="form-label small fw-semibold mb-1">Pelaksana</label>{% endif %}
           <div class="input-group input-group-sm mb-1">
             <span class="input-group-text" style="width:34px;justify-content:center;">{{ forloop.counter }}</span>
-            {{ f }}
+            {{ p.f }}
           </div>
+          {% endif %}
+          {% if p.lama %}<div class="form-text mt-0 mb-1">Nama lama: <b>{{ p.lama }}</b> — pilih orangnya supaya bisa menandatangani.</div>{% endif %}
+          {% for e in p.f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
           {% endfor %}
-          <div class="form-text">Dicetak di blok tanda tangan LM BASIC. Nama boleh dikosongkan dan diisi tangan setelah dicetak.</div>
+          <div class="form-text mt-2">Pelaksana dipilih dari Teknisi, Mengetahui dari Asisten Manager atau Teknisi.
+            Hanya orang yang dipilih yang bisa menandatangani barisnya di kaki formulir: semua Pelaksana lebih dulu,
+            lalu Asisten Manager. Boleh dipilih nanti dari Ubah Data, asal sebelum ada yang menandatangani.</div>
         </div>
       </div>
     </div>

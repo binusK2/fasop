@@ -14,9 +14,10 @@ Akses (sama dengan Point to Point SCADA):
 - buat & isi kedua formulir               → can_edit (Teknisi, AM, superuser)
 - hapus                                   → can_soft_delete (Teknisi, superuser),
   soft delete — dipulihkan dari Admin.
-- TTD Engineer UP2B → Teknisi (+superuser); TTD AM → Asisten Manager (+superuser),
-  hanya setelah Engineer (devices/ttd.py). TTD berlaku per formulir: selama ada
-  TTD, formulir itu terkunci — ubah, isi, dan hapus ditolak sampai TTD dibatalkan.
+- TTD (devices/ttd.py, aturannya di models._Ttd.izin_ttd/tolak_ttd): pelaksana dulu, lalu
+  Asisten Manager — tiap kotak hanya oleh orang yang dipilih di formulirnya.
+  LM BASIC: PELAKSANA 1–5; Corrective LM: Pelaksana & Team Leader. Selama ada TTD,
+  formulir itu terkunci — ubah, isi, dan hapus ditolak sampai TTD dibatalkan.
 """
 import json
 import re
@@ -48,7 +49,9 @@ from .forms import KorektifForm, LeadMeasureForm
 from .models import CorrectiveLM, LeadMeasure
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-GAMBAR_TTD = ('ttd_engineer_gambar', 'ttd_am_gambar')
+# Penanda tangan yang dipilih + profilnya (nama tampilan) — dibaca kartu TTD & kaki formulir.
+USER_LM = tuple(f'{f}__profile' for f in LeadMeasure.field_user())
+USER_KOREKTIF = tuple(f'{f}__profile' for f in CorrectiveLM.field_user())
 
 
 def _pesan_terkunci(obj):
@@ -57,16 +60,17 @@ def _pesan_terkunci(obj):
 
 
 def _lm(pk):
-    return get_object_or_404(LeadMeasure.objects.select_related('lokasi'), pk=pk, is_deleted=False)
+    return get_object_or_404(LeadMeasure.objects.select_related('lokasi', *USER_LM), pk=pk, is_deleted=False)
 
 
 def _korektif(pk):
-    return get_object_or_404(CorrectiveLM.objects.select_related('lokasi', 'lm'), pk=pk, is_deleted=False)
+    return get_object_or_404(CorrectiveLM.objects.select_related('lokasi', 'lm', *USER_KOREKTIF),
+                             pk=pk, is_deleted=False)
 
 
 def _korektif_terkait(lm):
     """Corrective LM yang menelusuri LM BASIC ini (rujukan saja, bukan bagiannya)."""
-    return list(lm.korektif.filter(is_deleted=False).defer(*GAMBAR_TTD)
+    return list(lm.korektif.filter(is_deleted=False).defer(*CorrectiveLM.field_gambar())
                 .select_related('updated_by').order_by('tanggal', 'id'))
 
 
@@ -142,23 +146,16 @@ def _tolak_terkunci(request, obj):
     return redirect(obj.get_absolute_url())
 
 
-def _izin_ttd(user, obj):
-    """Tombol TTD/batal mana yang boleh tampil & dipakai user ini (LM BASIC maupun Corrective LM)."""
-    return {
-        'ttd_engineer': (ttd.bisa_ttd(user, 'engineer') and not obj.ttd_engineer_at and not obj.ttd_am_at
-                         and obj.siap_ttd),
-        'ttd_am': ttd.bisa_ttd(user, 'am') and bool(obj.ttd_engineer_at) and not obj.ttd_am_at,
-        'batal_am': bool(obj.ttd_am_at) and (user.is_superuser or user.pk == obj.ttd_am_id),
-        # Engineer membatalkan miliknya; AM boleh mengembalikannya untuk diperbaiki.
-        'batal_engineer': (bool(obj.ttd_engineer_at) and not obj.ttd_am_at and
-                           (user.is_superuser or user.pk == obj.ttd_engineer_id or ttd.bisa_ttd(user, 'am'))),
-    }
-
-
 def _konteks_ttd(request, obj, url_ttd, url_batal):
-    """Isi kartu tanda tangan (_kartu_ttd.html)."""
-    return {'izin_ttd': _izin_ttd(request.user, obj), 'punya_ttd_profil': _punya_ttd_profil(request.user),
-            'url_ttd': url_ttd, 'url_batal': url_batal}
+    """Isi kartu tanda tangan (_kartu_ttd.html): satu baris per kotak TTD formulirnya."""
+    izin = obj.izin_ttd(request.user)
+    baris = []
+    for i, (slot, _, label) in enumerate(obj.slot_kartu(), 1):
+        baris.append({**obj.info_slot(slot), 'urutan': i, 'slot': slot, 'label': label,
+                      's': ttd.slot(obj, slot, label),
+                      'bisa_ttd': izin[f'ttd_{slot}'], 'bisa_batal': izin[f'batal_{slot}']})
+    return {'baris_ttd': baris, 'boleh_ttd': any(b['bisa_ttd'] for b in baris),
+            'punya_ttd_profil': _punya_ttd_profil(request.user), 'url_ttd': url_ttd, 'url_batal': url_batal}
 
 
 # ── Lead Measure ─────────────────────────────────────────────────────────────
@@ -183,11 +180,11 @@ def lm_list(request):
                            Q(lm__nomor__icontains=q))
     jumlah = {'basic': lm_qs.count(), 'korektif': k_qs.count()}
     if jenis == 'basic':
-        qs = (lm_qs.defer(*GAMBAR_TTD).select_related('lokasi', 'updated_by')
+        qs = (lm_qs.defer(*LeadMeasure.field_gambar()).select_related('lokasi', 'updated_by')
               .annotate(n_korektif=Count('korektif', filter=Q(korektif__is_deleted=False)))
               .order_by('-tanggal', '-id'))
     else:
-        qs = k_qs.defer(*GAMBAR_TTD).select_related('lokasi', 'updated_by', 'lm').order_by('-tanggal', '-id')
+        qs = k_qs.defer(*CorrectiveLM.field_gambar()).select_related('lokasi', 'updated_by', 'lm').order_by('-tanggal', '-id')
     halaman = Paginator(qs, 30).get_page(request.GET.get('hal'))
     for obj in halaman.object_list:
         obj.r = obj.ringkas()
@@ -210,7 +207,8 @@ def lm_baru(request):
 @login_required
 @require_can_edit
 def lm_baru_basic(request):
-    form = LeadMeasureForm(request.POST or None, buat=True, initial={'tanggal': timezone.localdate()})
+    form = LeadMeasureForm(request.POST or None, buat=True, initial={'tanggal': timezone.localdate()},
+                           pembuat=request.user)
     if request.method == 'POST' and form.is_valid():
         bay = form.cleaned_data['daftar_bay']
         with transaction.atomic():
@@ -280,7 +278,8 @@ def lm_ubah(request, pk):
                 if LeadMeasure.objects.select_for_update().get(pk=lm.pk).terkunci:
                     return _tolak_terkunci(request, lm)
                 lm.save()
-            _log(request, AuditLog.UPDATE, lm, 'Data kepala/tanda tangan diubah')
+            _log(request, AuditLog.UPDATE, lm, 'Data diubah: ' + ', '.join(
+                str(form.fields[f].label) for f in form.changed_data))
             messages.success(request, 'Data Lead Measure disimpan.')
         else:
             messages.info(request, 'Tidak ada perubahan.')
@@ -390,13 +389,13 @@ def korektif_baru(request):
                     bay=request.GET.get('bay', ''), nama_sinyal=request.GET.get('sinyal', ''))
         if request.GET.get('jenis') in formulir.JENIS_SINYAL:
             awal['jenis_sinyal'] = request.GET['jenis']
-    form = KorektifForm(request.POST or None, buat=True, initial=awal)
+        if asal.user_am_id:     # Asisten Manager yang mengetahui LM BASIC-nya
+            awal['user_am'] = asal.user_am_id
+    form = KorektifForm(request.POST or None, buat=True, initial=awal, pembuat=request.user)
     if request.method == 'POST' and form.is_valid():
         k = form.save(commit=False)
         if asal:
             k.lm = asal
-            k.pelaksana = (asal.pelaksana or [''])[0]
-            k.mengetahui = asal.mengetahui
         k.created_by = k.updated_by = request.user
         k.save()
         _log(request, AuditLog.CREATE, k, f'Ditelusuri dari {asal.nomor}' if asal else 'Corrective LM baru')
@@ -411,7 +410,7 @@ def korektif_baru(request):
 @login_required
 @require_can_edit
 def korektif_data(request, pk):
-    """Ubah gardu induk Corrective LM. Isian lain diubah dari editor."""
+    """Ubah gardu induk & penanda tangan Corrective LM. Isian lain diubah dari editor."""
     k = _korektif(pk)
     if k.terkunci:
         return _tolak_terkunci(request, k)
@@ -423,8 +422,10 @@ def korektif_data(request, pk):
             with transaction.atomic():
                 if CorrectiveLM.objects.select_for_update().get(pk=k.pk).terkunci:
                     return _tolak_terkunci(request, k)
-                k.save(update_fields=['lokasi', 'nama_gi', 'area', 'updated_by', 'updated_at'])
-            _log(request, AuditLog.UPDATE, k, 'Gardu induk diubah')
+                k.save(update_fields=['lokasi', 'nama_gi', 'area', *KorektifForm.FIELD_USER,
+                                      'updated_by', 'updated_at'])
+            _log(request, AuditLog.UPDATE, k, 'Data diubah: ' + ', '.join(
+                str(form.fields[f].label) for f in form.changed_data))
             messages.success(request, 'Data Corrective LM disimpan.')
         else:
             messages.info(request, 'Tidak ada perubahan.')
@@ -455,13 +456,10 @@ def korektif_detail(request, pk):
 
 _FIELD_KOREKTIF = {
     # field: (label, maks)
-    'pelaksana': ('Pelaksana', 100),
     'bay': ('Bay / Peralatan', 100),
     'rtu': ('RTU / Gateway SAS', 100),
     'nama_sinyal': ('Nama Sinyal / Point', 150),
     'asdu_ioa': ('ASDU / IOA', 50),
-    'team_leader': ('Team Leader', 100),
-    'mengetahui': ('Mengetahui', 100),
 }
 
 
@@ -569,61 +567,61 @@ def korektif_hapus(request, pk):
 
 
 def _tandatangani(request, obj):
-    """Tandatangani ``obj`` sebagai Engineer UP2B atau AM (field POST ``peran``)."""
+    """Tandatangani kotak ``peran`` (field POST) — aturannya di ``obj.tolak_ttd``."""
     peran = request.POST.get('peran')
-    if peran not in ('engineer', 'am') or not ttd.bisa_ttd(request.user, peran):
-        raise PermissionDenied
     url = obj.get_absolute_url()
-    jenis = obj.JENIS_DOK
     with transaction.atomic():
         obj = type(obj).objects.select_for_update().get(pk=obj.pk)
-        if peran == 'engineer':
-            if obj.ttd_engineer_at:
-                messages.info(request, f'{jenis} ini sudah ditandatangani Engineer ({obj.ttd_engineer_nama}).')
-                return redirect(url)
-            if not obj.siap_ttd:
-                messages.error(request, obj.pesan_belum_siap)
-                return redirect(url)
-        else:
-            if not obj.ttd_engineer_at:
-                messages.error(request, f'{jenis} ini belum ditandatangani Engineer UP2B Sistem Makassar.')
-                return redirect(url)
-            if obj.ttd_am_at:
-                messages.info(request, f'{jenis} ini sudah ditandatangani AM ({obj.ttd_am_nama}).')
-                return redirect(url)
+        tolak = obj.tolak_ttd(request.user, peran)
+        if tolak:
+            jenis, pesan = tolak
+            if jenis == 'izin':
+                raise PermissionDenied
+            getattr(messages, jenis)(request, pesan)
+            return redirect(url)
         try:
             field = ttd.isi_slot(obj, peran, request.user, timezone.now())
         except ttd.TtdTidakSiap as e:
             messages.error(request, str(e))
             return redirect(url)
         obj.save(update_fields=field + ['updated_at'])
-    label = 'Engineer UP2B' if peran == 'engineer' else 'AM'
+    label = obj.label_slot(peran)
     _log(request, AuditLog.UPDATE, obj,
          f'TTD {label} oleh {getattr(obj, f"ttd_{peran}_nama")} — {_teks_ringkas(obj)}')
-    if peran == 'engineer':
-        _kabari_am(obj)
-        messages.success(request, f'{jenis} ditandatangani sebagai Engineer UP2B Sistem Makassar dan kini '
-                                  f'menunggu TTD Assistant Manager. Isinya terkunci sampai TTD dibatalkan.')
+    berikut = obj.menunggu_ttd()
+    _kabari_penanda_tangan(obj, berikut)
+    if berikut:
+        messages.success(request, f'{obj.JENIS_DOK} ditandatangani sebagai {label} dan kini menunggu TTD '
+                                  f'{" & ".join(berikut)}. Isinya terkunci sampai TTD dibatalkan.')
     else:
-        messages.success(request, f'{jenis} ditandatangani sebagai Assistant Manager — dokumen selesai.')
+        messages.success(request, f'{obj.JENIS_DOK} ditandatangani sebagai {label} — dokumen selesai.')
     return redirect(url)
 
 
-def _kabari_am(obj):
+def _kabari_penanda_tangan(obj, berikut):
+    """Notifikasi untuk orang yang dipilih di kotak yang masih menunggu: pelaksana lain yang
+    belum, lalu Asisten Manager setelah semua pelaksana. Nomor formulir ikut di judul:
+    notif_ke_user melewati notifikasi berjudul sama yang belum dibaca, jadi tanpa nomor
+    formulir kedua yang menunggu TTD orang yang sama tidak pernah dikabarkan."""
+    if not berikut:
+        return
     if isinstance(obj, CorrectiveLM):
         isi = f'{obj.judul_pendek} — capaian {obj.ringkas()["capaian"]}%'
     else:
         isi = obj.ringkas()['kesimpulan']
     try:
-        from notifikasi.views import notif_ke_am
-        notif_ke_am(
-            tipe='lm_ttd_am',
-            judul=f'{obj.JENIS_DOK} SCADA Menunggu TTD AM',
-            pesan=(f'{obj.ttd_engineer_nama} menandatangani {obj.nomor} — {obj.nama_gi} ({isi}). '
-                   f'Menunggu tanda tangan Asisten Manager.'),
-            level='info',
-            url=obj.get_absolute_url(),
-        )
+        from notifikasi.views import notif_ke_user
+        for slot, _, label in obj.SLOT_TTD:
+            user = getattr(obj, f'user_{slot}')
+            if label not in berikut or not user:
+                continue
+            am = slot == 'am'
+            notif_ke_user(
+                user,
+                tipe='lm_ttd_am' if am else 'lm_ttd',
+                judul=f'{obj.JENIS_DOK} {obj.nomor} Menunggu TTD {"AM" if am else "Anda"}',
+                pesan=(f'{obj.nomor} — {obj.nama_gi} ({isi}) menunggu tanda tangan Anda sebagai {label}.'),
+                level='info', url=obj.get_absolute_url())
     except Exception:
         pass
 
@@ -633,12 +631,12 @@ def _batalkan_ttd(request, obj):
     peran = request.POST.get('peran')
     with transaction.atomic():
         obj = type(obj).objects.select_for_update().get(pk=obj.pk)
-        izin = _izin_ttd(request.user, obj)
-        if peran not in ('engineer', 'am') or not izin[f'batal_{peran}']:
+        slot = {s for s, _, _ in obj.SLOT_TTD}
+        if peran not in slot or not obj.izin_ttd(request.user)[f'batal_{peran}']:
             raise PermissionDenied
         nama = getattr(obj, f'ttd_{peran}_nama')
         obj.save(update_fields=ttd.kosongkan_slot(obj, peran) + ['updated_at'])
-    label = 'Engineer UP2B' if peran == 'engineer' else 'AM'
+    label = obj.label_slot(peran)
     _log(request, AuditLog.UPDATE, obj, f'TTD {label} ({nama}) dibatalkan oleh {_nama_user(request.user)}')
     messages.success(request, f'TTD {label} ({nama}) dibatalkan.' +
                      ('' if obj.terkunci else f' Isi {obj.JENIS_DOK} bisa diubah lagi.'))

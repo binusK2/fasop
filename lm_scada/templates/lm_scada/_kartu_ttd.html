@@ -1,7 +1,8 @@
 {% comment %}
-Kartu tanda tangan digital LM BASIC / Corrective LM: Engineer UP2B lalu AM.
-Butuh: dok, izin_ttd (views._izin_ttd), punya_ttd_profil, url_ttd & url_batal
-(nama URL). Tombol hanya digambar untuk yang berhak — servernya tetap memeriksa ulang.
+Kartu tanda tangan digital LM BASIC (Engineer UP2B → AM) / Corrective LM
+(Pelaksana & Team Leader → Asisten Manager). Butuh: dok, baris_ttd & boleh_ttd
+(views._konteks_ttd), punya_ttd_profil, url_ttd & url_batal (nama URL). Tombol
+hanya digambar untuk yang berhak — servernya tetap memeriksa ulang (models.tolak_ttd).
 {% endcomment %}
 <div class="card border-0 shadow-sm mb-3" id="kartu-ttd">
   <div class="card-header bg-white d-flex justify-content-between align-items-center">
@@ -9,71 +10,42 @@ Butuh: dok, izin_ttd (views._izin_ttd), punya_ttd_profil, url_ttd & url_batal
     {% include 'lm_scada/_status_ttd.html' with dok=dok %}
   </div>
   <div class="card-body py-2 small">
-    {% with se=dok.slot_engineer sa=dok.slot_am %}
-    <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom">
-      <div>
-        <div class="text-muted" style="font-size:11px;">1 · Diperiksa</div>
-        <div class="fw-semibold">{{ se.label }}</div>
-        {% if se.ada %}
-        <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ se.nama }}</div>
-        <div class="text-muted" style="font-size:11px;">{{ se.waktu|date:"d M Y H:i" }}</div>
+    {% for b in baris_ttd %}
+    <div class="d-flex justify-content-between align-items-start gap-2 py-2{% if not forloop.last %} border-bottom{% endif %}">
+      <div style="min-width:0;">
+        <div class="text-muted" style="font-size:11px;">{{ b.urutan }} · {{ b.judul }}</div>
+        {% if b.utama and b.utama != b.s.nama %}<div class="fw-semibold">{{ b.utama }}</div>{% endif %}
+        {% if b.s.ada %}
+        <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ b.s.nama }}</div>
+        <div class="text-muted" style="font-size:11px;">{{ b.s.waktu|date:"d M Y H:i" }}</div>
         {% else %}
-        <div class="text-muted">Belum ditandatangani</div>
+        <div class="{% if b.tunggu == 'Belum dipilih' %}text-danger{% elif 'Menunggu' in b.tunggu %}text-warning-emphasis{% else %}text-muted{% endif %}">{{ b.tunggu }}</div>
         {% endif %}
       </div>
       <div class="text-end">
-        {% if izin_ttd.ttd_engineer %}
+        {% if b.bisa_ttd %}
         <form method="post" action="{% url url_ttd dok.pk %}"
-              onsubmit="return confirmSubmit(this, 'Tandatangani {{ dok.nomor|escapejs }} sebagai Engineer UP2B Sistem Makassar? Isi formulir ini akan terkunci sampai TTD dibatalkan.')">
-          {% csrf_token %}<input type="hidden" name="peran" value="engineer">
-          <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-pen me-1"></i>Tandatangani</button>
+              onsubmit="return confirmSubmit(this, 'Tandatangani {{ dok.nomor|escapejs }} sebagai {{ b.label|escapejs }}? Isi formulir ini akan terkunci sampai TTD dibatalkan.')">
+          {% csrf_token %}<input type="hidden" name="peran" value="{{ b.slot }}">
+          <button type="submit" class="btn {% if forloop.last %}btn-success{% else %}btn-primary{% endif %} btn-sm"><i class="bi bi-pen me-1"></i>Tandatangani</button>
         </form>
-        {% elif izin_ttd.batal_engineer %}
+        {% elif b.bisa_batal %}
         <form method="post" action="{% url url_batal dok.pk %}"
-              onsubmit="return confirmSubmit(this, 'Batalkan TTD Engineer {{ se.nama|escapejs }}? Isi formulir bisa diubah lagi.')">
-          {% csrf_token %}<input type="hidden" name="peran" value="engineer">
+              onsubmit="return confirmSubmit(this, 'Batalkan TTD {{ b.label|escapejs }} {{ b.s.nama|escapejs }}?{% if not forloop.last %} Isi formulir bisa diubah lagi setelah semua TTD dibatalkan.{% endif %}')">
+          {% csrf_token %}<input type="hidden" name="peran" value="{{ b.slot }}">
           <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Batalkan TTD</button>
         </form>
         {% endif %}
       </div>
     </div>
-    <div class="d-flex justify-content-between align-items-start gap-2 py-2">
-      <div>
-        <div class="text-muted" style="font-size:11px;">2 · Mengetahui</div>
-        <div class="fw-semibold">{{ sa.label }}</div>
-        {% if sa.ada %}
-        <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ sa.nama }}</div>
-        <div class="text-muted" style="font-size:11px;">{{ sa.waktu|date:"d M Y H:i" }}</div>
-        {% elif se.ada %}
-        <div class="text-warning-emphasis">Menunggu TTD AM</div>
-        {% else %}
-        <div class="text-muted">Setelah Engineer menandatangani</div>
-        {% endif %}
-      </div>
-      <div class="text-end">
-        {% if izin_ttd.ttd_am %}
-        <form method="post" action="{% url url_ttd dok.pk %}"
-              onsubmit="return confirmSubmit(this, 'Tandatangani {{ dok.nomor|escapejs }} sebagai Assistant Manager Fasilitas Operasi?')">
-          {% csrf_token %}<input type="hidden" name="peran" value="am">
-          <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-pen me-1"></i>Tandatangani</button>
-        </form>
-        {% elif izin_ttd.batal_am %}
-        <form method="post" action="{% url url_batal dok.pk %}"
-              onsubmit="return confirmSubmit(this, 'Batalkan TTD AM {{ sa.nama|escapejs }}?')">
-          {% csrf_token %}<input type="hidden" name="peran" value="am">
-          <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Batalkan TTD</button>
-        </form>
-        {% endif %}
-      </div>
-    </div>
-    {% if izin_ttd.ttd_engineer or izin_ttd.ttd_am %}{% if not punya_ttd_profil %}
+    {% endfor %}
+    {% if boleh_ttd and not punya_ttd_profil %}
     <div class="alert alert-warning py-1 px-2 mb-1 mt-1" style="font-size:12px;">
       Gambar tanda tangan Anda belum ada. Unggah dulu di <a href="{% url 'profile_view' %}">halaman Profil</a>.
     </div>
-    {% endif %}{% endif %}
-    {% if not dok.siap_ttd and not se.ada %}
+    {% endif %}
+    {% if not dok.siap_ttd and not dok.terkunci %}
     <div class="text-muted" style="font-size:11.5px;">{{ dok.pesan_belum_siap }}</div>
     {% endif %}
-    {% endwith %}
   </div>
 </div>

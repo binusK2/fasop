@@ -17,6 +17,7 @@ class Notifikasi(models.Model):
         ('ba_perlu_dilengkapi', 'BA — Perlu Dilengkapi (nomor kosong)'),
         ('ba_ttd_engineer',     'BA — Permintaan TTD Engineer'),
         ('ba_ttd_am',           'BA — Menunggu TTD AM'),
+        ('lm_ttd',              'LM SCADA — Permintaan TTD'),
         ('lm_ttd_am',           'LM SCADA — Menunggu TTD AM'),
         ('live_dimulai',        'Live Streaming Dimulai'),
         ('zabbix_state',        'Zabbix — Perubahan Status Host'),

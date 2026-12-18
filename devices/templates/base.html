@@ -849,10 +849,21 @@
             <span class="si-icon"><i class="bi bi-arrow-left-right"></i></span>
             Point to Point SCADA
         </a>
+        {% endwith %}
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-section-label">Lead Measure</div>
+        {% with url_name=request.resolver_match.url_name %}
         <a href="{% url 'lm_list' %}"
            class="sidebar-link {% if url_name|slice:':3' == 'lm_' %}active{% endif %}">
             <span class="si-icon"><i class="bi bi-clipboard2-check"></i></span>
             LM SCADA
+        </a>
+        <a href="{% url 'lead_tel' %}"
+           class="sidebar-link {% if url_name|slice:':8' == 'lead_tel' %}active{% endif %}">
+            <span class="si-icon"><i class="bi bi-broadcast-pin"></i></span>
+            LM Telekomunikasi
         </a>
         {% endwith %}
     </div>

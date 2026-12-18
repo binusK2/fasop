@@ -11,7 +11,7 @@
   <a href="{% url 'lm_baru' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Pilih jenis formulir</a>
   {% endif %}
   <h4 class="mb-0 fw-semibold mt-1">{{ judul }}</h4>
-  {% if buat %}<small class="text-muted">Satu formulir untuk satu sinyal. Daftar periksa (bagian B–E), temuan, dan nama di kaki formulir diisi di halaman berikutnya.</small>{% endif %}
+  {% if buat %}<small class="text-muted">Satu formulir untuk satu sinyal. Daftar periksa (bagian B–E) dan temuan diisi di halaman berikutnya.</small>{% endif %}
 </div>
 
 {% if asal %}
@@ -89,12 +89,33 @@
     <div class="col-lg-6">
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body small text-muted">
-          Jenis sinyal, bay, nama sinyal, tanggal, dan nama di kaki formulir diubah dari halaman
+          Jenis sinyal, bay, nama sinyal, dan tanggal diubah dari halaman
           <a href="{% url 'lm_korektif_ubah' k.pk %}">Isi Formulir</a>.
         </div>
       </div>
     </div>
     {% endif %}
+
+    <div class="col-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold small">Penanda tangan</div>
+        <div class="card-body">
+          <div class="row g-2">
+            {% for p in form.penanda_tangan %}
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1" for="{{ p.f.id_for_label }}">{{ p.f.label }}</label>
+              {{ p.f }}
+              <div class="form-text">{{ p.f.help_text }}{% if p.lama %} · nama lama: <b>{{ p.lama }}</b>{% endif %}</div>
+              {% for e in p.f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            {% endfor %}
+          </div>
+          <div class="form-text mt-2">Hanya orang yang dipilih yang bisa menandatangani kotaknya di kaki formulir:
+            Pelaksana dan Team Leader lebih dulu, lalu Asisten Manager. Boleh dipilih nanti dari Ubah Data,
+            asal sebelum ada yang menandatangani.</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="mt-3 d-flex gap-2">

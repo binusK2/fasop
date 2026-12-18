@@ -44,13 +44,16 @@ Dirender tanpa request: jangan memakai {% url %}/{% static %} untuk gambar.
   table.lm-form td.meas { width: 26px; }
   table.lm-form td.ket { width: 120px; font-size: 7pt; }
   /* Kertas A4 lebih sempit dari batas @media layar HP di _gaya.html; tata letak
-     kaki dikunci tiga kolom seperti formulir kertas. */
+     kaki dikunci dua kolom seperti formulir kertas (Mengetahui | PELAKSANA). */
   .lm-kaki { font-size: 8pt; gap: 14px; margin-top: 8px; break-inside: avoid;
-             grid-template-columns: 1fr 1fr 1.25fr !important; }
-  .lm-kaki table.lm-pelaksana { grid-column: auto !important; }
+             grid-template-columns: 1fr 1.25fr !important; }
   .lm-kaki .catatan-kaki { font-size: 7.3pt; }
   table.lm-pelaksana { font-size: 8pt; }
   table.lm-pelaksana td { height: 18px; padding: 2px 6px; }
+  table.lm-pelaksana td.ttd { width: 90px; padding: 0 3px; }
+  table.lm-pelaksana td.isi .tgl { font-size: 6.8pt; }
+  table.lm-pelaksana .ttd-ruang { height: 24px; }
+  table.lm-pelaksana .ttd-ruang img { max-height: 22px; }
   .ttd-ruang { height: 56px; }
   .ttd-ruang img { max-height: 54px; }
 

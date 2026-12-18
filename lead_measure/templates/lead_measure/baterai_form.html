@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Monitoring Baterai {{ site.nama }} — FASOP{% endblock %}
+{% block page_title %}LM Telekomunikasi{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{{ kembali }}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>LM Telekomunikasi {{ tahun }}</a>
+  <h4 class="mb-0 fw-semibold mt-1">Online Monitoring Battery 48 V — {{ site.nama }}</h4>
+  <small class="text-muted">LM 2 · isian manual · {{ jumlah_rectifier }} rectifier 48 V terdaftar di GI ini</small>
+</div>
+
+<div class="row">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="tahun" value="{{ tahun }}">
+          <input type="hidden" name="ultg" value="{{ ultg_hid }}">
+          {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:' ' }}</div>{% endif %}
+          {% for f in form %}
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+            {{ f }}
+            {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+            {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          {% endfor %}
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan</button>
+            <a href="{{ kembali }}" class="btn btn-outline-secondary btn-sm">Batal</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5 mt-3 mt-lg-0">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body small text-muted">
+        <div class="fw-semibold text-body mb-2">Aturan hitung</div>
+        <ul class="ps-3 mb-0">
+          <li>GI dihitung <strong>terpasang</strong> pada tahun tertentu bila statusnya <em>Terpasang</em> dan tanggal terpasangnya paling lambat 31 Desember tahun itu.</li>
+          <li><em>Tidak ditargetkan</em> mengeluarkan GI ini dari penyebut progress — tulis alasannya di keterangan.</li>
+          <li>GI yang belum pernah diisi terhitung <em>belum terpasang</em>.</li>
+        </ul>
+        {% if catatan %}
+        <hr>
+        Terakhir diubah {{ catatan.updated_at|date:'d-m-Y H:i' }}{% if catatan.updated_by %} oleh {{ catatan.updated_by.profile.display_name|default:catatan.updated_by.get_username }}{% endif %}.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
