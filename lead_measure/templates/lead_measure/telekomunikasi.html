@@ -1,0 +1,311 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}LM Telekomunikasi {{ tahun }} — FASOP{% endblock %}
+{% block page_title %}LM Telekomunikasi{% endblock %}
+
+{% block extra_head %}
+<style>
+  .lmt-kartu { border: 0; border-left: 4px solid var(--lmt-warna); transition: box-shadow .15s; }
+  .lmt-kartu:hover { box-shadow: 0 .4rem 1rem rgba(0,0,0,.08) !important; }
+  .lmt-kartu.aktif { box-shadow: 0 0 0 2px var(--lmt-warna) !important; }
+  .lmt-kartu .nomor { background: var(--lmt-warna); color: #fff; font-weight: 700; border-radius: .35rem;
+                      font-size: .75rem; padding: .1rem .45rem; }
+  .lmt-kartu .persen { font-size: 2.1rem; font-weight: 700; line-height: 1; color: var(--lmt-warna); }
+  .lmt-bar { height: .55rem; background: #e9ecef; border-radius: 1rem; position: relative; overflow: visible; }
+  .lmt-bar > span { display: block; height: 100%; border-radius: 1rem; background: var(--lmt-warna); }
+  .lmt-bar > i { position: absolute; top: -.25rem; bottom: -.25rem; width: 2px; background: #495057; }
+  .lmt-rata .persen { font-size: 2.1rem; font-weight: 700; line-height: 1; }
+  .lmt-mini { height: .35rem; background: #e9ecef; border-radius: 1rem; min-width: 70px; }
+  .lmt-mini > span { display: block; height: 100%; border-radius: 1rem; }
+  .lmt-tabel td, .lmt-tabel th { vertical-align: middle; font-size: .85rem; }
+  .lmt-tabel thead th { white-space: nowrap; background: #f8f9fa; }
+  .lmt-ultg tr.dipilih td { background: #fff8e1; }
+  .lmt-filter .btn.active { color: #fff; }
+  #grafik-wrap { position: relative; height: 260px; }
+  #rincian { scroll-margin-top: 80px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-0 fw-semibold">LM Telekomunikasi {{ tahun }}</h4>
+    <small class="text-muted">Progress Lead Measure bidang telekomunikasi di Gardu Induk{% if ultg_pilih %} — <strong>{{ ultg_pilih.nama }}</strong>{% endif %}</small>
+  </div>
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-center" id="lmt-saring">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <select name="tahun" class="form-select form-select-sm w-auto" aria-label="Tahun">
+      {% for t in daftar_tahun %}<option value="{{ t }}"{% if t == tahun %} selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+    <select name="ultg" class="form-select form-select-sm w-auto" aria-label="ULTG">
+      <option value="">Semua ULTG</option>
+      {% for hid, nama in daftar_ultg %}<option value="{{ hid }}"{% if hid == ultg_hid %} selected{% endif %}>{{ nama }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit" class="btn btn-primary btn-sm">Tampilkan</button></noscript>
+  </form>
+</div>
+
+{# ── Kartu progress ─────────────────────────────────────────────── #}
+<div class="row g-3 mb-3">
+  {% for l in lm %}
+  <div class="col-md-6 col-xl-3">
+    <a href="{% querystring tab=l.kode %}#rincian" class="text-reset text-decoration-none d-block h-100">
+      <div class="card shadow-sm h-100 lmt-kartu{% if tab == l.kode %} aktif{% endif %}" style="--lmt-warna: {{ l.warna }}">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="nomor">LM {{ l.nomor }}</span>
+            <i class="bi {{ l.ikon }} fs-5" style="color: {{ l.warna }}"></i>
+          </div>
+          <div class="fw-semibold small mb-1">{{ l.judul }}</div>
+          <div class="text-muted" style="font-size:.75rem">{{ l.sasaran }}</div>
+          <div class="d-flex align-items-end justify-content-between mt-3 mb-2">
+            <div class="persen">{% if l.persen is None %}–{% else %}{{ l.persen|floatformat:1 }}%{% endif %}</div>
+            <div class="text-end small">
+              <strong>{{ l.realisasi }}</strong> / {{ l.target }} {{ l.satuan }}<br>
+              <span class="text-muted">sisa {{ l.sisa }}</span>
+            </div>
+          </div>
+          <div class="lmt-bar" title="Garis hitam: target linier s.d. bulan ini ({{ target_kini|floatformat:1 }}%)">
+            <span style="width: {{ l.persen|default:0|floatformat:'0' }}%"></span>
+            {% if target_kini %}<i style="left: {{ target_kini|floatformat:'0' }}%"></i>{% endif %}
+          </div>
+          {% if l.per_jenis %}
+          <div class="d-flex gap-3 mt-2 small text-muted">
+            {% for j in l.per_jenis %}<span>{{ j.jenis }}: <strong class="text-body">{{ j.realisasi }}/{{ j.target }}</strong></span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if l.tidak_target %}
+          <div class="mt-2 small text-muted">{{ l.tidak_target }} GI tidak ditargetkan</div>
+          {% endif %}
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+  <div class="col-md-6 col-xl-3">
+    <div class="card shadow-sm border-0 h-100 lmt-rata">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Rata-rata ketiga LM</div>
+        <div class="persen">{% if rata is None %}–{% else %}{{ rata|floatformat:1 }}%{% endif %}</div>
+        <div class="small text-muted mt-2">
+          {% if tahun_berjalan %}Target linier s.d. bulan ini: <strong class="text-body">{{ target_kini|floatformat:1 }}%</strong>
+          {% elif target_kini %}Tahun {{ tahun }} sudah lewat — target akhir 100%.
+          {% else %}Tahun {{ tahun }} belum berjalan.{% endif %}
+        </div>
+        <hr class="my-2">
+        <div class="small text-muted">
+          Populasi: perangkat <em>operasi</em>, aset UP2B, berlokasi di GI. Pemeliharaan dihitung bila ada
+          minimal satu Preventive di tahun {{ tahun }} (termasuk yang belum di-TTD AM).
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  {# ── Grafik kumulatif ───────────────────────────────────────────── #}
+  <div class="col-xl-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold small">Progress kumulatif per bulan — {{ tahun }}</div>
+      <div class="card-body">
+        <div id="grafik-wrap"><canvas id="grafik-lmt" aria-label="Grafik progress kumulatif LM Telekomunikasi"></canvas></div>
+      </div>
+    </div>
+  </div>
+  {# ── Ringkasan per ULTG ─────────────────────────────────────────── #}
+  <div class="col-xl-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold small d-flex justify-content-between">
+        <span>Per ULTG</span>
+        {% if ultg_pilih %}<a href="{% querystring ultg=None %}" class="small">Tampilkan semua</a>{% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 lmt-tabel lmt-ultg">
+          <thead><tr><th>ULTG</th>{% for l in lm %}<th>LM {{ l.nomor }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for u in per_ultg %}
+            <tr{% if ultg_pilih and u.ultg and u.ultg.pk == ultg_pilih.pk %} class="dipilih"{% endif %}>
+              <td class="text-nowrap">
+                {% if u.hid %}<a href="{% querystring ultg=u.hid %}">{{ u.nama }}</a>
+                {% else %}<span class="text-muted">{{ u.nama }}</span>{% endif %}
+              </td>
+              {% for s in u.lm %}
+              <td>
+                {% if s.target %}
+                <div class="d-flex justify-content-between small"><span>{{ s.realisasi }}/{{ s.target }}</span><span class="text-muted">{{ s.persen|floatformat:0 }}%</span></div>
+                <div class="lmt-mini"><span style="width: {{ s.persen|floatformat:'0' }}%; background: {{ s.warna }}"></span></div>
+                {% else %}<span class="text-muted small">–</span>{% endif %}
+              </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ── Rincian per LM ─────────────────────────────────────────────── #}
+<ul class="nav nav-tabs" id="rincian">
+  {% for l in lm %}
+  <li class="nav-item">
+    <a class="nav-link{% if tab == l.kode %} active{% endif %}" href="{% querystring tab=l.kode %}#rincian">
+      LM {{ l.nomor }} <span class="badge rounded-pill text-bg-light border">{{ l.realisasi }}/{{ l.target }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+
+<div class="card border-0 shadow-sm rounded-top-0 mb-4">
+  {% for l in lm %}{% if tab == l.kode %}
+  <div class="card-body pb-2">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+      <div>
+        <div class="fw-semibold">{{ l.judul }}</div>
+        <div class="small text-muted">Sumber: {{ l.sumber }}. {{ l.sasaran }}.</div>
+      </div>
+      <div class="d-flex gap-2 align-items-center lmt-filter">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Saring status">
+          <button type="button" class="btn btn-outline-secondary active" data-saring="semua">Semua</button>
+          <button type="button" class="btn btn-outline-danger" data-saring="belum">Belum</button>
+          <button type="button" class="btn btn-outline-success" data-saring="sudah">Sudah</button>
+        </div>
+        <input type="search" class="form-control form-control-sm" style="width: 200px" placeholder="Cari GI / perangkat…" id="lmt-cari">
+      </div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 lmt-tabel" id="lmt-rincian">
+      {% if l.kode == 'tel2' %}
+      <thead><tr>
+        <th>#</th><th>Gardu Induk</th><th>ULTG</th><th class="text-center">Rectifier 48 V</th>
+        <th class="text-center" title="Perangkat berjenis DC-MON yang terdaftar di Peralatan untuk GI ini">DC-MON di Peralatan</th>
+        <th>Status</th><th>Tgl Terpasang</th><th>Perangkat</th><th>Keterangan</th><th>Diperbarui</th>
+        {% if bisa_ubah %}<th></th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for b in l.baris %}
+        <tr data-status="{% if not b.dihitung %}lain{% elif b.selesai %}sudah{% else %}belum{% endif %}">
+          <td class="text-muted">{{ forloop.counter }}</td>
+          <td class="fw-semibold text-nowrap">{{ b.lokasi }}</td>
+          <td class="text-nowrap">{{ b.ultg_nama }}</td>
+          <td class="text-center">{{ b.jumlah_rectifier }}</td>
+          <td class="text-center">{% if b.ada_dcmon %}<i class="bi bi-check-circle-fill text-success" title="Ada"></i>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+          <td>
+            {% if b.selesai %}<span class="badge text-bg-success">Terpasang</span>
+            {% elif b.status == 'terpasang' %}<span class="badge text-bg-warning" title="Tanggal terpasang setelah tahun {{ tahun }}">Terpasang setelah {{ tahun }}</span>
+            {% elif b.status == 'proses' %}<span class="badge text-bg-info">Dalam pemasangan</span>
+            {% elif b.status == 'tidak_target' %}<span class="badge text-bg-secondary">Tidak ditargetkan</span>
+            {% else %}<span class="badge text-bg-danger">Belum terpasang</span>{% endif %}
+          </td>
+          <td class="text-nowrap">{{ b.catatan.tanggal_pasang|date:'d-m-Y'|default:'–' }}</td>
+          <td>{{ b.catatan.perangkat|default:'–' }}</td>
+          <td class="small">{{ b.catatan.keterangan|default:''|linebreaksbr }}</td>
+          <td class="small text-muted text-nowrap">{% if b.catatan %}{{ b.catatan.updated_at|date:'d-m-Y' }}{% if b.catatan.updated_by %}<br>{{ b.catatan.updated_by.profile.display_name|default:b.catatan.updated_by.get_username }}{% endif %}{% else %}–{% endif %}</td>
+          {% if bisa_ubah %}
+          <td class="text-end">
+            {% if b.site %}<a href="{% url 'lead_tel_baterai_ubah' b.site.pk %}?tahun={{ tahun }}{% if ultg_hid %}&ultg={{ ultg_hid }}{% endif %}" class="btn btn-outline-primary btn-sm" title="Ubah status"><i class="bi bi-pencil"></i></a>
+            {% else %}<span class="small text-danger" title="Nama lokasi ini belum ada di Daftar Site">lokasi belum terdaftar</span>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+      {% empty %}
+        <tr><td colspan="11" class="text-center text-muted py-4">Tidak ada GI dengan rectifier 48 V{% if ultg_pilih %} di {{ ultg_pilih.nama }}{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+      {% else %}
+      <thead><tr>
+        <th>#</th><th>Gardu Induk</th><th>ULTG</th><th>Perangkat</th>{% if l.kode == 'tel3' %}<th>Jenis</th>{% endif %}
+        <th>Merk / Tipe</th><th class="text-center">PM {{ tahun }}</th><th>Preventive terakhir</th><th>Status</th>
+      </tr></thead>
+      <tbody>
+      {% for b in l.baris %}
+        <tr data-status="{% if b.selesai %}sudah{% else %}belum{% endif %}">
+          <td class="text-muted">{{ forloop.counter }}</td>
+          <td class="fw-semibold text-nowrap">{{ b.lokasi }}</td>
+          <td class="text-nowrap">{{ b.ultg_nama }}</td>
+          <td><a href="{% url 'device_detail' b.device.pk %}">{{ b.device.nama }}</a></td>
+          {% if l.kode == 'tel3' %}<td>{{ b.jenis }}</td>{% endif %}
+          <td class="small">{{ b.device.merk }}{% if b.device.type %} / {{ b.device.type }}{% endif %}</td>
+          <td class="text-center">{{ b.jumlah_pm|default:'–' }}</td>
+          <td class="text-nowrap">{% if b.terakhir %}<a href="{% url 'maintenance_view' b.terakhir.pk %}">{{ b.terakhir.date|date:'d-m-Y' }}</a>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+          <td>
+            {% if b.selesai %}<span class="badge text-bg-success">Sudah</span>{% if b.belum_ttd %} <span class="badge text-bg-warning" title="Pemeliharaan masih Open — belum di-approve Asisten Manager">belum TTD AM</span>{% endif %}
+            {% else %}<span class="badge text-bg-danger">Belum</span>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Tidak ada perangkat{% if ultg_pilih %} di {{ ultg_pilih.nama }}{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+      {% endif %}
+    </table>
+  </div>
+  {% endif %}{% endfor %}
+</div>
+
+{{ grafik|json_script:'data-grafik-lmt' }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/chart.js@4.5.1/dist/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+  // Saring tahun/ULTG langsung saat pilihan berubah.
+  var saring = document.getElementById('lmt-saring');
+  saring.querySelectorAll('select').forEach(function (s) {
+    s.addEventListener('change', function () { saring.submit(); });
+  });
+
+  // Saring rincian: status + teks.
+  var tabel = document.getElementById('lmt-rincian');
+  if (tabel) {
+    var status = 'semua', cari = document.getElementById('lmt-cari');
+    var terapkan = function () {
+      var q = (cari.value || '').toLowerCase();
+      tabel.querySelectorAll('tbody tr[data-status]').forEach(function (tr) {
+        var cocok = (status === 'semua' || tr.dataset.status === status) &&
+                    (!q || tr.textContent.toLowerCase().indexOf(q) !== -1);
+        tr.style.display = cocok ? '' : 'none';
+      });
+    };
+    document.querySelectorAll('[data-saring]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('[data-saring]').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        status = b.dataset.saring;
+        terapkan();
+      });
+    });
+    cari.addEventListener('input', terapkan);
+  }
+
+  // Grafik kumulatif.
+  var data = JSON.parse(document.getElementById('data-grafik-lmt').textContent);
+  var kanvas = document.getElementById('grafik-lmt');
+  if (!window.Chart || !kanvas) return;
+  var seri = data.seri.map(function (s) {
+    return { label: s.label + ' — ' + s.judul, data: s.nilai, borderColor: s.warna, backgroundColor: s.warna,
+             tension: .25, pointRadius: 3, spanGaps: false };
+  });
+  seri.push({ label: 'Target linier', data: data.linier, borderColor: '#adb5bd', borderDash: [6, 4],
+              pointRadius: 0, borderWidth: 1.5 });
+  new Chart(kanvas, {
+    type: 'line',
+    data: { labels: data.bulan, datasets: seri },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: { y: { min: 0, max: 100, ticks: { callback: function (v) { return v + '%'; } } } },
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: { callbacks: { label: function (c) {
+          return c.dataset.label + ': ' + (c.parsed.y == null ? '–' : c.parsed.y.toFixed(1) + '%');
+        } } }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}

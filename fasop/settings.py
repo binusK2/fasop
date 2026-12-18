@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'kwh_meter',
     'p2p',
     'lm_scada',
+    'lead_measure',
 ]
 
 MIDDLEWARE = [

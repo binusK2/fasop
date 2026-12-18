@@ -71,7 +71,8 @@ Each of the 19 in-house `INSTALLED_APPS` Django apps follows a standard layout (
 | `up2bmakassar/` | Kinerja SCADATEL (`/kinerja-scadatel/`) — availability harian titik Telemetering/Telesignal, log RC, dan SOE log, dibaca **read-only** dari OFDB (`dbup2bmakasar` di MSSQL, `ofdb.py`); lihat "Kinerja SCADATEL — OFDB" di bawah |
 | `kwh_meter/` | **kWh Meter** (`/kwh-meter/`) — sistem aset yang sengaja TERPISAH dari Peralatan (`devices.Device`): dashboard aset sendiri, daftar/CRUD meter, foto peralatan, pemilik aset (pilihan dari site admin), dan input pembacaan stand (**sementara disembunyikan**, `KWH_PEMBACAAN_AKTIF`). Lokasi memakai master `devices.SiteLocation` lewat FK. Dipakai role **Meter** (hanya app ini) serta Teknisi & superuser (menu tambahan di bagian Peralatan) — lihat "kWh Meter — Sistem Aset Terpisah" |
 | `p2p/` | **Point to Point SCADA** (`/p2p-scada/`, menu di bagian Dokumentasi) — commissioning point-to-point per gardu induk: satu P2P berisi lembar formulir baku FR.01–FR.04 OPS.09 (TM / TSS / TSD / RCD) per bay, diisi di layar yang meniru formulir kertas dan diekspor ke Excel dengan format baku yang sama, plus PDF dan TTD digital Pengawas UP2B — lihat "Point to Point SCADA" |
-| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Dokumentasi) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital per formulir (pelaksana yang dipilih → Asisten Manager) — lihat "LM SCADA — Lead Measure" |
+| `lm_scada/` | **LM SCADA** (`/lm-scada/`, menu di bagian Lead Measure) — dua formulir mandiri yang dipilih saat membuat LM baru: **LM BASIC** (kesiapan bay SCADA per gardu induk: Validitas TSD, Akurasi TM, Rekaman Kontrol PMT per bay) dan **Corrective LM** (penelusuran satu sinyal, bisa merujuk LM BASIC asalnya); format layar dan Excel mengikuti draft baku, plus PDF dan TTD digital per formulir (pelaksana yang dipilih → Asisten Manager) — lihat "LM SCADA — Lead Measure" |
+| `lead_measure/` | **Lead Measure per bidang** (`/lead-measure/`, menu di bagian Lead Measure bersama LM SCADA) — saat ini **LM Telekomunikasi** (`/lead-measure/telekomunikasi/`): progress tahunan tiga LM — PM Preventive rectifier 48 V di GI, pemasangan online monitoring battery 48 V (isian manual per GI), PM Radio/VoIP di GI — dihitung dari data Pemeliharaan, bukan disimpan; LM Prosis menyusul — lihat "Lead Measure — LM Telekomunikasi" |
 | `api/` | REST API — integrasi internal n8n/Google Sheets (kunci global `API_KEY`, bisa menulis) **dan** endpoint baca untuk konsumen luar (kunci per-konsumen `devices.KunciApi`, lihat "API Eksternal") (no models — not in `INSTALLED_APPS`, but `urls.py` is still wired into `fasop/urls.py` at `/api/v1/`) |
 | `fasop/` | Root settings, URL routing, Hashids helper, URL converters |
 
@@ -2665,6 +2666,51 @@ permintaan pengguna — draft kertasnya memang tidak punya).
   LM BASIC `J54..J58` dan `B57`.
 
 ---
+
+## Lead Measure — LM Telekomunikasi (`lead_measure/`)
+
+`/lead-measure/telekomunikasi/` menampilkan progress **per tahun** tiga Lead
+Measure bidang telekomunikasi: kartu per LM (realisasi/target, sisa, garis
+target linier s.d. bulan berjalan), grafik kumulatif per bulan, ringkasan per
+ULTG, dan rincian per perangkat/GI. Sidebar: bagian **Lead Measure** (bersama
+LM SCADA, yang dipindah dari bagian Dokumentasi; LM Prosis menyusul di bagian
+yang sama). Nama URL berawalan `lead_`, **bukan `lm_`** — sidebar menandai LM
+SCADA aktif untuk setiap url_name berawalan `lm_`. Dijaga `lead_measure/tests.py`.
+
+| LM | Target (penyebut) | Selesai bila | Sumber |
+|----|-------------------|--------------|--------|
+| 1 | rectifier 48 V di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
+| 2 | GI yang punya rectifier 48 V, kecuali "Tidak ditargetkan" | status Terpasang + tanggal ≤ 31 Des tahun itu | isian manual `MonitoringBaterai` |
+| 3 | perangkat Radio & VoIP di GI | ≥ 1 pemeliharaan **Preventive** di tahun itu | `maintenance.Maintenance` |
+
+- **`lead_measure/telekomunikasi.py` satu-satunya tempat aturannya** (`hitung()`);
+  view hanya menggambar. Ekspor atau API nanti wajib memanggil fungsi yang sama.
+- **Populasi**: belum dihapus, `status_operasi='operasi'`, `status_aset='UP2B'`,
+  dan lokasinya Gardu Induk (`adalah_gi()`: kata pertama GI/GIS/GITET — PLTx,
+  PB, UP2B, gudang tidak ikut). Rectifier = `perangkat_catu_daya()` milik
+  dashboard Catu Daya, jadi kedua halaman sepakat perangkat mana yang disebut
+  rectifier; `tegangan_output` kosong dianggap 48 V (sepertiga Catu Daya belum
+  diisi spesifikasinya), yang diisi selain 48 tidak ikut.
+- **Pemeliharaan dibaca lewat `Maintenance.objects`** (manager-nya membuang yang
+  di-soft-delete) dengan rentang `date__gte/__lt` tahun lokal, bukan
+  `date__year` — 1 Jan 00.30 WITA adalah 31 Des UTC. Pemeliharaan yang masih
+  Open (belum TTD AM) tetap terhitung terlaksana, tapi ditandai
+  "belum TTD AM" di rincian. Satu query untuk semua perangkat — jumlah query
+  `hitung()` tidak tumbuh mengikuti jumlah perangkat (dijaga tes).
+- **Lokasi dicocokkan lewat `kunci_lokasi()`** (huruf besar, spasi dirapatkan):
+  `Device.lokasi` teks bebas, sedangkan ULTG & `SiteLocation` memakai
+  `SiteLocation.nama`. GI yang tidak ada di ULTG mana pun masuk "(Tanpa ULTG)".
+- **LM 2 tidak punya daftar GI sendiri**: GI target = GI yang punya rectifier
+  48 V di Peralatan; `MonitoringBaterai` (satu baris per `SiteLocation`) hanya
+  mencatat statusnya. GI tanpa baris = belum terpasang. "Terpasang" wajib
+  bertanggal (tanpa tanggal GI itu tidak masuk tahun mana pun), "Tidak
+  ditargetkan" wajib beralasan. Pemasangan sebelum tahun yang dilihat terhitung
+  sejak Januari di grafik kumulatif. Kolom "DC-MON di Peralatan" hanya petunjuk
+  (perangkat berjenis DC-MON di GI itu), tidak ikut menghitung.
+- **Ubah status = `require_can_edit`** (`/telekomunikasi/baterai/<hid>/ubah/`,
+  hashid `SiteLocation`), tercatat di `auditlog` hanya bila ada yang berubah;
+  tombolnya hanya digambar untuk yang boleh, jadi Management melihat semua tab
+  tanpa tautan ubah. Isiannya juga bisa disunting dari Admin → Lead Measure.
 
 ## Tanda Tangan Digital & PDF — LM SCADA dan P2P (`devices/ttd.py`, `fasop/pdf.py`)
 
