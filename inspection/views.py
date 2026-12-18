@@ -1699,6 +1699,57 @@ def pengujian_telecom_delete(request, pk):
 
 KESIAPAN_MANUAL_SEKSI = ('master_station', 'telekomunikasi', 'catu_daya')
 
+# Tombol "Muat Data" tiap tabel: endpoint + jenis perangkat yang dimuatnya.
+# Satu sumber untuk view-nya dan teks penjelas tombolnya, supaya keduanya
+# tidak bisa berbeda.
+KESIAPAN_MUAT = {
+    'master_station':  ('kesiapan_muat_master_station',
+                        ['Master Station', 'VM SCADA', 'Workstation SCADA']),
+    'telekomunikasi':  ('kesiapan_muat_telekomunikasi', ['VoIP']),
+    'catu_daya':       ('kesiapan_muat_catu_daya', ['GENSET', 'UPS']),
+    'proteksi_sistem': ('kesiapan_muat_dfr', ['DFR']),
+}
+
+# Hasil tombol per tabel, dibaca sekali oleh kesiapan_detail.
+KUNCI_HASIL_SEKSI = 'kesiapan_hasil_seksi'
+
+
+def _aksi_seksi(report, seksi):
+    """Tombol isi-otomatis milik satu tabel, atau None.
+
+    Digambar di kepala tabelnya sendiri (bukan dikumpulkan di kepala
+    laporan), dan endpoint-nya hanya menyentuh seksi itu.
+    """
+    if seksi == 'remote_station':
+        return {
+            'url': reverse('kesiapan_snapshot_rtu', kwargs={'pk': report.pk}),
+            'label': 'Snapshot RTU', 'ikon': 'bi-hdd-network', 'warna': '#059669',
+            'keterangan': 'Ambil status UP/DOWN terkini semua RTU aktif dari Device Monitor.',
+        }
+    if seksi in KESIAPAN_MUAT:
+        url_name, jenis = KESIAPAN_MUAT[seksi]
+        return {
+            'url': reverse(url_name, kwargs={'pk': report.pk}),
+            'label': 'Muat Data', 'ikon': 'bi-download', 'warna': '#1d4ed8',
+            'keterangan': f'Muat {", ".join(jenis)} yang beroperasi dari inventori Peralatan.',
+        }
+    return None
+
+
+def _ke_tabel(request, report, seksi, level, teks):
+    """Kembali ke tabel yang tombolnya ditekan, dengan hasilnya di tabel itu.
+
+    Sengaja tidak lewat ``messages``: base.html menggambar semua pesan di
+    puncak halaman, jauh dari tabel ke-4 atau ke-5 yang tombolnya baru
+    ditekan — dan halaman kembali ke tabel itu, bukan ke puncak.
+    """
+    request.session[KUNCI_HASIL_SEKSI] = {
+        'laporan': report.pk, 'seksi': seksi, 'level': level, 'teks': teks,
+    }
+    return redirect(
+        reverse('kesiapan_detail', kwargs={'pk': report.pk}) + f'#seksi-{seksi}'
+    )
+
 
 def _kesiapan_editor(user):
     if not user or not user.is_authenticated:
@@ -1891,9 +1942,16 @@ def kesiapan_detail(request, pk):
     total, total_gangguan = report.ringkasan()
     public_url = (request.scheme + '://' + request.get_host()
                   + reverse('kesiapan_publik', kwargs={'token': report.public_token}))
+    hasil = request.session.pop(KUNCI_HASIL_SEKSI, None)
+    if not hasil or hasil.get('laporan') != report.pk:
+        hasil = None
+    sections = _kesiapan_sections(report)
+    for s in sections:
+        s['aksi'] = _aksi_seksi(report, s['key'])
+        s['hasil'] = hasil if hasil and hasil.get('seksi') == s['key'] else None
     return render(request, 'inspection/kesiapan_detail.html', {
         'report':          report,
-        'sections':        _kesiapan_sections(report),
+        'sections':        sections,
         'total':           total,
         'total_gangguan':  total_gangguan,
         'can_edit':        _kesiapan_editor(request.user) and not report.is_selesai,
@@ -1953,12 +2011,10 @@ def kesiapan_snapshot_rtu(request, pk):
                 status=status, urutan=rtu.urutan, source_rtu=rtu,
             )
             baru += 1
-    from django.contrib import messages
-    messages.success(
-        request,
-        f'Snapshot Remote Station selesai — {len(rtus)} RTU diproses ({baru} baru).'
+    return _ke_tabel(
+        request, report, 'remote_station', 'success',
+        f'Snapshot Remote Station selesai — {len(rtus)} RTU diproses ({baru} baru).',
     )
-    return redirect('kesiapan_detail', pk=report.pk)
 
 
 @login_required
@@ -1973,13 +2029,14 @@ def kesiapan_muat_dfr(request, pk):
         _m.error(request, 'Laporan sudah Selesai dan tidak dapat diubah.')
         return redirect('kesiapan_detail', pk=report.pk)
 
-    dibuat = _muat_perangkat_kesiapan(report, 'proteksi_sistem', ['DFR'])
-    from django.contrib import messages
+    dibuat = _muat_perangkat_kesiapan(
+        report, 'proteksi_sistem', KESIAPAN_MUAT['proteksi_sistem'][1],
+    )
     if dibuat:
-        messages.success(request, f'{dibuat} DFR dimuat dari inventori ke Proteksi Sistem.')
-    else:
-        messages.info(request, 'Semua DFR sudah terpasang di laporan ini.')
-    return redirect('kesiapan_detail', pk=report.pk)
+        return _ke_tabel(request, report, 'proteksi_sistem', 'success',
+                         f'{dibuat} DFR dimuat dari inventori ke Proteksi Sistem.')
+    return _ke_tabel(request, report, 'proteksi_sistem', 'info',
+                     'Semua DFR sudah terpasang di laporan ini.')
 
 
 @login_required
@@ -1994,15 +2051,13 @@ def kesiapan_muat_master_station(request, pk):
         return redirect('kesiapan_detail', pk=report.pk)
 
     dibuat = _muat_perangkat_kesiapan(
-        report, 'master_station',
-        ['Master Station', 'VM SCADA', 'Workstation SCADA'], include_vm=True,
+        report, 'master_station', KESIAPAN_MUAT['master_station'][1], include_vm=True,
     )
-    from django.contrib import messages
     if dibuat:
-        messages.success(request, f'{dibuat} Master Station dimuat dari inventori.')
-    else:
-        messages.info(request, 'Semua Master Station sudah terpasang di laporan ini.')
-    return redirect('kesiapan_detail', pk=report.pk)
+        return _ke_tabel(request, report, 'master_station', 'success',
+                         f'{dibuat} Master Station dimuat dari inventori.')
+    return _ke_tabel(request, report, 'master_station', 'info',
+                     'Semua Master Station sudah terpasang di laporan ini.')
 
 
 @login_required
@@ -2016,13 +2071,14 @@ def kesiapan_muat_telekomunikasi(request, pk):
         _m.error(request, 'Laporan sudah Selesai dan tidak dapat diubah.')
         return redirect('kesiapan_detail', pk=report.pk)
 
-    dibuat = _muat_perangkat_kesiapan(report, 'telekomunikasi', ['VoIP'])
-    from django.contrib import messages
+    dibuat = _muat_perangkat_kesiapan(
+        report, 'telekomunikasi', KESIAPAN_MUAT['telekomunikasi'][1],
+    )
     if dibuat:
-        messages.success(request, f'{dibuat} perangkat Telekomunikasi dimuat dari inventori.')
-    else:
-        messages.info(request, 'Semua perangkat Telekomunikasi sudah terpasang di laporan ini.')
-    return redirect('kesiapan_detail', pk=report.pk)
+        return _ke_tabel(request, report, 'telekomunikasi', 'success',
+                         f'{dibuat} perangkat Telekomunikasi dimuat dari inventori.')
+    return _ke_tabel(request, report, 'telekomunikasi', 'info',
+                     'Semua perangkat Telekomunikasi sudah terpasang di laporan ini.')
 
 
 @login_required
@@ -2036,13 +2092,14 @@ def kesiapan_muat_catu_daya(request, pk):
         _m.error(request, 'Laporan sudah Selesai dan tidak dapat diubah.')
         return redirect('kesiapan_detail', pk=report.pk)
 
-    dibuat = _muat_perangkat_kesiapan(report, 'catu_daya', ['GENSET', 'UPS'])
-    from django.contrib import messages
+    dibuat = _muat_perangkat_kesiapan(
+        report, 'catu_daya', KESIAPAN_MUAT['catu_daya'][1],
+    )
     if dibuat:
-        messages.success(request, f'{dibuat} perangkat Catu Daya dimuat dari inventori.')
-    else:
-        messages.info(request, 'Semua perangkat Catu Daya sudah terpasang di laporan ini.')
-    return redirect('kesiapan_detail', pk=report.pk)
+        return _ke_tabel(request, report, 'catu_daya', 'success',
+                         f'{dibuat} perangkat Catu Daya dimuat dari inventori.')
+    return _ke_tabel(request, report, 'catu_daya', 'info',
+                     'Semua perangkat Catu Daya sudah terpasang di laporan ini.')
 
 
 @login_required
