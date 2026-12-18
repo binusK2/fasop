@@ -48,36 +48,6 @@
                 </span>
                 {% endif %}
                 {% if can_edit %}
-                <form method="post" action="{% url 'kesiapan_snapshot_rtu' report.pk %}" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm" style="background:#059669;color:#fff;font-size:12px;">
-                        <i class="bi bi-hdd-network me-1"></i>Snapshot RTU
-                    </button>
-                </form>
-                <form method="post" action="{% url 'kesiapan_muat_master_station' report.pk %}" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm" style="background:#1d4ed8;color:#fff;font-size:12px;">
-                        <i class="bi bi-download me-1"></i>Muat Master Station
-                    </button>
-                </form>
-                <form method="post" action="{% url 'kesiapan_muat_telekomunikasi' report.pk %}" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm" style="background:#0891b2;color:#fff;font-size:12px;">
-                        <i class="bi bi-download me-1"></i>Muat Telekomunikasi
-                    </button>
-                </form>
-                <form method="post" action="{% url 'kesiapan_muat_catu_daya' report.pk %}" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm" style="background:#b45309;color:#fff;font-size:12px;">
-                        <i class="bi bi-download me-1"></i>Muat Catu Daya
-                    </button>
-                </form>
-                <form method="post" action="{% url 'kesiapan_muat_dfr' report.pk %}" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm" style="background:#7e22ce;color:#fff;font-size:12px;">
-                        <i class="bi bi-download me-1"></i>Muat DFR
-                    </button>
-                </form>
                 <form method="post" action="{% url 'kesiapan_selesai' report.pk %}" class="m-0"
                       onsubmit="return confirmSubmit(this, 'Tandai laporan ini Selesai? Laporan tidak bisa diedit lagi setelah ini.', {danger:false})">
                     {% csrf_token %}
@@ -99,15 +69,6 @@
         </div>
     </div>
 </div>
-
-{% if messages %}
-{% for msg in messages %}
-<div class="alert alert-{{ msg.tags|default:'info' }} alert-dismissible fade show" role="alert">
-    {{ msg }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-{% endfor %}
-{% endif %}
 
 {% if can_edit %}
 <div class="card mb-4">
@@ -230,19 +191,41 @@ function fallbackCopy(text) {
 {% endif %}
 
 {% for s in sections %}
-<div class="card mb-4">
-    <div class="card-header d-flex align-items-center gap-2" style="background:#f8fafc;">
+{% comment %}
+Tombol Snapshot / Muat Data ada di kepala tabelnya sendiri dan hanya mengisi
+tabel itu. Setelah ditekan, halaman kembali ke #seksi-<key> dan hasilnya
+(s.hasil) tampil di tabel ini, bukan di puncak halaman.
+{% endcomment %}
+<div class="card mb-4" id="seksi-{{ s.key }}" style="scroll-margin-top:72px;">
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap" style="background:#f8fafc;">
         <span style="font-size:12px;padding:3px 12px;border-radius:20px;font-weight:700;background:#0f172a;color:#f1f5f9;">
             {{ s.label }}
         </span>
         <span class="text-muted" style="font-size:12px;">{{ s.jumlah }} item</span>
-        {% if s.gangguan %}
-        <span class="ms-auto" style="font-size:11px;padding:2px 10px;border-radius:12px;background:#fef2f2;color:#991b1b;font-weight:600;">
-            <i class="bi bi-exclamation-triangle me-1"></i>{{ s.gangguan }} gangguan
-        </span>
-        {% endif %}
+        <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+            {% if s.gangguan %}
+            <span style="font-size:11px;padding:2px 10px;border-radius:12px;background:#fef2f2;color:#991b1b;font-weight:600;">
+                <i class="bi bi-exclamation-triangle me-1"></i>{{ s.gangguan }} gangguan
+            </span>
+            {% endif %}
+            {% if can_edit and s.aksi %}
+            <form method="post" action="{{ s.aksi.url }}" class="m-0" data-aksi-seksi="{{ s.key }}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm" title="{{ s.aksi.keterangan }}"
+                        style="background:{{ s.aksi.warna }};color:#fff;font-size:12px;">
+                    <i class="bi {{ s.aksi.ikon }} me-1"></i>{{ s.aksi.label }}
+                </button>
+            </form>
+            {% endif %}
+        </div>
     </div>
     <div class="card-body p-0">
+        {% if s.hasil %}
+        <div class="alert alert-{{ s.hasil.level }} alert-dismissible fade show m-2 mb-0" role="alert" style="font-size:13px;">
+            {{ s.hasil.teks }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endif %}
         {% if s.items %}
         <div class="table-responsive">
             <table class="table table-sm mb-0 align-middle" style="font-size:13px;">
@@ -332,6 +315,12 @@ function fallbackCopy(text) {
         <div class="text-center py-4 text-muted" style="font-size:13px;">
             <i class="bi bi-inbox" style="font-size:28px;color:#cbd5e1;display:block;margin-bottom:6px;"></i>
             Belum ada item di seksi ini.
+            {% if can_edit and s.aksi %}
+            <div class="mt-1" style="font-size:12px;">
+                Tekan <strong>{{ s.aksi.label }}</strong> di kepala tabel ini untuk mengisinya.
+                <span class="d-block">{{ s.aksi.keterangan }}</span>
+            </div>
+            {% endif %}
         </div>
         {% endif %}
     </div>
