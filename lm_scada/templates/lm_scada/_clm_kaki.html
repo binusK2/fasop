@@ -1,0 +1,14 @@
+{% comment %}
+Kaki tanda tangan formulir CORR LM (halaman lihat, PDF, editor): Pelaksana · Team Leader ·
+Mengetahui (Asisten Manager). Butuh: k. Nama & tanggal di tengah bawah ruang tanda tangan,
+"( Nama / dd-mm-yyyy )" — sama dengan kaki LM BASIC; tanggal hanya ada setelah ditandatangani digital.
+{% endcomment %}
+{% with kaki=k.kaki_ttd %}
+<table class="clm-ttd">
+  <tr>{% for t in kaki %}<th>{{ t.judul }}</th>{% endfor %}</tr>
+  <tr class="ruang">{% for t in kaki %}<td>{% include 'devices/_ttd_gambar.html' with s=t.s %}</td>{% endfor %}</tr>
+  <tr class="nama">{% for t in kaki %}
+    <td{% if not t.nama %} class="kosong"{% endif %}>( {{ t.nama|default:"Nama / Tanggal" }}{% if t.s.ada %} / {{ t.s.waktu|date:"d-m-Y" }}{% endif %} )</td>{% endfor %}
+  </tr>
+</table>
+{% endwith %}

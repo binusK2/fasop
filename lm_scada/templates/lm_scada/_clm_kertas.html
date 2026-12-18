@@ -4,7 +4,7 @@
     <tr><td class="lbl" style="width:17%;">Area</td><td class="isi" style="width:33%;">{{ k.area }}</td>
         <td class="lbl" style="width:17%;">Tanggal</td><td class="isi tengah">{{ k.tanggal|date:"d-M-Y" }}</td></tr>
     <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ k.nama_gi }}</td>
-        <td class="lbl">Pelaksana</td><td class="isi tengah">{{ k.pelaksana }}</td></tr>
+        <td class="lbl">Pelaksana</td><td class="isi tengah">{{ k.nama_pelaksana }}</td></tr>
     <tr><td class="lbl">Bay / Peralatan</td><td class="isi">{{ k.bay }}</td>
         <td class="lbl">RTU / Gateway SAS</td><td class="isi tengah">{{ k.rtu }}</td></tr>
     <tr><td class="lbl">Nama Sinyal / Point</td><td class="isi">{{ k.nama_sinyal }}</td>
@@ -43,22 +43,4 @@
 
   <div class="clm-bagian mt-2">F.&nbsp; TEMUAN &amp; TINDAK LANJUT</div>
   <div class="clm-temuan">{{ k.temuan }}</div>
-  {% with se=k.slot_engineer sa=k.slot_am %}
-  <table class="clm-ttd">
-    <tr>
-      <th>Pelaksana</th><th>Team Leader</th>
-      <th>Engineer UP2B Sistem Makassar</th><th>Mengetahui</th>
-    </tr>
-    <tr class="ruang">
-      <td></td><td></td>
-      <td>{% include 'devices/_ttd_gambar.html' with s=se %}</td>
-      <td>{% include 'devices/_ttd_gambar.html' with s=sa %}</td>
-    </tr>
-    <tr class="nama">
-      <td>Nama / Tanggal : {{ k.pelaksana }}</td>
-      <td>Nama / Tanggal : {{ k.team_leader }}</td>
-      <td>Nama / Tanggal : {% if se.ada %}{{ se.nama }} / {{ se.waktu|date:"d-m-Y" }}{% endif %}</td>
-      <td>Nama / Tanggal : {% if sa.ada %}{{ sa.nama }} / {{ sa.waktu|date:"d-m-Y" }}{% else %}{{ k.mengetahui }}{% endif %}</td>
-    </tr>
-  </table>
-  {% endwith %}
+  {% include 'lm_scada/_clm_kaki.html' %}

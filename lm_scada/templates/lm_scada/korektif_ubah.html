@@ -17,7 +17,6 @@
   table.clm-form tr.redam input, table.clm-form tr.redam button { color: #a3abb3; }
   .clm-temuan-isi { display: block; width: 100%; min-height: 80px; border: 1px solid #9aa5b1; padding: 6px 8px;
        font: inherit; font-size: 12.5px; resize: vertical; outline: none; }
-  .clm-ttd .nama input { border: 0; border-bottom: 1px dotted #9aa5b1; background: transparent; font: inherit; width: 100%; outline: none; }
   .lm-bar { position: sticky; top: 0; z-index: 20; background: var(--bs-body-bg, #f5f7fb); padding: 8px 0; }
 </style>
 
@@ -42,7 +41,7 @@
         <td class="lbl" style="width:17%;">Tanggal</td>
         <td class="isi"><input type="date" data-f="tanggal" value="{{ k.tanggal|date:'Y-m-d' }}"></td></tr>
     <tr><td class="lbl">Gardu Induk</td><td class="isi">{{ k.nama_gi }}</td>
-        <td class="lbl">Pelaksana</td><td class="isi"><input type="text" data-f="pelaksana" maxlength="100" value="{{ k.pelaksana }}"></td></tr>
+        <td class="lbl">Pelaksana</td><td class="isi tengah">{{ k.nama_pelaksana }}</td></tr>
     <tr><td class="lbl">Bay / Peralatan</td>
         <td class="isi"><input type="text" data-f="bay" maxlength="100" list="lm-daftar-bay" value="{{ k.bay }}">
           <datalist id="lm-daftar-bay">{% for n in daftar_bay %}<option value="{{ n }}">{% endfor %}</datalist></td>
@@ -94,10 +93,11 @@
 
   <div class="clm-bagian mt-2">F.&nbsp; TEMUAN &amp; TINDAK LANJUT</div>
   <textarea class="clm-temuan-isi" data-f="temuan" maxlength="2000" placeholder="Temuan dan tindak lanjut">{{ k.temuan }}</textarea>
-  <div class="clm-ttd">
-    <div><div class="peran">Pelaksana</div><div class="nama">Nama / Tanggal : <span id="ttd-pelaksana">{{ k.pelaksana }}</span></div></div>
-    <div><div class="peran">Team Leader</div><div class="nama"><input type="text" data-f="team_leader" maxlength="100" value="{{ k.team_leader }}" placeholder="Nama / Tanggal"></div></div>
-    <div><div class="peran">Mengetahui</div><div class="nama"><input type="text" data-f="mengetahui" maxlength="100" value="{{ k.mengetahui }}" placeholder="Nama / Tanggal"></div></div>
+  {% include 'lm_scada/_clm_kaki.html' %}
+  <div class="small text-muted mt-1">
+    Pelaksana, Team Leader, dan Asisten Manager dipilih di
+    <a href="{% url 'lm_korektif_data' k.pk %}">Ubah Data</a> — masing-masing menandatangani sendiri
+    kotaknya dari halaman formulir setelah isian selesai.
   </div>
 </div>
 
@@ -170,7 +170,6 @@
   });
   kertas.addEventListener('input', function (e) {
     if (!e.target.matches('input, textarea, select')) return;
-    if (e.target.dataset.f === 'pelaksana') document.getElementById('ttd-pelaksana').textContent = e.target.value;
     tandaiKotor();
   });
   kertas.addEventListener('change', function (e) {
@@ -189,8 +188,8 @@
       if (isi.hasil || isi.status || isi.catatan) item[tr.dataset.kode] = isi;
     });
     var payload = {versi: versi, tetap: !selesai, data: {item: item}};
-    ['tanggal', 'pelaksana', 'bay', 'rtu', 'nama_sinyal', 'jenis_sinyal', 'asdu_ioa', 'protokol',
-     'temuan', 'team_leader', 'mengetahui'].forEach(function (f) { payload[f] = field(f).value; });
+    ['tanggal', 'bay', 'rtu', 'nama_sinyal', 'jenis_sinyal', 'asdu_ioa', 'protokol',
+     'temuan'].forEach(function (f) { payload[f] = field(f).value; });
     if (!payload.tanggal) payload.tanggal = null;
     return payload;
   }
