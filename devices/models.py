@@ -5,6 +5,8 @@ import time
 import os
 import re
 
+from . import status_operasi as status_operasi_def
+
 
 def slugify_simple(text):
     """Bersihkan teks jadi aman untuk nama file."""
@@ -51,15 +53,14 @@ class Device(models.Model):
     firmware_version = models.CharField(max_length=100, blank=True, null=True)
     ip_address = models.GenericIPAddressField(blank=True, null=True)
     lokasi = models.CharField(max_length=150)
-    STATUS_CHOICES = (
-        ('operasi', 'Operasi'),
-        ('tidak_operasi', 'Tidak Operasi'),
-    )
+    STATUS_CHOICES = status_operasi_def.CHOICES
     status_operasi = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
         default='operasi',
-        verbose_name='Status Operasi'
+        verbose_name='Status Operasi',
+        help_text='Operasi & Standby ON masuk pemeliharaan rutin dan inspeksi; '
+                  'Standby OFF & Tidak Operasi tidak.',
     )
     asset_id = models.CharField(
         max_length=30,
@@ -148,6 +149,23 @@ class Device(models.Model):
 
     def get_status_aset_display(self):
         return dict(self.ASET_CHOICES).get(str(self.status_aset), str(self.status_aset) or '—')
+
+    @property
+    def gaya_status(self):
+        return status_operasi_def.gaya(self.status_operasi)
+
+    @property
+    def sudah_dibongkar(self):
+        """Perangkatnya di gudang bongkar/dibuang, belum dipasang kembali."""
+        ada = getattr(self, 'ada_bongkaran', None)     # status_operasi.dengan_tanda_dibongkar()
+        if ada is None:
+            ada = self.item_bongkar.filter(tipe='perangkat').exclude(status='dipasang_kembali').exists()
+        return ada
+
+    @property
+    def masuk_har(self):
+        """Padanan satu-objek dari ``status_operasi.masuk_har()``."""
+        return self.status_operasi in status_operasi_def.MASUK_HAR and not self.sudah_dibongkar
 
     def save(self, *args, **kwargs):
         if self.asset_id is not None:

@@ -16,7 +16,7 @@ pertama nama perangkatnya, karena ``scheme_type`` di spesifikasi hampir semuanya
 
 Berbeda dengan LM Telekomunikasi, populasinya TIDAK dibatasi Gardu Induk: rele defense
 scheme juga terpasang di pembangkit (PLTU/PLTD/PLTA), dan sasarannya "peralatan yang
-beroperasi", bukan "di GI". Aturan aset tetap ``umum.aset_dihitung`` (operasi, aset UP2B).
+beroperasi", bukan "di GI". Aturan aset tetap ``umum.aset_dihitung`` (masuk HAR rutin, aset UP2B).
 
 LM 2 tidak punya sumber lain di FASOP, jadi kegiatannya diisi manual per kunjungan
 (``models.ScanKit``) dengan bentuk baris Excel monitoring: lokasi, jumlah unit, tanggal,

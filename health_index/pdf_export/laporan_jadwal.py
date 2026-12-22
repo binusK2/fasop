@@ -261,11 +261,9 @@ def generate_laporan_jadwal(jadwal_list, tahun=None):
 
             if belum_d > 0:
                 # Cari device yang belum
-                from devices.models import Device
+                from jadwal.views import _devices_jadwal   # lingkup yang sama dengan angka 'belum' di atas
                 from maintenance.models import Maintenance
-                devs = Device.objects.filter(
-                    lokasi__iexact=j.lokasi, is_deleted=False
-                ).order_by('nama')
+                devs = _devices_jadwal(j).select_related('jenis').order_by('nama')
                 belum_rows = []
                 for d in devs:
                     m = Maintenance.objects.filter(

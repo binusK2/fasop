@@ -65,8 +65,8 @@
 <div class="row g-4 mb-4">
 
     <!-- Total perangkat -->
-    <div class="col-6 col-md-4">
-        <div class="stat-card">
+    <div class="col-6 col-md-4 col-xl">
+        <div class="stat-card h-100">
             <div class="stat-icon" style="background:#eff6ff;color:#3b82f6;"><i class="bi bi-hdd-rack"></i></div>
             <div>
                 <div class="stat-value">{{ total_devices }}</div>
@@ -80,47 +80,25 @@
         </div>
     </div>
 
-    <!-- Operasi -->
-    <div class="col-6 col-md-4">
-        <div class="stat-card" style="border-left:3px solid #10b981;">
-            <div class="stat-icon" style="background:#f0fdf4;color:#10b981;"><i class="bi bi-check-circle-fill"></i></div>
+    <!-- Satu kartu per status (devices/status_operasi.py) -->
+    {% for s in status_perangkat %}
+    <div class="col-6 col-md-4 col-xl">
+        <div class="stat-card h-100" style="border-left:3px solid {{ s.warna }};">
+            <div class="stat-icon" style="background:{{ s.latar }};color:{{ s.warna }};"><i class="bi {{ s.ikon }}"></i></div>
             <div>
-                <div class="stat-value" style="color:#10b981;">{{ dev_operasi }}</div>
-                <div class="stat-label">Perangkat Operasi</div>
-                {% if total_devices %}
+                <div class="stat-value" style="color:{{ s.warna }};">{{ s.jumlah }}</div>
+                <div class="stat-label" title="{{ s.arti }}">{{ s.label }}</div>
+                {% if s.jumlah %}
                 <div class="stat-sub">
-                    <div class="stat-sub">
-                        <a href="{% url 'device_list' %}?status_operasi=operasi" style="font-size:11px;color:#10b981;font-weight:600;text-decoration:none;">
-                            <i class="bi bi-arrow-right me-1"></i>Lihat perangkat
-                        </a>
-                    </div>
-                    {% comment %} <div style="height:4px;background:#e2e8f0;border-radius:2px;overflow:hidden;margin-bottom:2px;width:80px;">
-                        <div style="height:100%;background:#10b981;border-radius:2px;width:{% widthratio dev_operasi total_devices 100 %}%;"></div>
-                    </div>
-                    <span style="font-size:11px;color:#10b981;font-weight:600;">{% widthratio dev_operasi total_devices 100 %}%</span> {% endcomment %}
-                </div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-
-    <!-- Tidak operasi -->
-    <div class="col-6 col-md-4">
-        <div class="stat-card" style="border-left:3px solid #ef4444;">
-            <div class="stat-icon" style="background:#fee2e2;color:#ef4444;"><i class="bi bi-x-circle-fill"></i></div>
-            <div>
-                <div class="stat-value" style="color:#ef4444;">{{ dev_tdk_operasi }}</div>
-                <div class="stat-label">Tidak Operasi</div>
-                {% if dev_tdk_operasi %}
-                <div class="stat-sub">
-                    <a href="{% url 'device_list' %}?status_operasi=tidak_operasi" style="font-size:11px;color:#ef4444;font-weight:600;text-decoration:none;">
-                        <i class="bi bi-arrow-right me-1"></i>Lihat perangkat
+                    <a href="{% url 'device_list' %}?_filter=1&amp;asset=UP2B&amp;status_operasi={{ s.kode }}" style="font-size:11px;color:{{ s.teks }};font-weight:600;text-decoration:none;">
+                        <i class="bi bi-arrow-right me-1"></i>Lihat
                     </a>
                 </div>
                 {% endif %}
             </div>
         </div>
     </div>
+    {% endfor %}
 
     <!-- Maintenance open -->
     {% comment %} <div class="col-6 col-md-3">
@@ -951,13 +929,10 @@
                     <div class="section-title mb-0" style="margin-bottom:0!important;">
                         <i class="bi bi-geo-alt-fill" style="color:#3b82f6;"></i> Distribusi Perangkat per Lokasi (Top 10)
                     </div>
-                    <div class="d-flex gap-3" style="font-size:11px;">
-                        <span style="display:flex;align-items:center;gap:5px;">
-                            <span style="width:10px;height:10px;border-radius:2px;background:#10b981;display:inline-block;"></span>Operasi
-                        </span>
-                        <span style="display:flex;align-items:center;gap:5px;">
-                            <span style="width:10px;height:10px;border-radius:2px;background:#ef4444;display:inline-block;"></span>Tidak Operasi
-                        </span>
+                    <div class="d-flex gap-3 flex-wrap" style="font-size:11px;">
+                        {% for s in status_perangkat %}<span style="display:flex;align-items:center;gap:5px;">
+                            <span style="width:10px;height:10px;border-radius:2px;background:{{ s.warna }};display:inline-block;"></span>{{ s.label }}
+                        </span>{% endfor %}
                     </div>
                 </div>
                 <canvas id="deviceLokasiBar" style="max-height:280px;"></canvas>
@@ -1186,29 +1161,21 @@ gSevData.forEach((d, i) => {
 });
 
 // ── Device per Lokasi (Horizontal Stacked Bar) ────────────────
+{% comment %}Label & warna status datang dari server, jangan disalin ke sini.{% endcomment %}
+const STATUS_ALAT = JSON.parse('{{ status_json|escapejs }}');
 const devLokData = JSON.parse('{{ device_by_lokasi_json|escapejs }}');
 new Chart(document.getElementById('deviceLokasiBar'), {
     type: 'bar',
     data: {
         labels: devLokData.map(d => d.lokasi),
-        datasets: [
-            {
-                label: 'Operasi',
-                data: devLokData.map(d => d.operasi),
-                backgroundColor: 'rgba(16,185,129,0.78)',
-                borderColor: '#10b981', borderWidth: 1,
-                borderRadius: { topLeft:0, topRight:4, bottomRight:4, bottomLeft:0 },
-                borderSkipped: false, stack: 'lokasi',
-            },
-            {
-                label: 'Tidak Operasi',
-                data: devLokData.map(d => d.tidak_operasi),
-                backgroundColor: 'rgba(239,68,68,0.65)',
-                borderColor: '#ef4444', borderWidth: 1,
-                borderRadius: { topLeft:0, topRight:4, bottomRight:4, bottomLeft:0 },
-                borderSkipped: false, stack: 'lokasi',
-            }
-        ]
+        datasets: STATUS_ALAT.map(s => ({
+            label: s.label,
+            data: devLokData.map(d => d[s.kode] || 0),
+            backgroundColor: s.warna + 'c7',
+            borderColor: s.warna, borderWidth: 1,
+            borderRadius: 3,
+            borderSkipped: false, stack: 'lokasi',
+        }))
     },
     options: {
         indexAxis: 'y',
@@ -1251,48 +1218,32 @@ let pieChart = null;
 
 function updatePie(jenis) {
     const d       = statusByType[jenis] || {};
-    const operasi = d.operasi       || 0;
-    const tidak   = d.tidak_operasi || 0;
-    const total   = operasi + tidak;
+    const nilai   = STATUS_ALAT.map(s => d[s.kode] || 0);
+    const total   = nilai.reduce((a, b) => a + b, 0);
 
     document.getElementById('pieCenterTotal').textContent = total;
 
-    const pctOp  = total > 0 ? Math.round(operasi / total * 100) : 0;
-    const pctTdk = total > 0 ? Math.round(tidak   / total * 100) : 0;
-
-    document.getElementById('pieLegend').innerHTML = `
-        <div style="display:flex;align-items:center;gap:12px;">
-            <div style="width:14px;height:14px;border-radius:4px;background:#10b981;flex-shrink:0;"></div>
+    document.getElementById('pieLegend').innerHTML = STATUS_ALAT.map((s, i) => `
+        <div style="display:flex;align-items:center;gap:12px;" title="${s.arti}">
+            <div style="width:14px;height:14px;border-radius:4px;background:${s.warna};flex-shrink:0;"></div>
             <div>
-                <div style="font-size:20px;font-weight:700;color:#0f172a;font-family:'JetBrains Mono',monospace;line-height:1.1;">${operasi}</div>
-                <div style="font-size:11px;color:#64748b;margin-top:2px;">Operasi &mdash; <strong>${pctOp}%</strong></div>
+                <div style="font-size:18px;font-weight:700;color:#0f172a;font-family:'JetBrains Mono',monospace;line-height:1.1;">${nilai[i]}</div>
+                <div style="font-size:11px;color:#64748b;margin-top:2px;">${s.label} &mdash; <strong>${total > 0 ? Math.round(nilai[i] / total * 100) : 0}%</strong></div>
             </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:12px;">
-            <div style="width:14px;height:14px;border-radius:4px;background:#ef4444;flex-shrink:0;"></div>
-            <div>
-                <div style="font-size:20px;font-weight:700;color:#0f172a;font-family:'JetBrains Mono',monospace;line-height:1.1;">${tidak}</div>
-                <div style="font-size:11px;color:#64748b;margin-top:2px;">Tidak Operasi &mdash; <strong>${pctTdk}%</strong></div>
-            </div>
-        </div>
-    `;
+        </div>`).join('');
 
     if (pieChart) {
-        pieChart.data.datasets[0].data = [operasi, tidak];
-        pieChart.data.datasets[0].backgroundColor = [
-            operasi > 0 ? '#10b981' : '#e2e8f0',
-            tidak   > 0 ? '#ef4444' : '#e2e8f0',
-        ];
+        pieChart.data.datasets[0].data = nilai;
         pieChart.update();
     } else {
         pieChart = new Chart(document.getElementById('statusPieChart'), {
             type: 'doughnut',
             data: {
-                labels: ['Operasi', 'Tidak Operasi'],
+                labels: STATUS_ALAT.map(s => s.label),
                 datasets: [{
-                    data: [operasi, tidak],
-                    backgroundColor: ['#10b981', '#ef4444'],
-                    borderColor: ['#fff', '#fff'],
+                    data: nilai,
+                    backgroundColor: STATUS_ALAT.map(s => s.warna),
+                    borderColor: '#fff',
                     borderWidth: 3,
                     hoverOffset: 8,
                 }]
@@ -1306,7 +1257,8 @@ function updatePie(jenis) {
                         backgroundColor: '#0f172a', padding: 10, cornerRadius: 8,
                         callbacks: {
                             label: ctx => {
-                                const pct = total > 0 ? Math.round(ctx.parsed / total * 100) : 0;
+                                const jml = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                const pct = jml > 0 ? Math.round(ctx.parsed / jml * 100) : 0;
                                 return `  ${ctx.parsed} perangkat (${pct}%)`;
                             }
                         }

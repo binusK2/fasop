@@ -542,6 +542,9 @@ Izin data: **`aset`**.
 ```
 
 - `asset_id` adalah nomor aset (isian FASOP), **bukan** `id`. Bisa kosong.
+- `status_operasi`: `operasi` | `standby_on` (menyala, fungsinya belum digunakan) |
+  `standby_off` (terpasang, dimatikan, alatnya masih baik) | `tidak_operasi` (rusak,
+  belum dibongkar). Hanya `operasi` dan `standby_on` yang masuk pemeliharaan rutin.
 - `status_aset`: hanya `UP2B` yang dihitung sebagai jumlah aset di FASOP.
 - `branch`/`ultg` diambil dari master lokasi. Lokasi yang tidak punya master
   (lihat `lokasi_tanpa_master` di bagian 14) bernilai `null`/`[]`.

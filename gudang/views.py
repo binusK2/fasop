@@ -456,8 +456,10 @@ def bongkar_list(request):
 @login_required
 def bongkar_pasang_kembali(request, pk):
     """Pasang kembali item bongkar — update device + ItemBongkar status."""
+    import copy
+    from devices.device_audit import log_edit
     from devices.models import ItemBongkar, DeviceEvent
-    from devices.models import Branch
+    from devices.status_operasi import OPERASI, tutup_bongkaran
     item = get_object_or_404(ItemBongkar, pk=pk, status='di_gudang')
 
     if request.method == 'POST':
@@ -468,10 +470,14 @@ def bongkar_pasang_kembali(request, pk):
         catatan     = request.POST.get('catatan', '').strip()
 
         device = item.device_asal
+        sebelum = copy.copy(device)
 
         # Update device
-        update_fields = ['status_operasi']
-        device.status_operasi = 'operasi'
+        update_fields = []
+        if item.tipe == 'perangkat':
+            # Komponen yang dipasang kembali tidak mengubah status perangkat induknya.
+            device.status_operasi = OPERASI
+            update_fields.append('status_operasi')
         if lokasi_baru:
             device.lokasi = lokasi_baru
             update_fields.append('lokasi')
@@ -481,7 +487,9 @@ def bongkar_pasang_kembali(request, pk):
         if ip_baru is not None:
             device.ip_address = ip_baru or None
             update_fields.append('ip_address')
-        device.save(update_fields=update_fields)
+        if update_fields:
+            device.save(update_fields=update_fields)
+            log_edit(sebelum, device, request.user)
 
         # Buat DeviceEvent pemasangan kembali
         event = DeviceEvent.objects.create(
@@ -499,6 +507,8 @@ def bongkar_pasang_kembali(request, pk):
         item.status      = 'dipasang_kembali'
         item.event_pasang = event
         item.save(update_fields=['status', 'event_pasang'])
+        if item.tipe == 'perangkat':
+            tutup_bongkaran(device, event)
 
         # Update komponen terkait jika ada
         if item.komponen_terkait:

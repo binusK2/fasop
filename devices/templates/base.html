@@ -1316,12 +1316,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             let html = '';
             results.forEach(d => {
-                const statusDot = d.status_operasi === 'operasi'
-                    ? '<span style="width:7px;height:7px;border-radius:50%;background:#10b981;flex-shrink:0;display:inline-block;"></span>'
-                    : '<span style="width:7px;height:7px;border-radius:50%;background:#ef4444;flex-shrink:0;display:inline-block;"></span>';
-                const statusLabel = d.status_operasi === 'operasi'
-                    ? '<span style="font-size:10.5px;font-weight:700;color:#065f46;">Operasi</span>'
-                    : '<span style="font-size:10.5px;font-weight:700;color:#991b1b;">Tidak Operasi</span>';
+                const statusDot = `<span style="width:7px;height:7px;border-radius:50%;background:${escHtml(d.status_warna)};flex-shrink:0;display:inline-block;"></span>`;
+                const statusLabel = `<span style="font-size:10.5px;font-weight:700;color:${escHtml(d.status_teks)};">${escHtml(d.status_label)}</span>`;
                 const fotoEl = d.foto_url
                     ? `<img src="${escHtml(d.foto_url)}" style="width:36px;height:36px;object-fit:cover;border-radius:7px;border:1px solid #e2e8f0;flex-shrink:0;">`
                     : `<div style="width:36px;height:36px;border-radius:7px;background:#f1f5f9;border:1px dashed #cbd5e1;flex-shrink:0;display:flex;align-items:center;justify-content:center;"><i class="bi bi-camera" style="color:#cbd5e1;font-size:12px;"></i></div>`;

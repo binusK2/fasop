@@ -2,6 +2,8 @@
 Kaki formulir LM BASIC: keterangan + tanda tangan, sama dengan draft kertas — Mengetahui
 (Assistant Manager) di kiri, tabel PELAKSANA 1–5 di kanan. Tiap pelaksana yang dipilih
 menandatangani barisnya sendiri. Butuh: lm, keterangan.
+Keterangan sengaja di luar .lm-kaki-ttd: WeasyPrint salah menangani grid-column 1 / -1 dan
+menumpuk ketiga bagian ini di satu kolom sempit.
 {% endcomment %}
 <div class="lm-kaki">
   <div class="catatan-kaki">
@@ -9,6 +11,7 @@ menandatangani barisnya sendiri. Butuh: lm, keterangan.
     {% for k in keterangan %}<div>{{ k }}</div>{% endfor %}
     <div>* Bila ada "Tidak", telusuri dengan formulir Corrective LM.</div>
   </div>
+  <div class="lm-kaki-ttd">
   {% with s=lm.slot_am %}
   <div class="lm-ttd-blok">
     <div>Mengetahui,</div>
@@ -17,6 +20,7 @@ menandatangani barisnya sendiri. Butuh: lm, keterangan.
     <div class="nama {% if not lm.nama_mengetahui %}kosong{% endif %}">( {{ lm.nama_mengetahui|default:"Nama / Tanggal" }}{% if s.ada %} / {{ s.waktu|date:"d-m-Y" }}{% endif %} )</div>
   </div>
   {% endwith %}
+  <div class="lm-pelaksana-blok">
   <table class="lm-pelaksana">
     <tr><th colspan="3">PELAKSANA</th></tr>
     {% for p in lm.baris_pelaksana %}
@@ -27,4 +31,6 @@ menandatangani barisnya sendiri. Butuh: lm, keterangan.
     </tr>
     {% endfor %}
   </table>
+  </div>
+  </div>
 </div>

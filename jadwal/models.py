@@ -84,16 +84,18 @@ class JadwalKunjungan(models.Model):
 
     def get_progress(self):
         """
-        Hitung progres: berapa device di lokasi ini yang sudah punya
+        Hitung progres: berapa device di lokasi ini yang masuk HAR rutin
+        (status_operasi.masuk_har) dan sudah punya
         maintenance (type=Preventive) di bulan & tahun rencana ini.
         Kembalikan dict: {total, selesai, pct, status_auto}
         """
         from devices.models import Device
+        from devices.status_operasi import masuk_har
         from maintenance.models import Maintenance
 
-        devices = Device.objects.filter(
+        devices = masuk_har(Device.objects.filter(
             lokasi__iexact=self.lokasi, is_deleted=False, host__isnull=True,
-        ).exclude(jenis__name__in=JADWAL_EXCLUDED_JENIS)
+        ).exclude(jenis__name__in=JADWAL_EXCLUDED_JENIS))
         total = devices.count()
         if total == 0:
             return {'total': 0, 'selesai': 0, 'pct': 0, 'status_auto': 'planned'}

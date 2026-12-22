@@ -39,11 +39,7 @@
                         {% else %}background:#fdf4ff;color:#7e22ce;{% endif %}">
                         {{ item.device.jenis.name }}
                     </span>
-                    <span style="font-size:10px;padding:2px 8px;border-radius:20px;
-                        {% if item.device.status_operasi == 'operasi' %}background:#f0fdf4;color:#166534;
-                        {% else %}background:#fef2f2;color:#991b1b;{% endif %}font-weight:600;">
-                        {{ item.device.status_operasi|default:"—" }}
-                    </span>
+                    {% include 'devices/_status_operasi.html' with d=item.device %}
                 </div>
                 <!-- Nama device + foto sejajar -->
                 <div class="d-flex align-items-start gap-2 mb-2">

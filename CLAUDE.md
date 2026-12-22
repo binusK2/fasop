@@ -216,6 +216,44 @@ pemicunya. `test_halaman_menu_tanpa_aksi_tulis` membuka setiap menu sidebar
 Management dan gagal kalau ada form POST atau tautan ke halaman ubah yang
 tersisa; `test_semua_tautan_sidebar_terbuka` menuntut setiap menu 200.
 
+### Status Operasi Peralatan (`devices/status_operasi.py`)
+
+Empat status di `Device.status_operasi` (ditetapkan pengguna, Des 2026), didefinisikan
+**sekali** di `devices/status_operasi.py`: label, arti, warna, dan aturan HAR-nya.
+
+| Kode | Label | Di lapangan | HAR rutin & inspeksi | Health Index |
+|---|---|---|---|---|
+| `operasi` | Operasi | menyala dan digunakan | ya | dinilai |
+| `standby_on` | Standby ON | menyala, fungsinya belum digunakan | ya | dinilai, tanpa potongan |
+| `standby_off` | Standby OFF | terpasang, dimatikan, alatnya masih baik | tidak | **tidak ikut rata-rata/rekap** |
+| `tidak_operasi` | Tidak Operasi (Rusak) | rusak, belum dibongkar | tidak | dipotong |
+
+- **Populasi pemeliharaan wajib lewat `masuk_har(qs)`**, bukan
+  `status_operasi='operasi'`. Pemakainya: jadwal kunjungan (daftar, detail, prioritas,
+  dashboard, rekap PDF), inspeksi (`inspection.laporan.perangkat_operasi`), Lead
+  Measure (`lead_measure.umum.aset_dihitung`), coverage, dan PM per branch. Rekap HI
+  memakai `ikut_rata_hi(qs)`. Dijaga `devices/tests_status_operasi.py`.
+- **"Dibongkar" bukan status kelima.** Ia dikenali dari `ItemBongkar` tipe `perangkat`
+  yang belum `dipasang_kembali`, tampil sebagai lencana ungu, dan mengeluarkan
+  perangkat dari HAR apa pun statusnya. Daftar panjang memakai
+  `dengan_tanda_dibongkar(qs)`; tanpa itu `Device.sudah_dibongkar` satu query per baris.
+- **Pembongkaran/penggantian perangkat mengubah status menurut alasannya**
+  (`status_setelah_dibongkar()`): rusak/kinerja → `tidak_operasi`, selain itu →
+  `standby_off`. Dipasang kembali → `operasi`, dan semua item bongkar perangkatnya
+  ditutup (`tutup_bongkaran()`). Bongkar/pasang KOMPONEN tidak menyentuh status.
+  Menghapus kejadian pembongkaran dari riwayat **tidak** menghapus item bongkarnya;
+  tutup dari Gudang → Peralatan Bongkar.
+- Form pemeliharaan hanya **memperingatkan** untuk perangkat di luar HAR, tidak
+  mengunci. Rekap Berita Acara asesmen: "tidak normal" = hanya `tidak_operasi`.
+- **Lencana status selalu `devices/_status_operasi.html`**, grafik memakai
+  `daftar_status()` lewat `status_json`. Pola lama `== 'operasi'` / else merah membuat
+  Standby tampil "Tidak Operasi" (dijaga tes).
+- API tulis (`/api/v1/devices/`) tanpa `status_operasi` atau dengan nilai tak dikenal
+  **mempertahankan** status perangkat yang sudah ada; dulu diam-diam jadi Operasi.
+- Data lama: `tidak_operasi` sebelum Des 2026 juga berisi alat yang sekadar dimatikan.
+  `python manage.py usulan_status_operasi` menulis Excel usulan dari kolom keterangan
+  untuk diputuskan Teknisi; ia tidak mengubah data.
+
 ### Maintenance Signature Workflow
 
 `Maintenance` objects follow a status machine: **Draft → Diminta TTD → TTD Teknisi → Selesai (AM Approved)**. Digital signatures (PNG, stored in `UserProfile`) are embedded into PDF exports via ReportLab/WeasyPrint (`maintenance/pdf_weasy.py`).
@@ -245,6 +283,7 @@ tersisa; `test_semua_tautan_sidebar_terbuka` menuntut setiap menu 200.
 | `collect_rtu` | device_mon | Cron, every minute — RTU UP/DOWN from MSSQL `RTU_ALL_STATE` → `RTU`/`RTULog`; supports `--dry-run` |
 | `generate_rename_plan` | devices | One-off — builds a device-rename plan for review before applying |
 | `apply_rename_plan` | devices | One-off — applies a previously generated rename plan |
+| `usulan_status_operasi` | devices | Read-only — Excel usulan status baru untuk peralatan berstatus Tidak Operasi; `--keluar <path>` |
 | `audit_device_names` | devices | One-off — reports naming inconsistencies across `Device` |
 | `fix_notif_urls` | notifikasi | One-off — repairs malformed notification links |
 | `cek_ezviz` | streaming | Diagnosa read-only — kredensial, region yang benar-benar dipakai (areaDomain), daftar kamera cloud, dan apakah alamat ezopen tiap kamera DITERIMA server. Jalankan ini sebelum menebak kenapa kamera tidak tampil; `--serial`, `--channel`, `--cloud` |
@@ -2872,6 +2911,11 @@ LM, A4 portrait), PDF P2P semua lembarnya (A4 landscape).
   dengan `!important`. WeasyPrint tidak mendukung `writing-mode` vertikal —
   kolom nama GI P2P di PDF dibuat horizontal; tanpa itu `rotate(180deg)`
   mencetaknya terbalik.
+- **Kaki TTD di PDF LM SCADA ditata sebagai tabel, bukan grid/flex.** WeasyPrint 70
+  salah menangani `grid-column: 1 / -1` (Keterangan, Mengetahui, dan PELAKSANA
+  pernah bertumpuk di satu kolom sempit) dan tidak mencetak gambar TTD di dalam
+  `.ttd-ruang` yang flex di sel tabel. Di browser keduanya terlihat benar, jadi
+  periksa dengan WeasyPrint sungguhan (dijaga `test_kaki_pdf_tidak_bertumpuk`).
 - Tes memalsukan modul `weasyprint` (`tests_ttd.WeasyPalsu`) dan memeriksa HTML
   yang dikirim ke sana; PDF sungguhan hanya bisa dicek di server Linux.
 

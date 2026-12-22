@@ -29,6 +29,8 @@ from datetime import datetime
 from django.db.models import Q
 from django.utils import timezone
 
+from devices.status_operasi import masuk_har
+
 from devices.models import ULTG, Device
 from maintenance.models import FormOffline, Maintenance
 
@@ -55,8 +57,8 @@ def adalah_gi(lokasi):
 
 
 def aset_dihitung(qs):
-    """Aturan jumlah aset FASOP: belum dihapus, sedang operasi, aset UP2B."""
-    return qs.filter(is_deleted=False, status_operasi='operasi', status_aset='UP2B')
+    """Aset yang masuk HAR rutin (Operasi & Standby ON, tidak dibongkar), belum dihapus, milik UP2B."""
+    return masuk_har(qs).filter(is_deleted=False, status_aset='UP2B')
 
 
 def perangkat_jenis(jenis, hanya_gi=False):

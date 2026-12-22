@@ -8,6 +8,7 @@ from django.db import IntegrityError
 
 from devices.models import Device, DeviceType
 from devices.device_audit import log_create, log_edit
+from devices.status_operasi import OPERASI, baca_status
 from .auth import require_api_key, require_kunci_baca
 
 
@@ -26,9 +27,9 @@ def _resolve_fields(data):
     ip_address    = data.get('ip_address',    '').strip() or None
     serial_number = data.get('serial_number', '').strip() or None
 
-    status_operasi = data.get('status_operasi', 'operasi').strip().lower()
-    if status_operasi not in ('operasi', 'tidak_operasi'):
-        status_operasi = 'operasi'
+    # None = tidak dikirim / tidak dikenal: baris baru jadi Operasi, baris lama
+    # mempertahankan statusnya (jangan diam-diam mengembalikan Standby ke Operasi).
+    status_operasi = baca_status(data.get('status_operasi'))
 
     tahun_operasi = data.get('tahun_operasi', None)
     if tahun_operasi is not None:
@@ -111,7 +112,8 @@ def _upsert_device(request):
         existing.firmware_version = fields['firmware_version']
         existing.ip_address       = fields['ip_address']
         existing.lokasi           = fields['lokasi']
-        existing.status_operasi   = fields['status_operasi']
+        if fields['status_operasi']:
+            existing.status_operasi = fields['status_operasi']
         existing.keterangan       = fields['keterangan']
         if fields['tahun_operasi']:
             existing.tahun_operasi = fields['tahun_operasi']
@@ -148,7 +150,7 @@ def _upsert_device(request):
             firmware_version = fields['firmware_version'],
             ip_address       = fields['ip_address'],
             lokasi           = fields['lokasi'],
-            status_operasi   = fields['status_operasi'],
+            status_operasi   = fields['status_operasi'] or OPERASI,
             keterangan       = fields['keterangan'],
             tahun_operasi    = fields['tahun_operasi'],
             public_token     = secrets.token_urlsafe(16),

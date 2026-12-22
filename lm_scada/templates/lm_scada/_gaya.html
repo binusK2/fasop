@@ -63,8 +63,9 @@ garis, dan pewarnaan bersyarat yang sama dengan draft Excel baku
   .lm-v-NA { background: #e5e7eb !important; color: #4b5563; }
 
   /* Kaki: keterangan + tanda tangan */
-  .lm-kaki { display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px; margin-top: 14px; font-size: 12px; }
-  .lm-kaki .catatan-kaki { grid-column: 1 / -1; font-size: 11.5px; color: #374151; }
+  .lm-kaki { margin-top: 14px; font-size: 12px; }
+  .lm-kaki-ttd { display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px; margin-top: 24px; }
+  .lm-kaki .catatan-kaki { font-size: 11.5px; color: #374151; }
   .lm-kaki .catatan-kaki b { color: #1f2937; }
   .lm-ttd-blok { display: flex; flex-direction: column; text-align: center; }
   .lm-ttd-blok .nama { margin-top: auto; }
@@ -119,7 +120,7 @@ garis, dan pewarnaan bersyarat yang sama dengan draft Excel baku
   table.clm-ttd tr.nama td { padding: 4px 6px; font-size: 11.5px; font-weight: 600; text-align: center; }
   table.clm-ttd tr.nama td.kosong { color: #6b7280; font-weight: 400; }
   @media (max-width: 767px) {
-    .lm-kaki { grid-template-columns: 1fr; }
+    .lm-kaki-ttd { grid-template-columns: 1fr; }
     .lm-judul { font-size: 16px; }
   }
 </style>

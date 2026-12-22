@@ -74,8 +74,9 @@
                 <label class="form-label mb-1" style="font-size:12px;">Status Operasi</label>
                 <select name="status_operasi" class="form-select form-select-sm">
                     <option value="">Semua Status</option>
-                    <option value="operasi"       {% if selected_status == 'operasi' %}selected{% endif %}>Operasi</option>
-                    <option value="tidak_operasi" {% if selected_status == 'tidak_operasi' %}selected{% endif %}>Tidak Operasi</option>
+                    {% for val, lbl in status_choices %}
+                    <option value="{{ val }}" {% if val == selected_status %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
                 </select>
             </div>
             <div class="col-md-2">
@@ -192,19 +193,7 @@
                     <td class="mono">{{ d.ip_address|default:"—" }}</td>
                     <td style="font-size:12.5px;color:#64748b;">{{ d.lokasi|default:"—" }}</td>
                     <td>
-                        {% if d.status_operasi == 'operasi' %}
-                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;
-                                     color:#065f46;background:#dcfce7;padding:3px 10px;border-radius:20px;border:1px solid #a7f3d0;white-space:nowrap;">
-                            <span style="width:7px;height:7px;border-radius:50%;background:#10b981;flex-shrink:0;"></span>
-                            Operasi
-                        </span>
-                        {% else %}
-                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;
-                                     color:#991b1b;background:#fee2e2;padding:3px 10px;border-radius:20px;border:1px solid #fca5a5;white-space:nowrap;">
-                            <span style="width:7px;height:7px;border-radius:50%;background:#ef4444;flex-shrink:0;"></span>
-                            Tidak Operasi
-                        </span>
-                        {% endif %}
+                        {% include 'devices/_status_operasi.html' with d=d gudang=1 %}
                     </td>
                     <td>
                         {% if d.asset_id %}
