@@ -16,6 +16,9 @@ TRACKED_FIELDS = [
     ('status_operasi',   'Status Operasi'),
     ('status_aset',      'Status Aset'),
     ('asset_id',         'Asset ID'),
+    ('asset_id_ket',     'Keterangan Asset ID'),
+    ('asset_id_2',       'Asset ID 2'),
+    ('asset_id_2_ket',   'Keterangan Asset ID 2'),
     ('tahun_operasi',    'Tahun Operasi'),
     ('keterangan',       'Keterangan'),
 ]

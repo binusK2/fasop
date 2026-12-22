@@ -118,7 +118,8 @@ def device_list(request):
         devices = devices.filter(
             Q(nama__icontains=search) |
             Q(ip_address__icontains=search) |
-            Q(asset_id__icontains=search)
+            Q(asset_id__icontains=search) |
+            Q(asset_id_2__icontains=search)
         )
 
     if lokasi:
@@ -2023,7 +2024,8 @@ def export_devices_excel(request):
     if jenis_id:
         devices = devices.filter(jenis_id=jenis_id)
     if search:
-        devices = devices.filter(Q(nama__icontains=search) | Q(ip_address__icontains=search) | Q(asset_id__icontains=search))
+        devices = devices.filter(Q(nama__icontains=search) | Q(ip_address__icontains=search) | Q(asset_id__icontains=search)
+                                 | Q(asset_id_2__icontains=search))
     if lokasi:
         devices = devices.filter(lokasi=lokasi)
 
@@ -2102,7 +2104,7 @@ def export_devices_excel(request):
     def _write_inventory_sheet(ws, title, device_list):
         """Isi satu worksheet dengan daftar perangkat (judul, header, data)."""
         # Judul
-        ws.merge_cells('A1:P1')
+        ws.merge_cells('A1:S1')
         title_cell = ws['A1']
         title_cell.value = title
         title_cell.font = Font(bold=True, size=13)
@@ -2110,7 +2112,7 @@ def export_devices_excel(request):
         title_cell.fill = PatternFill("solid", fgColor="EFF6FF")
         ws.row_dimensions[1].height = 28
 
-        ws.merge_cells('A2:P2')
+        ws.merge_cells('A2:S2')
         ws['A2'].value = f"Dicetak: {date.today().strftime('%d %B %Y')}"
         ws['A2'].alignment = Alignment(horizontal="center")
         ws['A2'].font = Font(size=10, italic=True, color="64748B")
@@ -2118,12 +2120,13 @@ def export_devices_excel(request):
 
         ws.row_dimensions[3].height = 6  # spacer
 
-        # Header — 16 columns
+        # Header — 19 columns
         headers = ['No', 'Nama', 'Jenis', 'Merk', 'Type/Model', 'Serial Number',
                    'IP Address', 'Lokasi', 'Firmware', 'Health Index', 'Kategori HI',
-                   'Asset ID', 'Status Aset', 'Terakhir Pemeliharaan', 'Terakhir Inspeksi',
+                   'Asset ID 1', 'Keterangan Asset ID 1', 'Asset ID 2', 'Keterangan Asset ID 2',
+                   'Status Aset', 'Terakhir Pemeliharaan', 'Terakhir Inspeksi',
                    'Status Operasi']
-        col_widths = [5, 25, 15, 15, 18, 20, 16, 20, 15, 13, 16, 14, 16, 22, 20, 22]
+        col_widths = [5, 25, 15, 15, 18, 20, 16, 20, 15, 13, 16, 14, 24, 14, 24, 16, 22, 20, 22]
 
         for col_idx, (header, width) in enumerate(zip(headers, col_widths), 1):
             cell = ws.cell(row=4, column=col_idx, value=header)
@@ -2162,6 +2165,9 @@ def export_devices_excel(request):
                 hi_score if hi_score is not None else '-',
                 hi_label,
                 d.asset_id or '-',
+                d.asset_id_ket or '-',
+                d.asset_id_2 or '-',
+                d.asset_id_2_ket or '-',
                 d.get_status_aset_display(),
                 _fmt_date(maint_latest.get(d.id)),
                 _fmt_date(insp_latest.get(d.id)),
@@ -2170,7 +2176,7 @@ def export_devices_excel(request):
             for col_idx, value in enumerate(row_data, 1):
                 cell = ws.cell(row=ws_row, column=col_idx, value=value)
                 cell.border = thin_border
-                cell.alignment = center_align if col_idx in (1, 10, 11, 14, 15) else Alignment(vertical="center")
+                cell.alignment = center_align if col_idx in (1, 10, 11, 17, 18) else Alignment(vertical="center")
                 if row_idx % 2 == 0 and col_idx not in (10, 11):
                     cell.fill = alt_fill
 
@@ -3222,6 +3228,7 @@ def global_search(request):
                 Q(nama__icontains=query) |
                 Q(ip_address__icontains=query) |
                 Q(asset_id__icontains=query) |
+                Q(asset_id_2__icontains=query) |
                 Q(merk__icontains=query) |
                 Q(serial_number__icontains=query) |
                 Q(lokasi__icontains=query)
@@ -3268,6 +3275,7 @@ def global_search_api(request):
             Q(nama__icontains=query) |
             Q(ip_address__icontains=query) |
             Q(asset_id__icontains=query) |
+            Q(asset_id_2__icontains=query) |
             Q(merk__icontains=query) |
             Q(serial_number__icontains=query) |
             Q(lokasi__icontains=query)
