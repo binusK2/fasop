@@ -242,13 +242,16 @@
             <label class="fl">Checker</label>
             {{ form.checker }}
           </div>
-          <div class="col-12">
-            <label class="fl">Tanggal Cek</label>
-            {{ form.tanggal_cek }}
-          </div>
         </div>
       </div>
     </div>
+
+    {% if is_edit and obj.status == 'uptodate' %}
+    <div style="font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+      <i class="bi bi-exclamation-triangle me-1"></i>Dokumen ini sudah disetujui. Bila diubah, versinya naik,
+      statusnya kembali <strong>Draft</strong>, dan harus dikirim ke checker lagi.
+    </div>
+    {% endif %}
 
     {# ── Card: Submit ── #}
     <div class="card mb-3">

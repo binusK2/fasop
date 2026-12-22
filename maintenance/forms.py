@@ -82,8 +82,13 @@ class MaintenanceForm(forms.ModelForm):
 
     class Meta:
         model  = Maintenance
-        fields = '__all__'
-        exclude = ['device', 'created_at', 'technicians']
+        # Daftar EKSPLISIT, jangan kembali ke '__all__'. Dengan '__all__' field
+        # yang tidak digambar template tetap diterima dari POST, sehingga
+        # signed_by/signed_at (TTD Asisten Manager) dan is_deleted bisa diisi
+        # siapa pun yang membuka form ini. Kolom baru di model juga otomatis
+        # terbuka tanpa ada yang memutuskannya.
+        fields = ['date', 'maintenance_type', 'status', 'description',
+                  'photo', 'pelaksana_names']
         widgets = {
             'description':     forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'status':          forms.Select(attrs={'class': 'form-select'}),

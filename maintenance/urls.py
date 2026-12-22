@@ -62,6 +62,7 @@ urlpatterns = [
     path('ekspor/<hid:pk>/preview/',        views.ba_preview,      name='ba_preview'),
     path('ekspor/<hid:pk>/hapus/',          views.ba_delete,       name='ba_delete'),
     path('ekspor/<hid:pk>/minta-ttd/',      views.ba_request_sign, name='ba_request_sign'),
+    path('ekspor/<hid:pk>/batal-minta-ttd/', views.ba_cancel_request, name='ba_cancel_request'),
     path('ekspor/<hid:pk>/ttd-engineer/',   views.ba_sign_engineer,name='ba_sign_engineer'),
     path('ekspor/<hid:pk>/ttd-am/',         views.ba_sign_am,      name='ba_sign_am'),
 ]

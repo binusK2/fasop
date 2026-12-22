@@ -287,6 +287,22 @@
                             {% endif %}
                         {% endif %}
 
+                        {# Batalkan permintaan — salah pilih engineer / isi perlu diperbaiki #}
+                        {% if rec.ttd_status == 'menunggu_engineer' and not rec.punya_ttd %}
+                            {% if request.user.is_superuser or rec.created_by == request.user %}
+                            <form method="post" action="{% url 'ba_cancel_request' rec.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        style="border-radius:7px;padding:4px 10px;font-size:12px;"
+                                        title="Batalkan permintaan TTD"
+                                        onclick="return confirmSubmit(this.form, 'Batalkan permintaan TTD? BA kembali menjadi draft dan bisa diedit.', {danger:false})">
+                                    <i class="bi bi-person-dash"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                        {% endif %}
+
                         {# TTD Engineer — hanya untuk engineer yang diminta #}
                         {% if rec.ttd_status == 'menunggu_engineer' and rec.ttd_req_to == request.user %}
                         <button type="button"
@@ -315,7 +331,8 @@
                             {% endif %}
                         {% endif %}
 
-                        {% if request.user.is_superuser or rec.created_by == request.user %}
+                        {# Yang sudah ditandatangani hanya bisa dihapus superuser (permanen) #}
+                        {% if request.user.is_superuser or rec.created_by == request.user and not rec.punya_ttd %}
                         <button type="button"
                                 class="btn btn-sm btn-outline-danger"
                                 style="border-radius:7px;padding:4px 10px;font-size:12px;"

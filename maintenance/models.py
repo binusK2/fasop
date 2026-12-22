@@ -1749,6 +1749,15 @@ class BeritaAcaraRecord(models.Model):
         return self.get_jenis_display()
 
     @property
+    def punya_ttd(self):
+        """Sudah ada tanda tangan digital di BA ini.
+
+        Dibaca dari penanda tangannya, bukan dari ttd_status: BA hasil unggah
+        berstatus 'signed_am' (dokumen jadi) tanpa satu pun TTD digital.
+        """
+        return bool(self.ttd_engineer_id or self.ttd_am_id)
+
+    @property
     def is_generic(self):
         """True untuk BA bebas-kolom (lainnya/penormalan) yang pakai columns_data."""
         return self.jenis in ('lainnya', 'penormalan')

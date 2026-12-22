@@ -453,11 +453,37 @@ def maintenance_create(request, device_id):
 # ─────────────────────────────────────────────────────────────────────
 @login_required
 def maintenance_update_status(request, pk):
+    from django.contrib import messages
+    from django.db import transaction
+
     maintenance = get_object_or_404(Maintenance, pk=pk)
     if request.method == 'POST':
-        old_status = maintenance.status
-        maintenance.status = request.POST.get('status')
-        maintenance.save()
+        kembali = redirect(_asal_kembali(request)
+                           or reverse('maintenance_view', args=[pk]))
+        status_baru = request.POST.get('status')
+        if status_baru not in dict(Maintenance.STATUS_CHOICES):
+            messages.error(request, 'Status pemeliharaan tidak dikenal.')
+            return kembali
+        with transaction.atomic():
+            # Dikunci supaya TTD yang masuk bersamaan tidak terlewat: tab lama
+            # masih menampilkan "Buka Kembali" setelah AM menandatangani.
+            maintenance = (Maintenance.objects.select_for_update(of=('self',))
+                           .select_related('device').get(pk=pk))
+            if maintenance.signed_by_id:
+                messages.error(
+                    request, 'Pemeliharaan yang sudah ditandatangani tidak bisa diubah.')
+                return kembali
+            old_status = maintenance.status
+            maintenance.status = status_baru
+            maintenance.save(update_fields=['status'])
+            # Corrective menyimpan statusnya di dua tempat; PDF mencetak
+            # status_perbaikan, jadi keduanya harus selalu sepakat (pemetaan
+            # yang sama dengan corrective_edit).
+            corr = getattr(maintenance, 'corrective_detail', None)
+            if corr and (corr.status_perbaikan == 'selesai') != (status_baru == 'Done'):
+                corr.status_perbaikan = (
+                    'selesai' if status_baru == 'Done' else 'perlu_tindaklanjut')
+                corr.save(update_fields=['status_perbaikan'])
         # Notif ke AM kalau baru selesai (Done) dan perlu TTD
         if old_status != 'Done' and maintenance.status == 'Done':
             try:
@@ -2798,11 +2824,22 @@ def maintenance_sign(request, pk):
         return redirect('maintenance_view', pk=pk)
 
     if request.method == 'POST':
-        maintenance.signed_by = request.user
-        maintenance.signed_at = timezone.now()
-        maintenance.catatan_am = request.POST.get('catatan_am', '').strip()
-        maintenance.save(update_fields=['signed_by', 'signed_at', 'catatan_am'])
         from django.contrib import messages
+        # Syarat yang sama dengan maintenance_bulk_sign, diperiksa langsung di
+        # UPDATE-nya: laporan Open belum final, dan TTD yang sudah ada tidak
+        # boleh tertimpa AM lain yang membuka halaman yang sama.
+        ditandatangani = (
+            Maintenance.objects
+            .filter(pk=pk, status='Done', signed_by__isnull=True)
+            .update(signed_by=request.user, signed_at=timezone.now(),
+                    catatan_am=request.POST.get('catatan_am', '').strip())
+        )
+        if not ditandatangani:
+            messages.error(
+                request,
+                'Laporan tidak bisa ditandatangani: sudah ditandatangani, atau '
+                'pemeliharaannya belum ditandai selesai.')
+            return redirect('maintenance_view', pk=pk)
         messages.success(request, 'Laporan berhasil ditandatangani.')
         _audit(request, 'sign', 'maintenance', 'Maintenance',
                maintenance.pk,
@@ -3864,6 +3901,17 @@ def corrective_edit(request, pk):
     corr  = get_object_or_404(MaintenanceCorrective, maintenance=maint)
     device = maint.device
 
+    # Terkunci begitu ditandatangani AM (GET maupun POST). Status Done sengaja
+    # TIDAK mengunci: corrective dibuka-tutup lewat Status Perbaikan-nya
+    # sendiri di form ini — beda dari maintenance_edit.
+    def _tolak_karena_ttd():
+        from django.contrib import messages
+        messages.error(request, 'Pemeliharaan yang sudah ditandatangani tidak bisa diubah.')
+        return redirect('maintenance_view', pk=pk)
+
+    if maint.signed_by_id:
+        return _tolak_karena_ttd()
+
     pelaksana_error = ''
     if request.method == 'POST':
         tanggal           = request.POST.get('tanggal', '').strip()
@@ -3894,7 +3942,14 @@ def corrective_edit(request, pk):
             maint.description      = deskripsi_masalah
             maint.status           = 'Done' if status_perbaikan == 'selesai' else 'Open'
             maint.pelaksana_names  = pelaksana_list
-            maint.save()
+            # UPDATE bersyarat, bukan save(): kalau AM menandatangani sesudah
+            # `maint` dibaca di atas, save() polos akan menulis balik
+            # signed_by=None dan TTD-nya hilang tanpa jejak.
+            tersimpan = Maintenance.objects.filter(pk=pk, signed_by__isnull=True).update(
+                date=maint.date, description=maint.description,
+                status=maint.status, pelaksana_names=maint.pelaksana_names)
+            if not tersimpan:
+                return _tolak_karena_ttd()
 
             corr.jenis_kerusakan   = jenis_kerusakan
             corr.deskripsi_masalah = deskripsi_masalah
@@ -3915,6 +3970,10 @@ def corrective_edit(request, pk):
             if foto_sebelum: corr.foto_sebelum = foto_sebelum
             if foto_sesudah: corr.foto_sesudah = foto_sesudah
             corr.save()
+
+            _audit(request, 'update', 'maintenance', 'Maintenance',
+                   maint.pk, f'{device.nama} — {tanggal}',
+                   f'Corrective | Status: {maint.status}')
 
             if request.POST.get('terbitkan_ba') == '1':
                 _ba_terbit_lalu_ingatkan(request, maint, corr)
@@ -4477,6 +4536,7 @@ def _ba_terbit_dari_corrective(request, maint, corr):
         created_by=request.user,
         ttd_status='draft',
     )
+    _audit_ba(request, 'create', ba, 'Terbit dari form corrective')
 
     # Foto disalin jadi eviden, BUKAN ditunjuk: mengganti foto pemeliharaan
     # tidak boleh mengubah lampiran dokumen yang sudah diteken.
@@ -4896,7 +4956,7 @@ def ba_list(request):
     _User = _get_user_model()
     engineers = (
         _User.objects
-        .filter(profile__role='technician')
+        .filter(profile__role='technician', is_active=True)
         .select_related('profile')
         .order_by('profile__display_name', 'first_name')
     )
@@ -4939,10 +4999,17 @@ def ba_request_sign(request, pk):
     if request.method == 'POST':
         eng_id = request.POST.get('engineer_id')
         try:
-            eng = _gum().objects.select_related('profile').get(pk=eng_id, profile__role='technician')
-            record.ttd_req_to = eng
-            record.ttd_status = 'menunggu_engineer'
-            record.save(update_fields=['ttd_req_to', 'ttd_status'])
+            eng = _gum().objects.select_related('profile').get(
+                pk=eng_id, profile__role='technician', is_active=True)
+            # Hanya dari draft. Diminta ulang pada BA yang sudah ditandatangani,
+            # statusnya mundur sementara TTD lamanya tetap ikut tercetak.
+            if not (BeritaAcaraRecord.objects.filter(pk=pk, ttd_status='draft')
+                    .update(ttd_req_to=eng, ttd_status='menunggu_engineer')):
+                dj_messages.error(
+                    request, 'BA ini sudah dalam proses TTD atau sudah selesai.')
+                return redirect('ba_list')
+            _audit_ba(request, 'status', record,
+                      f'Minta TTD ke {eng.get_full_name() or eng.username}')
             eng_name = eng.profile.get_display_name() if hasattr(eng, 'profile') else eng.get_full_name() or eng.username
             dj_messages.success(request, f'Permintaan TTD dikirim ke {eng_name}.')
             # Kirim notifikasi ke engineer
@@ -4969,6 +5036,33 @@ def ba_request_sign(request, pk):
 
 
 @login_required
+@require_POST
+def ba_cancel_request(request, pk):
+    """Tarik kembali permintaan TTD: menunggu_engineer → draft.
+
+    Satu-satunya jalan keluar kalau salah memilih engineer atau isinya masih
+    perlu diperbaiki. Hanya selama belum ada TTD.
+    """
+    from django.contrib import messages as dj_messages
+    record = get_object_or_404(BeritaAcaraRecord, pk=pk)
+    if not (request.user.is_superuser or record.created_by == request.user):
+        dj_messages.error(request, 'Tidak memiliki izin.')
+        return redirect('ba_list')
+    ditarik = (
+        BeritaAcaraRecord.objects
+        .filter(pk=pk, ttd_status='menunggu_engineer',
+                ttd_engineer__isnull=True, ttd_am__isnull=True)
+        .update(ttd_status='draft', ttd_req_to=None)
+    )
+    if ditarik:
+        _audit_ba(request, 'status', record, 'Permintaan TTD dibatalkan')
+        dj_messages.success(request, 'Permintaan TTD dibatalkan. BA kembali menjadi draft.')
+    else:
+        dj_messages.error(request, 'Permintaan TTD tidak bisa dibatalkan lagi.')
+    return redirect('ba_list')
+
+
+@login_required
 def ba_sign_engineer(request, pk):
     from django.contrib import messages as dj_messages
     record = get_object_or_404(BeritaAcaraRecord, pk=pk)
@@ -4984,10 +5078,15 @@ def ba_sign_engineer(request, pk):
         dj_messages.error(request, 'Anda tidak dapat menandatangani BA ini.')
         return redirect('ba_list')
     if request.method == 'POST':
-        record.ttd_engineer    = request.user
-        record.ttd_engineer_at = dj_timezone.now()
-        record.ttd_status      = 'signed_engineer'
-        record.save(update_fields=['ttd_engineer', 'ttd_engineer_at', 'ttd_status'])
+        # UPDATE bersyarat: pembuatnya bisa saja membatalkan permintaan ini
+        # sesudah status di atas dibaca.
+        if not (BeritaAcaraRecord.objects
+                .filter(pk=pk, ttd_status='menunggu_engineer', ttd_req_to=request.user)
+                .update(ttd_engineer=request.user, ttd_engineer_at=dj_timezone.now(),
+                        ttd_status='signed_engineer')):
+            dj_messages.error(request, 'Anda tidak dapat menandatangani BA ini.')
+            return redirect('ba_list')
+        _audit_ba(request, 'sign', record, 'TTD Engineer')
         dj_messages.success(request, 'Berita Acara berhasil Anda tandatangani.')
         # Kirim notifikasi ke semua AM bahwa BA siap TTD AM
         try:
@@ -5024,10 +5123,13 @@ def ba_sign_am(request, pk):
         dj_messages.error(request, 'BA belum ditandatangani oleh engineer.')
         return redirect('ba_list')
     if request.method == 'POST':
-        record.ttd_am    = request.user
-        record.ttd_am_at = dj_timezone.now()
-        record.ttd_status = 'signed_am'
-        record.save(update_fields=['ttd_am', 'ttd_am_at', 'ttd_status'])
+        if not (BeritaAcaraRecord.objects
+                .filter(pk=pk, ttd_status='signed_engineer')
+                .update(ttd_am=request.user, ttd_am_at=dj_timezone.now(),
+                        ttd_status='signed_am')):
+            dj_messages.error(request, 'BA ini sudah ditandatangani Asisten Manager lain.')
+            return redirect('ba_list')
+        _audit_ba(request, 'sign', record, 'TTD AM')
         dj_messages.success(request, 'Berita Acara berhasil ditandatangani sebagai AM.')
     return redirect('ba_list')
 
@@ -5134,12 +5236,19 @@ def _ba_editor_context(record, mode):
     }
 
 
+def _audit_ba(request, aksi, record, detail='', pk=None):
+    """Catat aksi Berita Acara ke audit log. `pk` untuk baris yang sudah dihapus."""
+    _audit(request, aksi, 'maintenance', 'Berita Acara', pk or record.pk,
+           f'{record.kategori_display} — {record.nomor_ba or "(tanpa nomor)"}', detail)
+
+
 @login_required
 def ba_create(request):
     from django.contrib import messages as dj_messages
     if request.method == 'POST':
         record = BeritaAcaraRecord(created_by=request.user, ttd_status='draft')
         nomor_ba = _ba_apply_editor(request, record)
+        _audit_ba(request, 'create', record)
         dj_messages.success(
             request,
             f'Berita Acara "{nomor_ba or "(tanpa nomor)"}" disimpan sebagai draft.'
@@ -5165,6 +5274,7 @@ def ba_edit(request, pk):
 
     if request.method == 'POST':
         nomor_ba = _ba_apply_editor(request, record)
+        _audit_ba(request, 'update', record)
         dj_messages.success(request, f'BA "{nomor_ba or "(tanpa nomor)"}" berhasil diperbarui.')
         if request.POST.get('action') == 'preview':
             return redirect('ba_preview', pk=record.pk)
@@ -5202,9 +5312,16 @@ def ba_preview_live(request):
         if pk:
             deleted = set(request.POST.getlist('delete_eviden[]'))
             existing = BeritaAcaraRecord.objects.filter(pk=pk).first()
+            # Syarat yang sama dengan ba_edit: record_hid datang dari POST, jadi
+            # tanpa ini siapa pun bisa menunjuk BA orang lain.
+            if existing and not (
+                    existing.ttd_status == 'draft'
+                    and (request.user.is_superuser or existing.created_by == request.user)):
+                return HttpResponse('Tidak memiliki izin untuk BA ini.', status=403)
             if existing:
-                record.ttd_engineer = existing.ttd_engineer
-                record.ttd_am       = existing.ttd_am
+                # TTD TIDAK PERNAH ikut ke pratinjau: isinya masih datang dari
+                # form dan belum ditandatangani siapa pun. Menyalin TTD di sini
+                # berarti mencetak dokumen karangan dengan tanda tangan asli.
                 for ev in existing.evidens.all():
                     if str(ev.pk) in deleted or not ev.gambar:
                         continue
@@ -5268,6 +5385,12 @@ def ba_delete(request, pk):
     if not (request.user.is_superuser or record.created_by == request.user):
         dj_messages.error(request, 'Anda tidak memiliki izin untuk menghapus BA ini.')
         return redirect('ba_list')
+    # Penghapusannya permanen, jadi dokumen yang sudah ditandatangani hanya
+    # boleh dihapus superuser (aturan hard delete FASOP).
+    if record.punya_ttd and not request.user.is_superuser:
+        dj_messages.error(
+            request, 'BA yang sudah ditandatangani hanya bisa dihapus Administrator.')
+        return redirect('ba_list')
     if request.method == 'POST':
         for ev in record.evidens.all():
             if ev.gambar:
@@ -5277,7 +5400,11 @@ def ba_delete(request, pk):
                         _os.remove(ev.gambar.path)
                 except Exception:
                     pass
+        pk_lama, berkas = record.pk, record.file_upload.name if record.file_upload else ''
         record.delete()
+        _audit_ba(request, 'delete', record, pk=pk_lama,
+                  detail=f'Status TTD: {record.get_ttd_status_display()}'
+                         + (f' | Berkas di server: {berkas}' if berkas else ''))
         dj_messages.success(request, 'Data BA berhasil dihapus.')
     return redirect('ba_list')
 
@@ -5647,6 +5774,7 @@ def ba_upload(request):
             created_by=request.user,
             ttd_status='signed_am',
         )
+        _audit_ba(request, 'create', record, f'Unggah berkas: {record.file_upload.name}')
         dj_messages.success(request, f'Berita Acara "{record.nomor_ba}" berhasil diupload.')
         return redirect('ba_list')
 
