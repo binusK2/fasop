@@ -2872,6 +2872,11 @@ LM, A4 portrait), PDF P2P semua lembarnya (A4 landscape).
   dengan `!important`. WeasyPrint tidak mendukung `writing-mode` vertikal —
   kolom nama GI P2P di PDF dibuat horizontal; tanpa itu `rotate(180deg)`
   mencetaknya terbalik.
+- **Kaki TTD di PDF LM SCADA ditata sebagai tabel, bukan grid/flex.** WeasyPrint 70
+  salah menangani `grid-column: 1 / -1` (Keterangan, Mengetahui, dan PELAKSANA
+  pernah bertumpuk di satu kolom sempit) dan tidak mencetak gambar TTD di dalam
+  `.ttd-ruang` yang flex di sel tabel. Di browser keduanya terlihat benar, jadi
+  periksa dengan WeasyPrint sungguhan (dijaga `test_kaki_pdf_tidak_bertumpuk`).
 - Tes memalsukan modul `weasyprint` (`tests_ttd.WeasyPalsu`) dan memeriksa HTML
   yang dikirim ke sana; PDF sungguhan hanya bisa dicek di server Linux.
 

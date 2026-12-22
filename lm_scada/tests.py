@@ -904,6 +904,19 @@ class PdfLmTest(MediaTtdMixin, DasarLM):
         self.assertIn('Line Bosowa', html)
         self.assertNotIn('<script src', html)
 
+    def test_kaki_pdf_tidak_bertumpuk(self):
+        """WeasyPrint menumpuk Keterangan, Mengetahui, dan PELAKSANA jadi satu kolom sempit bila
+        ketiganya satu grid (grid-column 1 / -1), dan tidak mencetak gambar TTD di dalam flex."""
+        palsu = WeasyPalsu()
+        with palsu.pasang():
+            self.client.get(reverse('lm_pdf', kwargs={'pk': self.lm.pk}))
+        html = palsu.html[0]
+        self.assertNotIn('grid-column:', html)
+        self.assertLess(html.index('<div class="catatan-kaki">'), html.index('<div class="lm-kaki-ttd">'))
+        cetak = html[html.index('@page'):]     # gaya khusus PDF, menimpa gaya layar
+        self.assertIn('.lm-kaki-ttd { display: table;', cetak)
+        self.assertIn('.ttd-ruang { display: block;', cetak)
+
     def test_pdf_corrective_dan_cadangan_html(self):
         palsu = WeasyPalsu()
         with palsu.pasang():
