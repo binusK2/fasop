@@ -2266,6 +2266,7 @@ def kesiapan_device_search(request):
             Q(nama__icontains=q)
             | Q(lokasi__icontains=q)
             | Q(asset_id__icontains=q)
+            | Q(asset_id_2__icontains=q)
             | Q(jenis__name__icontains=q)
         )
         .select_related('jenis')

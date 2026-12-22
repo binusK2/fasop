@@ -523,7 +523,8 @@ Izin data: **`aset`**.
   "halaman_berikutnya": 2,
   "aset": [
     {
-      "id": "YgAzAD", "nama": "RTU-01", "asset_id": "100200",
+      "id": "YgAzAD", "nama": "RTU-01", "asset_id": "100200", "asset_id_ket": null,
+      "asset_id_2": null, "asset_id_2_ket": null,
       "status_aset": "UP2B", "status_aset_label": "UP2B",
       "jenis": "RTU", "merk": "SEL", "tipe": "3530",
       "serial_number": "SN-01", "firmware_version": null, "ip_address": "10.1.2.3",
@@ -542,6 +543,9 @@ Izin data: **`aset`**.
 ```
 
 - `asset_id` adalah nomor aset (isian FASOP), **bukan** `id`. Bisa kosong.
+- `asset_id_2` diisi bila satu peralatan tercatat sebagai dua aset (mis. Catu Daya:
+  rectifier dan baterai). `asset_id_ket`/`asset_id_2_ket` menyebut bagian yang
+  diwakili tiap nomor.
 - `status_operasi`: `operasi` | `standby_on` (menyala, fungsinya belum digunakan) |
   `standby_off` (terpasang, dimatikan, alatnya masih baik) | `tidak_operasi` (rusak,
   belum dibongkar). Hanya `operasi` dan `standby_on` yang masuk pemeliharaan rutin.

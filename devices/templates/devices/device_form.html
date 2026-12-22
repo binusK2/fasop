@@ -150,19 +150,6 @@
             </div>
             <div class="col-md-6">
                 <div class="field-card">
-                    <label class="field-label">Asset ID</label>
-                    <div class="input-group">
-                        <span class="input-group-text field-addon"><i class="bi bi-upc-scan"></i></span>
-                        {{ form.asset_id }}
-                    </div>
-                    <div style="font-size:11px;color:#94a3b8;margin-top:5px;">
-                        Nomor identitas aset (angka).
-                    </div>
-                    {% if form.asset_id.errors %}<div class="field-error">{{ form.asset_id.errors.0 }}</div>{% endif %}
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="field-card">
                     <label class="field-label">Status Aset</label>
                     <div class="input-group">
                         <span class="input-group-text field-addon"><i class="bi bi-patch-check"></i></span>
@@ -176,6 +163,50 @@
                         Kepemilikan aset — hanya <strong>UP2B</strong> yang dihitung sebagai jumlah aset. Pilih <strong>Lainnya</strong> untuk isi manual.
                     </div>
                     {% if form.status_aset.errors %}<div class="field-error">{{ form.status_aset.errors.0 }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="field-card">
+                    <label class="field-label" for="{{ form.asset_id.id_for_label }}">Asset ID 1</label>
+                    <div class="input-group">
+                        <span class="input-group-text field-addon"><i class="bi bi-upc-scan"></i></span>
+                        {{ form.asset_id }}
+                    </div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:5px;">{{ form.asset_id.help_text }}</div>
+                    {% if form.asset_id.errors %}<div class="field-error">{{ form.asset_id.errors.0 }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="field-card">
+                    <label class="field-label" for="{{ form.asset_id_ket.id_for_label }}">Keterangan Asset ID 1</label>
+                    <div class="input-group">
+                        <span class="input-group-text field-addon"><i class="bi bi-chat-left-text"></i></span>
+                        {{ form.asset_id_ket }}
+                    </div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:5px;">{{ form.asset_id_ket.help_text }}</div>
+                    {% if form.asset_id_ket.errors %}<div class="field-error">{{ form.asset_id_ket.errors.0 }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="field-card">
+                    <label class="field-label" for="{{ form.asset_id_2.id_for_label }}">Asset ID 2</label>
+                    <div class="input-group">
+                        <span class="input-group-text field-addon"><i class="bi bi-upc-scan"></i></span>
+                        {{ form.asset_id_2 }}
+                    </div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:5px;">{{ form.asset_id_2.help_text }}</div>
+                    {% if form.asset_id_2.errors %}<div class="field-error">{{ form.asset_id_2.errors.0 }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="field-card">
+                    <label class="field-label" for="{{ form.asset_id_2_ket.id_for_label }}">Keterangan Asset ID 2</label>
+                    <div class="input-group">
+                        <span class="input-group-text field-addon"><i class="bi bi-chat-left-text"></i></span>
+                        {{ form.asset_id_2_ket }}
+                    </div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:5px;">{{ form.asset_id_2_ket.help_text }}</div>
+                    {% if form.asset_id_2_ket.errors %}<div class="field-error">{{ form.asset_id_2_ket.errors.0 }}</div>{% endif %}
                 </div>
             </div>
             <div class="col-md-6">

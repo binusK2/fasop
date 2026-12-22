@@ -69,6 +69,22 @@ class Device(models.Model):
         verbose_name='Asset ID',
         help_text='Nomor identitas aset (angka).',
     )
+    asset_id_ket = models.CharField(
+        max_length=100, blank=True, default='',
+        verbose_name='Keterangan Asset ID',
+        help_text='Bagian yang diwakili nomor ini, mis. Rectifier.',
+    )
+    # Satu peralatan bisa tercatat sebagai dua aset (Catu Daya: rectifier + baterai).
+    asset_id_2 = models.CharField(
+        max_length=30, blank=True, null=True,
+        verbose_name='Asset ID 2',
+        help_text='Nomor aset kedua (angka), bila ada.',
+    )
+    asset_id_2_ket = models.CharField(
+        max_length=100, blank=True, default='',
+        verbose_name='Keterangan Asset ID 2',
+        help_text='Bagian yang diwakili nomor ini, mis. Baterai.',
+    )
     ASET_CHOICES = (
         ('UP2B',       'UP2B'),
         ('IPP',        'IPP'),
@@ -151,6 +167,17 @@ class Device(models.Model):
         return dict(self.ASET_CHOICES).get(str(self.status_aset), str(self.status_aset) or '—')
 
     @property
+    def daftar_asset_id(self):
+        """Nomor aset yang terisi: [{'label', 'nomor', 'ket'}]. Baru bernomor 1/2 bila ada
+        Asset ID 2 — peralatan beraset tunggal tetap tertulis "Asset ID"."""
+        dua = bool(self.asset_id_2)
+        isi = [
+            ('Asset ID 1' if dua else 'Asset ID', self.asset_id, self.asset_id_ket),
+            ('Asset ID 2', self.asset_id_2, self.asset_id_2_ket),
+        ]
+        return [{'label': l, 'nomor': n, 'ket': k} for l, n, k in isi if n]
+
+    @property
     def gaya_status(self):
         return status_operasi_def.gaya(self.status_operasi)
 
@@ -170,6 +197,8 @@ class Device(models.Model):
     def save(self, *args, **kwargs):
         if self.asset_id is not None:
             self.asset_id = str(self.asset_id).strip()
+        if self.asset_id_2 is not None:
+            self.asset_id_2 = str(self.asset_id_2).strip()
         if self.status_aset:
             self.status_aset = self.status_aset.strip()
         if not self.public_token:

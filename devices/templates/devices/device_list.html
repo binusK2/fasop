@@ -196,12 +196,15 @@
                         {% include 'devices/_status_operasi.html' with d=d gudang=1 %}
                     </td>
                     <td>
-                        {% if d.asset_id %}
-                        <span style="font-size:11.5px;font-weight:600;color:#0f172a;background:#f1f5f9;
+                        {% for a in d.daftar_asset_id %}
+                        <div{% if not forloop.first %} style="margin-top:5px;"{% endif %}>
+                            <span title="{{ a.label }}{% if a.ket %} — {{ a.ket }}{% endif %}"
+                                  style="font-size:11.5px;font-weight:600;color:#0f172a;background:#f1f5f9;
                                      padding:3px 10px;border-radius:20px;border:1px solid #e2e8f0;white-space:nowrap;">
-                            {{ d.asset_id }}
-                        </span>
-                        {% else %}<span class="text-muted">—</span>{% endif %}
+                                {{ a.nomor }}
+                            </span>
+                        </div>
+                        {% empty %}<span class="text-muted">—</span>{% endfor %}
                     </td>
                     <td>
                         {% if d.status_aset == 'UP2B' %}

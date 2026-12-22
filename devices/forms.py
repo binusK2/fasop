@@ -42,18 +42,25 @@ class DeviceForm(forms.ModelForm):
         # Dijaga devices/tests_device_form.py.
         fields = [
             'nama', 'jenis', 'merk', 'type', 'serial_number', 'firmware_version',
-            'ip_address', 'lokasi', 'status_operasi', 'asset_id', 'status_aset',
+            'ip_address', 'lokasi', 'status_operasi',
+            'asset_id', 'asset_id_ket', 'asset_id_2', 'asset_id_2_ket', 'status_aset',
             'tahun_operasi', 'host', 'keterangan', 'foto', 'foto2',
         ]
         widgets = {
             'status_aset': forms.Select(attrs={'class': 'form-select'}),
         }
 
-    def clean_asset_id(self):
-        val = (self.cleaned_data.get('asset_id') or '').strip()
+    def _nomor_aset(self, kolom):
+        val = (self.cleaned_data.get(kolom) or '').strip()
         if val and not val.isdigit():
             raise forms.ValidationError('Asset ID hanya boleh berisi angka.')
         return val or None
+
+    def clean_asset_id(self):
+        return self._nomor_aset('asset_id')
+
+    def clean_asset_id_2(self):
+        return self._nomor_aset('asset_id_2')
 
     def clean_status_aset(self):
         val = (self.cleaned_data.get('status_aset') or '').strip()
@@ -81,6 +88,13 @@ class DeviceForm(forms.ModelForm):
                 self.add_error('status_aset_lainnya', 'Isi status aset manual atau pilih dari daftar.')
             else:
                 cleaned['status_aset'] = manual
+
+        # Keterangan hanya tampil bersama nomornya; tanpa nomor ia tersimpan tak terlihat.
+        for kolom in ('asset_id', 'asset_id_2'):
+            if cleaned.get(kolom + '_ket') and not cleaned.get(kolom) and kolom not in self.errors:
+                self.add_error(kolom, 'Isi nomornya, atau kosongkan keterangannya.')
+        if cleaned.get('asset_id') and cleaned.get('asset_id') == cleaned.get('asset_id_2'):
+            self.add_error('asset_id_2', 'Asset ID 2 sama dengan Asset ID 1.')
 
         ip     = cleaned.get('ip_address')
         lokasi = cleaned.get('lokasi')
@@ -140,12 +154,14 @@ class DeviceForm(forms.ModelForm):
             label='',
         )
 
-        self.fields['asset_id'].widget.attrs.update({
-            'class': 'form-control',
-            'placeholder': 'Kosongkan jika tidak ada',
-            'inputmode': 'numeric',
-            'pattern': '[0-9]*',
-        })
+        for kolom, contoh in (('asset_id', 'Rectifier'), ('asset_id_2', 'Baterai')):
+            self.fields[kolom].widget.attrs.update({
+                'class': 'form-control',
+                'placeholder': 'Kosongkan jika tidak ada',
+                'inputmode': 'numeric',
+                'pattern': '[0-9]*',
+            })
+            self.fields[kolom + '_ket'].widget.attrs['placeholder'] = f'contoh: {contoh}'
 
         # host: tampilkan server fisik yang bisa menjadi host VM (bukan VM itu sendiri)
         self.fields['host'].required = False

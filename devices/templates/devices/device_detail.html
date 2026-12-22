@@ -236,19 +236,23 @@
                             {% include 'devices/_status_operasi.html' with d=device gudang=1 %}
                         </td>
                     </tr>
+                    {% for a in device.daftar_asset_id %}
                     <tr>
-                        <td style="font-size:12px; color:#64748b; font-weight:600; padding:10px 16px;">Asset ID</td>
+                        <td style="font-size:12px; color:#64748b; font-weight:600; padding:10px 16px;">{{ a.label }}</td>
                         <td style="padding:10px 16px;">
-                            {% if device.asset_id %}
                             <span style="font-size:12.5px;font-weight:700;color:#0f172a;background:#f1f5f9;
                                          padding:4px 12px;border-radius:20px;border:1px solid #e2e8f0;">
-                                <i class="bi bi-upc-scan me-1"></i>{{ device.asset_id }}
+                                <i class="bi bi-upc-scan me-1"></i>{{ a.nomor }}
                             </span>
-                            {% else %}
-                            <span style="color:#94a3b8;">—</span>
-                            {% endif %}
+                            {% if a.ket %}<span style="font-size:12.5px;color:#475569;margin-left:6px;">({{ a.ket }})</span>{% endif %}
                         </td>
                     </tr>
+                    {% empty %}
+                    <tr>
+                        <td style="font-size:12px; color:#64748b; font-weight:600; padding:10px 16px;">Asset ID</td>
+                        <td style="padding:10px 16px;"><span style="color:#94a3b8;">—</span></td>
+                    </tr>
+                    {% endfor %}
                     <tr>
                         <td style="font-size:12px; color:#64748b; font-weight:600; padding:10px 16px;">Status Aset</td>
                         <td style="padding:10px 16px;">
