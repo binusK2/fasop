@@ -10,6 +10,7 @@ import calendar
 
 from .models import JadwalKunjungan, JADWAL_EXCLUDED_JENIS
 from devices.models import Device
+from devices.status_operasi import dengan_tanda_dibongkar, ikut_rata_hi, masuk_har
 from maintenance.models import Maintenance
 
 
@@ -17,7 +18,7 @@ from maintenance.models import Maintenance
 def _get_lokasi_list():
     from django.db.models.functions import Trim
     return (
-        Device.objects.filter(is_deleted=False)
+        masuk_har(Device.objects).filter(is_deleted=False)
         .exclude(lokasi__isnull=True).exclude(lokasi__exact='')
         .annotate(lc=Trim('lokasi'))
         .values_list('lc', flat=True)
@@ -35,7 +36,7 @@ def _hitung_prioritas(lokasi):
     """
     today = date_type.today()
 
-    devices = Device.objects.filter(
+    devices = masuk_har(Device.objects).filter(
         lokasi__iexact=lokasi, is_deleted=False, host__isnull=True,
     ).exclude(jenis__name__in=JADWAL_EXCLUDED_JENIS)
     total_device = devices.count()
@@ -99,7 +100,7 @@ def jadwal_list(request):
     # Batch 1: device count per lokasi (upper-cased for case-insensitive match)
     _dev_count_map = {
         row['lu']: row['cnt']
-        for row in Device.objects.filter(is_deleted=False, host__isnull=True)
+        for row in masuk_har(Device.objects).filter(is_deleted=False, host__isnull=True)
             .exclude(jenis__name__in=JADWAL_EXCLUDED_JENIS)
             .annotate(lu=Upper('lokasi'))
             .values('lu').annotate(cnt=Count('id'))
@@ -110,6 +111,7 @@ def jadwal_list(request):
         (row['lu'], row['yr'], row['mo']): row['selesai']
         for row in Maintenance.objects.filter(
                 maintenance_type='Preventive',
+                device__in=masuk_har(Device.objects),
                 device__is_deleted=False,
                 device__host__isnull=True,
             )
@@ -201,7 +203,7 @@ def jadwal_list(request):
         # Batch: device count per lokasi
         _rank_dev_map = {
             row['lu']: row['cnt']
-            for row in Device.objects.filter(is_deleted=False)
+            for row in masuk_har(Device.objects).filter(is_deleted=False)
                 .annotate(lu=Upper('lokasi')).values('lu').annotate(cnt=Count('id'))
         }
         # Batch: last preventive PM per lokasi
@@ -213,7 +215,8 @@ def jadwal_list(request):
         # Batch: avg HI score from this month's snapshots per lokasi
         _rank_hi_map = {
             row['lu']: row['avg_s']
-            for row in HISnapshot.objects.filter(bulan=today.month, tahun=today.year)
+            for row in HISnapshot.objects.filter(
+                    bulan=today.month, tahun=today.year, device__in=ikut_rata_hi(Device.objects))
                 .annotate(lu=Upper('device__lokasi')).values('lu').annotate(avg_s=Avg('score'))
         }
 
@@ -295,13 +298,18 @@ def jadwal_create(request):
 
 
 def _devices_jadwal(jadwal):
-    """Peralatan yang masuk lingkup satu jadwal kunjungan.
+    """Peralatan yang masuk lingkup satu jadwal kunjungan: yang masuk HAR rutin
+    (Operasi / Standby ON, tidak sedang dibongkar).
 
     Satu-satunya definisinya — dipakai halaman detail, aksi per peralatan, dan
     aksi massal. Kalau tiap tempat menyusun filternya sendiri, tombol "Tandai
     Selesai" bisa membuat pemeliharaan untuk peralatan yang tidak pernah
     tampil di daftarnya.
     """
+    return masuk_har(_devices_lokasi(jadwal))
+
+
+def _devices_lokasi(jadwal):
     return Device.objects.filter(
         lokasi__iexact=jadwal.lokasi, is_deleted=False, host__isnull=True,
     ).exclude(jenis__name__in=JADWAL_EXCLUDED_JENIS)
@@ -354,6 +362,9 @@ def jadwal_detail(request, pk):
         'jadwal':      jadwal,
         'device_data': device_data,
         'progress':    progress,
+        'di_luar_har': dengan_tanda_dibongkar(
+            _devices_lokasi(jadwal).exclude(pk__in=_devices_jadwal(jadwal).values('pk'))
+        ).select_related('jenis').order_by('jenis__name', 'nama'),
     })
 
 

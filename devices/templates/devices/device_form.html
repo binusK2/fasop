@@ -143,6 +143,9 @@
                         {{ form.status_operasi }}
                     </div>
                     {% if form.status_operasi.errors %}<div class="field-error">{{ form.status_operasi.errors.0 }}</div>{% endif %}
+                    <div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.6;">
+                        {% for s in daftar_status %}<div><b style="color:{{ s.teks }};">{{ s.label }}</b> — {{ s.arti|lower }}; {% if s.har %}masuk pemeliharaan rutin{% else %}tidak masuk pemeliharaan rutin{% endif %}</div>{% endfor %}
+                    </div>
                 </div>
             </div>
             <div class="col-md-6">

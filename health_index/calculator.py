@@ -69,7 +69,10 @@ def trigger_notifikasi(device, score, score_sebelumnya, kategori_label):
             )
 
         last_m = Maintenance.objects.filter(device=device, status='Done').order_by('-date').first()
-        if last_m:
+        if not device.masuk_har:
+            # Dimatikan / rusak / dibongkar: memang tidak dijadwalkan HAR.
+            Notifikasi.objects.filter(device=device, tipe='maintenance_overdue', is_read=False).delete()
+        elif last_m:
             rd = relativedelta(timezone.now(), last_m.date)
             bulan_lalu = rd.years * 12 + rd.months
             if bulan_lalu > 6:

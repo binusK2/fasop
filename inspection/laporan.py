@@ -20,6 +20,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from devices.models import Device
+from devices.status_operasi import masuk_har
 
 
 # ── Jenis perangkat yang bisa diinspeksi ────────────────────────────
@@ -40,13 +41,14 @@ TELECOM_JENIS = {'Radio', 'VoIP'}
 
 
 def perangkat_operasi(qs):
-    """Buang perangkat berstatus 'Tidak Operasi' dari queryset Device.
+    """Hanya perangkat yang masuk HAR rutin & inspeksi: Operasi atau Standby ON,
+    dan tidak sedang dibongkar (devices/status_operasi.py).
 
-    Perangkat yang sudah tidak beroperasi tidak boleh muncul di halaman
+    Perangkat yang dimatikan, rusak, atau di gudang tidak boleh muncul di halaman
     inspeksi operator, dan tidak ikut jadi pembagi progres inspeksi
     (kalau ikut dihitung, ia selamanya berstatus "belum diinspeksi").
     """
-    return qs.exclude(status_operasi='tidak_operasi')
+    return masuk_har(qs)
 
 
 def is_alarm_inspection(insp):

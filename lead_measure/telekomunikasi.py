@@ -12,7 +12,7 @@ progress (target manual, grafik, per ULTG) di ``progress.py``.
 
 Kolom "populasi" adalah target bawaan; target resmi per tahun diisi di halaman Target.
 
-Populasi perangkat: ``umum.aset_dihitung`` (belum dihapus, operasi, aset UP2B) dan
+Populasi perangkat: ``umum.aset_dihitung`` (belum dihapus, masuk HAR rutin, aset UP2B) dan
 lokasinya Gardu Induk (``umum.adalah_gi``).
 """
 from collections import defaultdict

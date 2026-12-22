@@ -195,9 +195,11 @@ def inspection_form(request, device_pk):
 
     # Perangkat yang sudah tidak beroperasi tidak diinspeksi — tutup juga
     # jalur akses langsung lewat URL, bukan cuma disembunyikan dari daftar.
-    if device.status_operasi == 'tidak_operasi':
+    if not device.masuk_har:
+        alasan = ('sudah dibongkar' if device.sudah_dibongkar
+                  else f'berstatus {device.get_status_operasi_display()}')
         return render(request, '403.html',
-                      {'message': f'{device.nama} berstatus Tidak Operasi, sehingga tidak dapat diinspeksi.'},
+                      {'message': f'{device.nama} {alasan}, sehingga tidak dapat diinspeksi.'},
                       status=403)
 
     # Radio & VoIP hanya untuk Dispatcher (via pengujian telecom), bukan inservice inspection
@@ -1803,15 +1805,15 @@ def _muat_perangkat_kesiapan(report, seksi, jenis_list, include_vm=False):
             host__isnull=True,
             jenis__name__in=['Master Station', 'Workstation SCADA'],
         )
-        devices = Device.objects.filter(
-            is_deleted=False, status_operasi='operasi',
+        devices = perangkat_operasi(Device.objects).filter(
+            is_deleted=False,
         ).filter(perangkat_filter)
     else:
         jenis_filter = Q()
         for jenis in jenis_list:
             jenis_filter |= Q(jenis__name__iexact=jenis)
-        devices = Device.objects.filter(
-            is_deleted=False, host__isnull=True, status_operasi='operasi',
+        devices = perangkat_operasi(Device.objects).filter(
+            is_deleted=False, host__isnull=True,
         ).filter(jenis_filter)
     devices = devices.select_related('jenis').order_by('lokasi', 'nama')
     ada_ids = set(
@@ -2125,9 +2127,8 @@ def kesiapan_item_tambah(request, pk):
     if status not in dict(STATUS_KESIAPAN_CHOICES):
         status = 'normal'
     try:
-        device = Device.objects.get(
+        device = perangkat_operasi(Device.objects).get(
             pk=int(device_id), is_deleted=False, host__isnull=True,
-            status_operasi='operasi',
         )
     except (TypeError, ValueError, Device.DoesNotExist):
         messages.error(request, 'Perangkat tidak ditemukan. Pilih dari hasil pencarian.')
@@ -2259,8 +2260,8 @@ def kesiapan_device_search(request):
     if not q:
         return JsonResponse({'results': []})
     qs = (
-        Device.objects
-        .filter(is_deleted=False, host__isnull=True, status_operasi='operasi')
+        perangkat_operasi(Device.objects)
+        .filter(is_deleted=False, host__isnull=True)
         .filter(
             Q(nama__icontains=q)
             | Q(lokasi__icontains=q)

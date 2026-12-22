@@ -45,7 +45,7 @@
             Distribusi Status per Jenis Perangkat
         </h5>
         <div style="font-size:12px;color:#94a3b8;margin-top:2px;">
-            {{ jenis_data|length }} jenis perangkat &mdash; operasi vs tidak operasi
+            {{ jenis_data|length }} jenis perangkat &mdash; aset UP2B menurut status operasi
         </div>
     </div>
     <a href="{% url 'device_list' %}" class="btn btn-sm btn-outline-primary ms-auto">
@@ -90,16 +90,13 @@
 
             <!-- Legend -->
             <div style="display:flex;flex-direction:column;gap:6px;">
-                <div class="stat-pill">
-                    <div class="dot" style="background:#10b981;"></div>
-                    <span style="color:#64748b;">Operasi</span>
-                    <span style="margin-left:auto;font-weight:700;color:#065f46;font-family:'JetBrains Mono',monospace;">{{ d.operasi }}</span>
+                {% for s in d.status %}{% if s.jumlah or s.kode == 'operasi' or s.kode == 'tidak_operasi' %}
+                <div class="stat-pill" title="{{ s.arti }}">
+                    <div class="dot" style="background:{{ s.warna }};"></div>
+                    <span style="color:#64748b;">{{ s.label }}</span>
+                    <span style="margin-left:auto;font-weight:700;color:{{ s.teks }};font-family:'JetBrains Mono',monospace;">{{ s.jumlah }}</span>
                 </div>
-                <div class="stat-pill">
-                    <div class="dot" style="background:#ef4444;"></div>
-                    <span style="color:#64748b;">Tidak Operasi</span>
-                    <span style="margin-left:auto;font-weight:700;color:#991b1b;font-family:'JetBrains Mono',monospace;">{{ d.tidak_operasi }}</span>
-                </div>
+                {% endif %}{% endfor %}
             </div>
 
             <!-- Progress bar operasi -->
@@ -127,31 +124,24 @@
 <script>
 Chart.defaults.font.family = "'DM Sans', sans-serif";
 
+const STATUS_ALAT = JSON.parse('{{ status_json|escapejs }}');
 const jenisData = JSON.parse('{{ jenis_json|escapejs }}');
 
 jenisData.forEach((d, i) => {
     const ctx = document.getElementById('chart_' + i);
     if (!ctx) return;
 
-    const operasi = d.operasi  || 0;
-    const tidak   = d.tidak_operasi || 0;
-    const total   = operasi + tidak;
-
-    // Jika semua operasi, tidak perlu segmen merah
-    const bgColors = operasi > 0 && tidak > 0
-        ? ['#10b981', '#ef4444']
-        : operasi > 0
-            ? ['#10b981', 'transparent']
-            : ['#e2e8f0', '#ef4444'];
+    const nilai = STATUS_ALAT.map(s => d[s.kode] || 0);
+    const total = nilai.reduce((a, b) => a + b, 0);
 
     new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Operasi', 'Tidak Operasi'],
+            labels: STATUS_ALAT.map(s => s.label),
             datasets: [{
-                data: [operasi, tidak || (operasi === 0 ? 1 : 0)],
-                backgroundColor: bgColors,
-                borderColor: ['#fff', '#fff'],
+                data: nilai,
+                backgroundColor: STATUS_ALAT.map(s => s.warna),
+                borderColor: '#fff',
                 borderWidth: 2,
                 hoverOffset: 5,
             }]

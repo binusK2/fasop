@@ -1416,7 +1416,8 @@ def export_maintenance_excel(request):
             tgl_assesmen = last_maint.date.strftime("%d/%m/%Y") if last_maint else "—"
             # Hasil asesmen dari status_operasi device
             status_op = (dev.status_operasi or "").lower()
-            if status_op == "operasi":
+            # Standby ON/OFF alatnya masih baik; hanya Tidak Operasi yang berarti rusak.
+            if status_op != "tidak_operasi":
                 hasil   = "Normal"
                 h_fill  = norm_fill
                 h_color = "166534"
@@ -1647,9 +1648,9 @@ def _ba_hitung(jenis_list, year, bulan, core_label=None):
         )
         devs = (devs | ws_qs).distinct()
     total   = devs.count()
-    normal  = devs.filter(status_operasi='operasi').count()
-    tdk_nrm = devs.exclude(status_operasi='operasi').exclude(
-                   status_operasi__isnull=True).exclude(status_operasi='').count()
+    # Tidak normal = rusak (Tidak Operasi). Standby ON/OFF alatnya masih baik.
+    tdk_nrm = devs.filter(status_operasi='tidak_operasi').count()
+    normal  = total - tdk_nrm
     sudah_ids = set(Maintenance.objects.filter(
         device__in=devs,
         date__year=year,
@@ -3133,8 +3134,9 @@ def maintenance_coverage(request):
     selected_lokasi = request.GET.get('lokasi', '')
 
     from jadwal.models import JADWAL_EXCLUDED_JENIS
+    from devices.status_operasi import masuk_har
     devices_qs = (
-        Device.objects
+        masuk_har(Device.objects)
         .filter(is_deleted=False, lokasi__isnull=False, host__isnull=True)
         .exclude(lokasi='')
         .exclude(lokasi__iexact='none')

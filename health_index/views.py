@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from devices.permissions import require_can_manage_lokasi
 from devices.models import Device
+from devices.status_operasi import STANDBY_OFF, ikut_rata_hi
 from .calculator import calculate_hi, get_kategori
 from datetime import date as date_type
 
@@ -14,7 +15,8 @@ def hi_list(request):
     """Halaman daftar Health Index semua peralatan (dipaginasi per 50)."""
     from health_index.models import KonfigurasiHI
 
-    devices = Device.objects.filter(is_deleted=False).select_related('jenis').order_by('nama')
+    # Standby OFF sengaja dimatikan: tidak dinilai, jadi tidak ikut daftar & rekap.
+    devices = ikut_rata_hi(Device.objects).filter(is_deleted=False).select_related('jenis').order_by('nama')
 
     # Filter opsional
     filter_kategori = request.GET.get('kategori', '')
@@ -38,6 +40,7 @@ def hi_list(request):
         elif s >= 25: summary['buruk']       += 1
         else:         summary['kritis']      += 1
     summary['total'] = len(results)
+    jumlah_standby_off = Device.objects.filter(is_deleted=False, status_operasi=STANDBY_OFF).count()
 
     # Terapkan filter setelah kalkulasi
     if filter_kategori:
@@ -83,6 +86,7 @@ def hi_list(request):
         'jumlah_hasil':     paginator.count,         # total setelah filter
         'querystring':      querystring,
         'summary':          summary,
+        'jumlah_standby_off': jumlah_standby_off,
         'lokasi_list':      lokasi_list,
         'filter_kategori':  filter_kategori,
         'filter_lokasi':    filter_lokasi,
@@ -190,7 +194,8 @@ def export_hi_pdf(request):
     tahun  = int(request.GET.get('tahun', date_type.today().year))
     lokasi = request.GET.get('lokasi', '').strip() or None
 
-    devices = Device.objects.filter(is_deleted=False).select_related('jenis').order_by('lokasi', 'nama')
+    devices = ikut_rata_hi(Device.objects).filter(
+        is_deleted=False).select_related('jenis').order_by('lokasi', 'nama')
     if lokasi:
         devices = devices.filter(lokasi__icontains=lokasi)
 

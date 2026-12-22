@@ -31,6 +31,7 @@ from openpyxl.cell import WriteOnlyCell
 from datetime import date as date_type
 from dateutil.relativedelta import relativedelta
 import json
+from . import status_operasi as status_operasi_def
 from .device_schema import DEVICE_SCHEMA
 from .constants import DEVICE_GROUP_CONFIG
 from auditlog.utils import log_action as _audit
@@ -152,7 +153,8 @@ def device_list(request):
     order_field = SORT_FIELDS.get(sort, 'nama')
     if direction == 'desc':
         order_field = '-' + order_field
-    devices = devices.select_related('jenis').order_by(order_field)
+    devices = status_operasi_def.dengan_tanda_dibongkar(
+        devices.select_related('jenis').order_by(order_field))
 
     paginator  = Paginator(devices, 50)
     page_num   = request.GET.get('page', 1)
@@ -178,6 +180,7 @@ def device_list(request):
         'lokasi_list':      lokasi_list,
         'selected_lokasi':  lokasi,
         'selected_status':  status_operasi,
+        'status_choices':   status_operasi_def.CHOICES,
         'selected_merk':    merk,
         'merk_list':        merk_list,
         'branch_list':      branch_list,
@@ -256,6 +259,7 @@ def device_create(request):
     return render(request, 'devices/device_form.html', {
         'form': form,
         'is_edit': False,
+        'daftar_status': status_operasi_def.daftar_status(),
         'device_schema_json': json.dumps(DEVICE_SCHEMA),
         'tipe_komponen_json': get_tipe_grouped_json(),
         'prefill_host_pk': host_pk,
@@ -319,6 +323,7 @@ def device_update(request, pk):
     return render(request, 'devices/device_form.html', {
         'form': form,
         'is_edit': True,
+        'daftar_status': status_operasi_def.daftar_status(),
         'device': device,
         'device_schema_json': json.dumps(DEVICE_SCHEMA),
         'existing_spesifikasi': json.dumps(device.spesifikasi or {}),
@@ -424,8 +429,7 @@ def dashboard(request):
     # Hanya aset milik UP2B yang masuk perhitungan jumlah aset.
     _asset_qs = Device.objects.filter(is_deleted=False, host__isnull=True, status_aset='UP2B')
     total_devices  = _asset_qs.count()
-    dev_operasi    = _asset_qs.filter(status_operasi='operasi').count()
-    dev_tdk_operasi= _asset_qs.filter(status_operasi='tidak_operasi').count()
+    status_perangkat = status_operasi_def.daftar_status(status_operasi_def.hitung_status(_asset_qs))
 
     # Hitung per jenis + persen untuk progress bar
     device_by_type_qs = (
@@ -453,7 +457,7 @@ def dashboard(request):
     for row in _status_qs:
         jenis = row['jenis__name'] or 'Lainnya'
         if jenis not in _status_map:
-            _status_map[jenis] = {'operasi': 0, 'tidak_operasi': 0}
+            _status_map[jenis] = dict.fromkeys(status_operasi_def.LABEL, 0)
         _status_map[jenis][row['status_operasi']] = row['total']
     device_status_by_type_json = _json.dumps(_status_map)
 
@@ -579,7 +583,7 @@ def dashboard(request):
 
     hi_summary = {'sangat_baik': 0, 'baik': 0, 'cukup': 0, 'buruk': 0, 'kritis': 0}
     hi_buruk_list = []
-    for dev in Device.objects.filter(is_deleted=False).select_related('jenis'):
+    for dev in status_operasi_def.ikut_rata_hi(Device.objects).filter(is_deleted=False).select_related('jenis'):
         s = _snap_scores.get(dev.id, 75)
         if s >= 85:   hi_summary['sangat_baik'] += 1
         elif s >= 70: hi_summary['baik'] += 1
@@ -666,18 +670,11 @@ def dashboard(request):
         .values('lokasi')
         .annotate(
             total=Count('id'),
-            operasi=Count('id', filter=Q(status_operasi='operasi')),
-            tidak_operasi=Count('id', filter=Q(status_operasi='tidak_operasi')),
+            **{kode: Count('id', filter=Q(status_operasi=kode)) for kode in status_operasi_def.LABEL},
         )
         .order_by('-total')[:10]
     )
-    device_by_lokasi_json = _json.dumps([
-        {
-            'lokasi': r['lokasi'], 'total': r['total'],
-            'operasi': r['operasi'], 'tidak_operasi': r['tidak_operasi'],
-        }
-        for r in _dev_lokasi_qs
-    ])
+    device_by_lokasi_json = _json.dumps(list(_dev_lokasi_qs))
 
     # ── Jadwal kunjungan terdekat ─────────────────────────────────
     try:
@@ -700,12 +697,13 @@ def dashboard(request):
         _jt_list = list(jadwal_terdekat)
         if _jt_list:
             _jt_lok = {j.lokasi.upper() for j in _jt_list}
-            _jt_dev = {r['lu']: r['c'] for r in Device.objects.filter(
+            _jt_dev = {r['lu']: r['c'] for r in status_operasi_def.masuk_har(Device.objects).filter(
                 is_deleted=False, host__isnull=True).exclude(jenis__name__in=_JEX)
                 .annotate(lu=_JUpper('lokasi')).filter(lu__in=_jt_lok)
                 .values('lu').annotate(c=_JCount('id'))}
             _jt_done = {(r['lu'], r['yr'], r['mo']): r['s'] for r in
                 Maintenance.objects.filter(maintenance_type='Preventive',
+                    device__in=status_operasi_def.masuk_har(Device.objects),
                     device__is_deleted=False, device__host__isnull=True)
                 .exclude(device__jenis__name__in=_JEX)
                 .annotate(lu=_JUpper('device__lokasi'),
@@ -742,11 +740,14 @@ def dashboard(request):
         )
         _br_total   = _br_qs.count()
         _br_operasi = _br_qs.filter(status_operasi='operasi').count()
+        # PM dibagi peralatan yang memang masuk HAR rutin, bukan seluruh aset.
+        _br_har     = status_operasi_def.masuk_har(_br_qs)
+        _br_jml_har = _br_har.count()
         _br_pm_done = Maintenance.objects.filter(
-            device__in=_br_qs, maintenance_type='Preventive',
+            device__in=_br_har, maintenance_type='Preventive',
             date__year=today.year, date__month=today.month,
         ).values('device_id').distinct().count()
-        _br_pm_pct  = round(_br_pm_done / _br_total * 100) if _br_total else 0
+        _br_pm_pct  = round(_br_pm_done / _br_jml_har * 100) if _br_jml_har else 0
 
         by_jenis = list(
             _br_qs.values('jenis__name')
@@ -786,8 +787,8 @@ def dashboard(request):
 
     return render(request, 'devices/dashboard.html', {
         'total_devices':    total_devices,
-        'dev_operasi':      dev_operasi,
-        'dev_tdk_operasi':  dev_tdk_operasi,
+        'status_perangkat': status_perangkat,
+        'status_json':      _json.dumps(status_operasi_def.daftar_status()),
         'device_by_type':              device_by_type,
         'device_status_by_type_json':  device_status_by_type_json,
         'kelompok_data':    kelompok_data,
@@ -853,30 +854,31 @@ def distribusi_jenis(request):
         jid   = row['jenis__id']
         jname = row['jenis__name'] or 'Lainnya'
         if jid not in jenis_map:
-            jenis_map[jid] = {'id': jid, 'name': jname, 'operasi': 0, 'tidak_operasi': 0}
-        jenis_map[jid][row['status_operasi']] = row['jumlah']
+            jenis_map[jid] = {'id': jid, 'name': jname, 'jumlah': dict.fromkeys(status_operasi_def.LABEL, 0)}
+        jenis_map[jid]['jumlah'][row['status_operasi']] = row['jumlah']
 
     jenis_data = []
     for i, (jid, d) in enumerate(sorted(jenis_map.items(), key=lambda x: x[1]['name'])):
-        total = d['operasi'] + d['tidak_operasi']
+        total = sum(d['jumlah'].values())
         jenis_data.append({
             'id':            d['id'],
             'name':          d['name'],
-            'operasi':       d['operasi'],
-            'tidak_operasi': d['tidak_operasi'],
+            'jumlah':        d['jumlah'],
+            'status':        status_operasi_def.daftar_status(d['jumlah']),
             'total':         total,
-            'pct_operasi':   round(d['operasi'] / total * 100) if total else 0,
+            'pct_operasi':   round(d['jumlah']['operasi'] / total * 100) if total else 0,
             'color':         PALETTE[i % len(PALETTE)],
         })
 
     jenis_json = json.dumps([
-        {'name': d['name'], 'operasi': d['operasi'], 'tidak_operasi': d['tidak_operasi']}
+        {'name': d['name'], **d['jumlah']}
         for d in jenis_data
     ])
 
     return render(request, 'devices/distribusi_jenis.html', {
         'jenis_data': jenis_data,
         'jenis_json': jenis_json,
+        'status_json': json.dumps(status_operasi_def.daftar_status()),
     })
 
 
@@ -890,8 +892,8 @@ def distribusi_jenis_detail(request, jenis_id):
     # tetap menampilkan SEMUA perangkat (termasuk IPP / Belum STAP).
     count_qs = devices_qs.filter(status_aset='UP2B')
     total = count_qs.count()
-    operasi_count = count_qs.filter(status_operasi='operasi').count()
-    tidak_count   = count_qs.filter(status_operasi='tidak_operasi').count()
+    jumlah_status = status_operasi_def.hitung_status(count_qs)
+    status_perangkat = status_operasi_def.daftar_status(jumlah_status)
 
     # ── Sebaran per Merk ──────────────────────────────────────────────────────
     merk_qs = (
@@ -940,9 +942,9 @@ def distribusi_jenis_detail(request, jenis_id):
     return render(request, 'devices/distribusi_jenis_detail.html', {
         'jenis':          jenis_obj,
         'total':          total,
-        'operasi_count':  operasi_count,
-        'tidak_count':    tidak_count,
-        'pct_operasi':    round(operasi_count / total * 100) if total else 0,
+        'status_perangkat': status_perangkat,
+        'status_json':    json.dumps(status_perangkat),
+        'pct_operasi':    round(jumlah_status['operasi'] / total * 100) if total else 0,
         'merk_data':      merk_data,
         'type_data':      type_data,
         'device_list':    device_list,
@@ -2100,7 +2102,7 @@ def export_devices_excel(request):
     def _write_inventory_sheet(ws, title, device_list):
         """Isi satu worksheet dengan daftar perangkat (judul, header, data)."""
         # Judul
-        ws.merge_cells('A1:O1')
+        ws.merge_cells('A1:P1')
         title_cell = ws['A1']
         title_cell.value = title
         title_cell.font = Font(bold=True, size=13)
@@ -2108,7 +2110,7 @@ def export_devices_excel(request):
         title_cell.fill = PatternFill("solid", fgColor="EFF6FF")
         ws.row_dimensions[1].height = 28
 
-        ws.merge_cells('A2:O2')
+        ws.merge_cells('A2:P2')
         ws['A2'].value = f"Dicetak: {date.today().strftime('%d %B %Y')}"
         ws['A2'].alignment = Alignment(horizontal="center")
         ws['A2'].font = Font(size=10, italic=True, color="64748B")
@@ -2116,11 +2118,12 @@ def export_devices_excel(request):
 
         ws.row_dimensions[3].height = 6  # spacer
 
-        # Header — 15 columns
+        # Header — 16 columns
         headers = ['No', 'Nama', 'Jenis', 'Merk', 'Type/Model', 'Serial Number',
                    'IP Address', 'Lokasi', 'Firmware', 'Health Index', 'Kategori HI',
-                   'Asset ID', 'Status Aset', 'Terakhir Pemeliharaan', 'Terakhir Inspeksi']
-        col_widths = [5, 25, 15, 15, 18, 20, 16, 20, 15, 13, 16, 14, 16, 22, 20]
+                   'Asset ID', 'Status Aset', 'Terakhir Pemeliharaan', 'Terakhir Inspeksi',
+                   'Status Operasi']
+        col_widths = [5, 25, 15, 15, 18, 20, 16, 20, 15, 13, 16, 14, 16, 22, 20, 22]
 
         for col_idx, (header, width) in enumerate(zip(headers, col_widths), 1):
             cell = ws.cell(row=4, column=col_idx, value=header)
@@ -2162,6 +2165,7 @@ def export_devices_excel(request):
                 d.get_status_aset_display(),
                 _fmt_date(maint_latest.get(d.id)),
                 _fmt_date(insp_latest.get(d.id)),
+                d.get_status_operasi_display(),
             ]
             for col_idx, value in enumerate(row_data, 1):
                 cell = ws.cell(row=ws_row, column=col_idx, value=value)
@@ -2558,7 +2562,6 @@ def device_event_add(request, pk):
                 # ke nama branch penyimpanan (atau kosongkan jika tidak ada branch)
                 if pembongkaran_tipe == 'perangkat':
                     from devices.models import Branch
-                    old_lokasi = device.lokasi
                     if branch_id_event:
                         try:
                             br_obj = Branch.objects.get(pk=branch_id_event)
@@ -2567,9 +2570,13 @@ def device_event_add(request, pk):
                             new_lokasi = disimpan_di or ''
                     else:
                         new_lokasi = disimpan_di or ''
-                    if new_lokasi != old_lokasi:
-                        device.lokasi = new_lokasi
-                        device.save(update_fields=['lokasi'])
+                    import copy
+                    from devices.device_audit import log_edit
+                    sebelum = copy.copy(device)
+                    device.lokasi = new_lokasi
+                    device.status_operasi = status_operasi_def.status_setelah_dibongkar(alasan_penggantian)
+                    device.save(update_fields=['lokasi', 'status_operasi'])
+                    log_edit(sebelum, device, request.user)
                 if komponen_terkait_obj:
                     # Jika alasan rusak/kinerja → tandai rusak; lainnya → tidak_ada
                     new_status = 'rusak' if alasan_penggantian in ('rusak', 'kinerja') else 'tidak_ada'
@@ -2594,6 +2601,14 @@ def device_event_add(request, pk):
                         item_b.save(update_fields=['status', 'event_pasang'])
                         event.item_bongkar_ref = item_b
                         event.save(update_fields=['item_bongkar_ref'])
+                        if item_b.tipe == 'perangkat':
+                            import copy
+                            status_operasi_def.tutup_bongkaran(device, event)
+                            from devices.device_audit import log_edit
+                            sebelum = copy.copy(device)
+                            device.status_operasi = status_operasi_def.OPERASI
+                            device.save(update_fields=['status_operasi'])
+                            log_edit(sebelum, device, request.user)
                         if item_b.komponen_terkait:
                             item_b.komponen_terkait.status = 'terpasang'
                             item_b.komponen_terkait.tanggal_pasang = _tz.localdate()
@@ -2641,7 +2656,7 @@ def device_event_add(request, pk):
                     type          = type_baru or device.type,
                     serial_number = sn_baru,
                     lokasi        = lokasi_baru,
-                    status_operasi = 'aktif',
+                    status_operasi = status_operasi_def.OPERASI,
                     created_by    = request.user,
                     keterangan    = f'Menggantikan: {device.nama} (terpasang {tanggal})',
                 )
@@ -2678,7 +2693,7 @@ def device_event_add(request, pk):
                     lokasi_lama_baru = f'GUDANG — {lokasi_simpan}'
 
                 update_fields = ['status_operasi']
-                device.status_operasi = 'tidak_operasi'
+                device.status_operasi = status_operasi_def.status_setelah_dibongkar(alasan_penggantian)
                 if lokasi_lama_baru:
                     device.lokasi = lokasi_lama_baru
                     update_fields.append('lokasi')
@@ -3060,7 +3075,9 @@ def api_peta_jaringan(request):
                 score = None
                 kat   = None
 
-            scores.append(score)
+            # Standby OFF sengaja dimatikan: tidak ikut rata-rata HI site.
+            if dev.status_operasi != status_operasi_def.STANDBY_OFF:
+                scores.append(score)
             device_list.append({
                 'id':        dev.pk,
                 'nama':      dev.nama,
@@ -3069,6 +3086,8 @@ def api_peta_jaringan(request):
                 'type':      dev.type or '',
                 'ip':        str(dev.ip_address) if dev.ip_address else '',
                 'status':    dev.status_operasi,
+                'status_label': dev.get_status_operasi_display(),
+                'status_warna': dev.gaya_status['warna'],
                 'hi_score':  score,
                 'hi_label':  kat['label']  if kat else '\u2014',
                 'hi_accent': kat['accent'] if kat else '#94a3b8',
@@ -3268,6 +3287,9 @@ def global_search_api(request):
             'ip_address':     d.ip_address or '',
             'lokasi':         d.lokasi or '',
             'status_operasi': d.status_operasi,
+            'status_label':   d.get_status_operasi_display(),
+            'status_warna':   d.gaya_status['warna'],
+            'status_teks':    d.gaya_status['teks'],
             'foto_url':       d.foto.url if d.foto else '',
             'url':            _rev('device_view', args=[d.pk]),
         })

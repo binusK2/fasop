@@ -43,16 +43,6 @@
         vertical-align: middle;
     }
     .device-table tbody tr:hover { background: #f8fafc; }
-    .pill-op {
-        display: inline-block;
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 9px;
-        border-radius: 20px;
-        letter-spacing: 0.3px;
-    }
-    .pill-operasi { background: #dcfce7; color: #15803d; }
-    .pill-tidak   { background: #fee2e2; color: #b91c1c; }
 </style>
 
 <!-- Header -->
@@ -65,7 +55,7 @@
             Distribusi Merk &amp; Tipe &mdash; {{ jenis.name }}
         </h5>
         <div style="font-size:12px;color:#94a3b8;margin-top:2px;">
-            {{ total }} perangkat &mdash; {{ operasi_count }} operasi &middot; {{ tidak_count }} tidak operasi
+            {{ total }} perangkat &mdash; {% for s in status_perangkat %}{% if not forloop.first %} &middot; {% endif %}{{ s.jumlah }} {{ s.label }}{% endfor %}
         </div>
     </div>
     <a href="{% url 'device_list' %}?jenis={{ jenis.id }}" class="btn btn-sm btn-outline-primary ms-auto">
@@ -73,27 +63,23 @@
     </a>
 </div>
 
-<!-- Ringkasan 4 angka -->
+<!-- Ringkasan angka -->
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-4 col-xl-2">
         <div class="stat-card text-center">
             <div style="font-size:30px;font-weight:700;color:#0f172a;font-family:'JetBrains Mono',monospace;line-height:1;">{{ total }}</div>
             <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Total Perangkat</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-card text-center">
-            <div style="font-size:30px;font-weight:700;color:#15803d;font-family:'JetBrains Mono',monospace;line-height:1;">{{ operasi_count }}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Operasi ({{ pct_operasi }}%)</div>
+    {% for s in status_perangkat %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card text-center" title="{{ s.arti }}">
+            <div style="font-size:30px;font-weight:700;color:{{ s.teks }};font-family:'JetBrains Mono',monospace;line-height:1;">{{ s.jumlah }}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">{{ s.label }}{% if s.kode == 'operasi' %} ({{ pct_operasi }}%){% endif %}</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-card text-center">
-            <div style="font-size:30px;font-weight:700;color:#b91c1c;font-family:'JetBrains Mono',monospace;line-height:1;">{{ tidak_count }}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Tidak Operasi</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
+    {% endfor %}
+    <div class="col-6 col-md-4 col-xl-2">
         <div class="stat-card text-center">
             <div style="font-size:30px;font-weight:700;color:#7c3aed;font-family:'JetBrains Mono',monospace;line-height:1;">{{ merk_data|length }}</div>
             <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Jumlah Merk</div>
@@ -115,15 +101,11 @@
                     <div style="font-size:9px;color:#94a3b8;">operasi</div>
                 </div>
             </div>
-            <div style="display:flex;gap:16px;margin-top:14px;font-size:12px;">
-                <span style="display:flex;align-items:center;gap:5px;">
-                    <span style="width:9px;height:9px;border-radius:50%;background:#10b981;display:inline-block;"></span>
-                    <span style="color:#64748b;">Operasi <strong style="color:#15803d;">{{ operasi_count }}</strong></span>
-                </span>
-                <span style="display:flex;align-items:center;gap:5px;">
-                    <span style="width:9px;height:9px;border-radius:50%;background:#ef4444;display:inline-block;"></span>
-                    <span style="color:#64748b;">Tidak <strong style="color:#b91c1c;">{{ tidak_count }}</strong></span>
-                </span>
+            <div style="display:flex;gap:6px 16px;flex-wrap:wrap;justify-content:center;margin-top:14px;font-size:12px;">
+                {% for s in status_perangkat %}<span style="display:flex;align-items:center;gap:5px;">
+                    <span style="width:9px;height:9px;border-radius:50%;background:{{ s.warna }};display:inline-block;"></span>
+                    <span style="color:#64748b;">{{ s.label }} <strong style="color:{{ s.teks }};">{{ s.jumlah }}</strong></span>
+                </span>{% endfor %}
             </div>
         </div>
     </div>
@@ -182,11 +164,7 @@
                     <td style="color:#475569;">{{ dev.type|default:"—" }}</td>
                     <td style="color:#475569;">{{ dev.lokasi|default:"—" }}</td>
                     <td>
-                        {% if dev.status_operasi == 'operasi' %}
-                            <span class="pill-op pill-operasi">Operasi</span>
-                        {% else %}
-                            <span class="pill-op pill-tidak">Tidak Operasi</span>
-                        {% endif %}
+                        {% include 'devices/_status_operasi.html' with d=dev %}
                     </td>
                     <td>
                         <a href="{% url 'device_detail' dev.pk %}"
@@ -218,25 +196,22 @@ const typeData = JSON.parse('{{ type_json|escapejs }}');
 
 // ── Donut: status operasi ─────────────────────────────────────────────────────
 (function() {
-    const op  = {{ operasi_count }};
-    const tdk = {{ tidak_count }};
+    const status = JSON.parse('{{ status_json|escapejs }}');
+    const total  = status.reduce((a, s) => a + s.jumlah, 0);
     const ctx = document.getElementById('chartStatus');
     if (!ctx) return;
-    const bgColors = (op > 0 && tdk > 0) ? ['#10b981','#ef4444']
-                   : (op > 0)             ? ['#10b981','transparent']
-                                          : ['#e2e8f0','#ef4444'];
     new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Operasi','Tidak Operasi'],
-            datasets: [{ data: [op, tdk||(op===0?1:0)], backgroundColor: bgColors, borderColor:['#fff','#fff'], borderWidth:2, hoverOffset:5 }]
+            labels: status.map(s => s.label),
+            datasets: [{ data: status.map(s => s.jumlah), backgroundColor: status.map(s => s.warna), borderColor:'#fff', borderWidth:2, hoverOffset:5 }]
         },
         options: {
             responsive: false, cutout: '68%',
             plugins: {
                 legend: { display: false },
                 tooltip: { backgroundColor:'#0f172a', padding:8, cornerRadius:8,
-                    callbacks: { label: c => { const t=op+tdk; return t?`  ${c.parsed} perangkat (${Math.round(c.parsed/t*100)}%)`:''; } }
+                    callbacks: { label: c => total ? `  ${c.parsed} perangkat (${Math.round(c.parsed/total*100)}%)` : '' }
                 }
             }
         }
