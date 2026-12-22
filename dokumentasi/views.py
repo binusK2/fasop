@@ -1,13 +1,15 @@
 import json
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.contrib import messages
 from django.http import JsonResponse
 from django.db.models import Q
 from django.utils import timezone
 from .models import SettingRele, GambarDevice
 from .forms import SettingReleForm, GambarDeviceForm
 from devices.models import Device
-from devices.permissions import require_can_edit, is_viewer_only
+from devices.permissions import can_edit, require_can_edit, is_viewer_only
+from auditlog.utils import log_action
 
 
 def _get_device_json(prosis_only=False):
@@ -94,6 +96,26 @@ def setting_create(request):
     })
 
 
+def _tolak_ubah_setting(user, obj):
+    """Alasan `user` tidak boleh mengubah Setting Rele ini, '' bila boleh.
+
+    Satu aturan untuk tombol Edit dan view-nya.
+    """
+    if obj.created_by_id != user.pk and not user.is_superuser:
+        return 'Hanya uploader yang bisa mengubah dokumen ini.'
+    if obj.status == 'on_check':
+        return ('Dokumen sedang diperiksa checker. Tunggu hasilnya, atau minta '
+                'checker mengembalikannya untuk diperbaiki.')
+    return ''
+
+
+def _versi_berikutnya(versi):
+    try:
+        return f'{int(versi) + 1:04d}'
+    except (ValueError, TypeError):
+        return '0002'
+
+
 @login_required
 def setting_detail(request, pk):
     obj = get_object_or_404(SettingRele, pk=pk)
@@ -103,6 +125,7 @@ def setting_detail(request, pk):
     return render(request, 'dokumentasi/setting_detail.html', {
         'obj':             obj,
         'user_can_edit':   not is_viewer_only(user),
+        'bisa_diubah':     can_edit(user) and not _tolak_ubah_setting(user, obj),
         'user_is_checker': user_is_checker,
         'user_is_uploader': user_is_uploader,
     })
@@ -122,10 +145,7 @@ def setting_submit(request, pk):
     if not obj.checker_id:
         return JsonResponse({'ok': False, 'error': 'Checker belum ditentukan — edit dokumen dulu'}, status=400)
     if obj.status == 'perlu_perbaikan':
-        try:
-            obj.versi = f'{int(obj.versi) + 1:04d}'
-        except (ValueError, TypeError):
-            obj.versi = '0002'
+        obj.versi = _versi_berikutnya(obj.versi)
     obj.status = 'on_check'
     obj.catatan_perbaikan = ''
     obj.save()
@@ -174,11 +194,30 @@ def setting_revisi(request, pk):
 @require_can_edit
 def setting_update(request, pk):
     obj = get_object_or_404(SettingRele, pk=pk)
+    alasan = _tolak_ubah_setting(request.user, obj)
+    if alasan:
+        messages.error(request, alasan)
+        return redirect('setting_rele_detail', pk=obj.pk)
     device_json = _get_device_json(prosis_only=True)
     if request.method == 'POST':
         form = SettingReleForm(request.POST, request.FILES, instance=obj)
         if form.is_valid():
-            form.save()
+            # Persetujuan checker hanya berlaku untuk isi yang ia periksa.
+            # Begitu isinya berubah, dokumen kembali draft sebagai versi baru.
+            if form.has_changed():
+                dari_disetujui = obj.status == 'uptodate'
+                if dari_disetujui:
+                    form.instance.status = 'draft'
+                    form.instance.tanggal_cek = None
+                    form.instance.versi = _versi_berikutnya(obj.versi)
+                    messages.warning(
+                        request,
+                        'Dokumen kembali menjadi draft karena isinya berubah. '
+                        'Kirim ke checker untuk diperiksa ulang.')
+                form.save()
+                log_action(request, 'update', 'dokumentasi', 'SettingRele', obj.pk, str(obj),
+                           'Kolom: ' + ', '.join(form.changed_data)
+                           + (' | Up to Date → Draft' if dari_disetujui else ''))
             return redirect('setting_rele_detail', pk=obj.pk)
     else:
         form = SettingReleForm(instance=obj)

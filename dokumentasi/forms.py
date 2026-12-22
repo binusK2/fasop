@@ -7,9 +7,10 @@ from .models import SettingRele, GambarDevice
 class SettingReleForm(forms.ModelForm):
     class Meta:
         model = SettingRele
+        # tanggal_cek sengaja tidak ada: ia diisi saat checker menyetujui
+        # (setting_verify), bukan diketik uploader.
         fields = ['device', 'judul', 'tipe_setting', 'penyulang_bay',
-                  'tanggal', 'file_setting', 'keterangan',
-                  'checker', 'tanggal_cek']
+                  'tanggal', 'file_setting', 'keterangan', 'checker']
         widgets = {
             'device':        forms.Select(attrs={'class': 'form-select', 'id': 'id_device'}),
             'judul':         forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Misal: Setting Rele OC/EF DS Tello Rev.2'}),
@@ -23,7 +24,6 @@ class SettingReleForm(forms.ModelForm):
             }),
             'keterangan':    forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Catatan tambahan, acuan, referensi dokumen…'}),
             'checker':       forms.Select(attrs={'class': 'form-select'}),
-            'tanggal_cek':   forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -45,7 +45,7 @@ class SettingReleForm(forms.ModelForm):
             .order_by('first_name', 'last_name')
         )
         self.fields['checker'].empty_label = '— Pilih Checker —'
-        for f in ('checker', 'keterangan', 'tanggal_cek',
+        for f in ('checker', 'keterangan',
                   'file_setting', 'tipe_setting', 'penyulang_bay'):
             self.fields[f].required = False
 
