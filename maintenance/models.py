@@ -1539,18 +1539,32 @@ class MaintenanceMasterTrip(models.Model):
 # ─────────────────────────────────────────────────────────────
 
 class MaintenanceDFR(models.Model):
+    """Isian FR.01-OPS.19 "Formulir Pemeliharaan DFR dan PMU".
 
-    YA_TDK  = [('Ya', 'Ya'), ('Tidak', 'Tidak')]
+    Susunan & label tampilannya di `maintenance/formulir_dfr.py`. Kolom berakhiran
+    `_ket` adalah isian titik-titik di kotak kedua formulir ("[ ] ……").
+    Kolom yang tidak ada di formulir baku (`dfr_aktif`, `ping_server_2`,
+    `ping_dfr_2`) tidak lagi diisi, tapi JANGAN dihapus: berisi data lama.
+    """
+
+    YA_TDK  = [('Ya', 'Iya'), ('Tidak', 'Tidak')]
     NRM_ABN = [('Normal', 'Normal'), ('Abnormal', 'Abnormal')]
     TDWN    = [('Terdownload', 'Terdownload'), ('Tidak', 'Tidak')]
     VISUAL  = [('Sangat Baik', 'Sangat Baik'), ('Baik', 'Baik'), ('Kurang Baik', 'Kurang Baik'), ('Jelek', 'Jelek')]
-    GPS_CH  = [('Terhubung', 'Terhubung'), ('No Koneksi', 'No Koneksi')]
+    GPS_CH  = [('Terhubung', 'Terkoneksi'), ('No Koneksi', 'No Koneksi')]
     ALARM   = [('Baik', 'Baik'), ('Ada Alarm', 'Ada Alarm')]
 
     maintenance = models.OneToOneField(
         Maintenance, on_delete=models.CASCADE,
         related_name='maintenancedfr',
     )
+
+    # Satuan semua tegangan bay1_*_v_*/bay2_*_v_* baris ini. Formulir baku memakai V,
+    # sedangkan form sebelum FR.01-OPS.19 berlabel kV — angka lamanya tetap kV dan
+    # tidak dikonversi (migrasi 0062 menandainya 'kV').
+    satuan_tegangan = models.CharField(max_length=2, default='V', editable=False,
+                                       choices=[('V', 'V'), ('kV', 'kV')],
+                                       verbose_name='Satuan Tegangan')
 
     # ── Header DFR-specific ──────────────────────────────────────
     bay_feeder_1 = models.CharField(max_length=100, blank=True, verbose_name='BAY/FEEDER 1')
@@ -1564,11 +1578,17 @@ class MaintenanceDFR(models.Model):
 
     # ── I. Pengecekan Panel DFR ──────────────────────────────────
     kartu_kontrol = models.CharField(max_length=30, blank=True, default='Terisi',
-                                     choices=[('Terisi','Terisi'),('Tidak','Tidak')])
+                                     choices=[('Terisi','Terisi'),('Tidak','Tidak')],
+                                     verbose_name='Mengisi Kartu Kontrol')
+    kartu_kontrol_ket = models.CharField(max_length=100, blank=True, verbose_name='Mengisi Kartu Kontrol — keterangan')
     outdoor_panel = models.CharField(max_length=30, blank=True, default='Bersih',
-                                     choices=[('Bersih','Bersih'),('Kotor','Kotor')])
+                                     choices=[('Bersih','Bersih'),('Kotor','Kotor')],
+                                     verbose_name='Membersihkan Outdoor Panel')
+    outdoor_panel_ket = models.CharField(max_length=100, blank=True, verbose_name='Membersihkan Outdoor Panel — keterangan')
     indoor_panel  = models.CharField(max_length=30, blank=True, default='Bersih',
-                                     choices=[('Bersih','Bersih'),('Kotor','Kotor')])
+                                     choices=[('Bersih','Bersih'),('Kotor','Kotor')],
+                                     verbose_name='Membersihkan Indoor Panel')
+    indoor_panel_ket = models.CharField(max_length=100, blank=True, verbose_name='Membersihkan Indoor Panel — keterangan')
     type_dfr      = models.CharField(max_length=50,  blank=True, verbose_name='Type DFR')
     sn_dfr        = models.CharField(max_length=100, blank=True, verbose_name='SN DFR')
     merk_dfr      = models.CharField(max_length=100, blank=True, verbose_name='Merk DFR')
@@ -1583,14 +1603,21 @@ class MaintenanceDFR(models.Model):
     waktu_dfr   = models.CharField(max_length=30, blank=True, default='Sesuai',
                                    choices=[('Sesuai','Sesuai'),('Tidak Sesuai','Tidak Sesuai')],
                                    verbose_name='Pengecekan Waktu DFR')
+    waktu_dfr_ket = models.CharField(max_length=100, blank=True, verbose_name='Pengecekan Waktu DFR — keterangan')
 
     # ── III. Disturbance Fault Recorder ─────────────────────────
-    dfr_aktif      = models.CharField(max_length=5,  blank=True, default='Ya', choices=YA_TDK,
-                                      verbose_name='DFR Aktif')
+    # Tidak ada di FR.01-OPS.19 — hanya dibaca dari data lama (bawaan kosong
+    # supaya baris baru tidak mengaku "DFR Aktif" tanpa ada yang mengisinya).
+    dfr_aktif      = models.CharField(max_length=5,  blank=True, default='', choices=YA_TDK,
+                                      verbose_name='DFR Aktif (form lama)')
+    pembersihan_parts = models.CharField(max_length=5, blank=True, default='Ya', choices=YA_TDK,
+                                         verbose_name='Pembersihan Parts')
     fisik_alarm    = models.CharField(max_length=15, blank=True, default='Baik', choices=ALARM,
                                       verbose_name='Pemeriksaan Fisik & Alarm')
+    fisik_alarm_ket = models.CharField(max_length=100, blank=True, verbose_name='Pemeriksaan Fisik & Alarm — keterangan')
     fungsi_rekaman = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN,
                                       verbose_name='Pemeriksaan Fungsi Rekaman')
+    fungsi_rekaman_ket = models.CharField(max_length=100, blank=True, verbose_name='Pemeriksaan Fungsi Rekaman — keterangan')
 
     # ── IV. Jenis Media Komunikasi ───────────────────────────────
     visual_5r     = models.CharField(max_length=15, blank=True, default='Baik', choices=VISUAL,
@@ -1600,32 +1627,48 @@ class MaintenanceDFR(models.Model):
     # Fiber Optic
     fo_tx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='FO Tx')
     fo_rx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='FO Rx')
+    fo_tx_nilai = models.CharField(max_length=50, blank=True, verbose_name='FO Tx — nilai')
+    fo_rx_nilai = models.CharField(max_length=50, blank=True, verbose_name='FO Rx — nilai')
     # Converter FO to Ethernet
     conv_tx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='Converter Tx')
     conv_rx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='Converter Rx')
+    conv_tx_nilai = models.CharField(max_length=50, blank=True, verbose_name='Converter Tx — nilai')
+    conv_rx_nilai = models.CharField(max_length=50, blank=True, verbose_name='Converter Rx — nilai')
     # LAN Cable Ethernet
     lan_tx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='LAN Tx')
     lan_rx = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN, verbose_name='LAN Rx')
+    lan_tx_nilai = models.CharField(max_length=50, blank=True, verbose_name='LAN Tx — nilai')
+    lan_rx_nilai = models.CharField(max_length=50, blank=True, verbose_name='LAN Rx — nilai')
     # Ping Test
-    ping_server_1      = models.CharField(max_length=10, blank=True, verbose_name='Ping Server #1 (ms)')
-    ping_server_2      = models.CharField(max_length=10, blank=True, verbose_name='Ping Server #2 (ms)')
+    ping_server_1      = models.CharField(max_length=10, blank=True, verbose_name='Ping Server (ms)')
+    ping_server_loss   = models.CharField(max_length=10, blank=True, verbose_name='Ping Server (% loss)')
+    # ping_*_2 = pengukuran ms kedua dari form lama, BUKAN % loss.
+    ping_server_2      = models.CharField(max_length=10, blank=True, verbose_name='Ping Server #2 (ms, form lama)')
     ping_server_status = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN,
                                           verbose_name='Ping Server Status')
-    ping_dfr_1         = models.CharField(max_length=10, blank=True, verbose_name='Ping DFR #1 (ms)')
-    ping_dfr_2         = models.CharField(max_length=10, blank=True, verbose_name='Ping DFR #2 (ms)')
+    ping_dfr_1         = models.CharField(max_length=10, blank=True, verbose_name='Ping DFR (ms)')
+    ping_dfr_loss      = models.CharField(max_length=10, blank=True, verbose_name='Ping DFR (% loss)')
+    ping_dfr_2         = models.CharField(max_length=10, blank=True, verbose_name='Ping DFR #2 (ms, form lama)')
     ping_dfr_status    = models.CharField(max_length=10, blank=True, default='Normal', choices=NRM_ABN,
                                           verbose_name='Ping DFR Status')
 
     # ── V. Software / Backup / Power ────────────────────────────
     software_config  = models.CharField(max_length=15, blank=True, default='Terdownload', choices=TDWN,
                                         verbose_name='Software/Config Terdownload')
+    software_config_ket = models.CharField(max_length=100, blank=True, verbose_name='Software/Config — keterangan')
     rekaman_gangguan = models.CharField(max_length=15, blank=True, default='Terdownload', choices=TDWN,
                                         verbose_name='Rekaman Gangguan Terdownload')
+    rekaman_gangguan_ket = models.CharField(max_length=100, blank=True, verbose_name='Rekaman Gangguan — keterangan')
     v_input_power    = models.CharField(max_length=20, blank=True, verbose_name='Tegangan Input Power (VDC)')
     v_backup         = models.CharField(max_length=20, blank=True, verbose_name='Tegangan Backup (VDC)')
     kapasitas_memory = models.CharField(max_length=30, blank=True, verbose_name='Kapasitas Memory DFR')
     catatan_khusus   = models.TextField(blank=True, verbose_name='Catatan Khusus DFR')
     pmu_id           = models.CharField(max_length=100, blank=True, verbose_name='PMU ID')
+    pmu_status       = models.CharField(max_length=10, blank=True, default='', verbose_name='Data PMU',
+                                        choices=[('Include', 'Include PMU'), ('NA', 'NA PMU')])
+    pmu_via          = models.CharField(max_length=25, blank=True, default='', verbose_name='Data PMU via',
+                                        choices=[('WAMS', 'WAMS'),
+                                                 ('PMU Connection Tester', 'PMU Connection Tester')])
 
     # ── Pengukuran BAY 1 ─────────────────────────────────────────
     # Analog Input DFR

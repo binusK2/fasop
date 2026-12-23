@@ -1,8 +1,15 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{% if is_edit %}Edit{% else %}Form{% endif %} Maintenance DFR — {{ device.nama }}{% endblock %}
 {% block page_title %}Form Pemeliharaan DFR dan PMU{% endblock %}
 
 {% block content %}
+{% comment %}
+Isian FR.01-OPS.19. Lembarnya _dfr_kertas.html (dipakai juga halaman lihat & PDF);
+susunannya di maintenance/formulir_dfr.py. Yang ditulis di sini hanya isian FASOP
+yang tidak ada di formulir baku: deskripsi, foto, dan status.
+{% endcomment %}
+{% include 'maintenance/_dfr_gaya.html' %}
 
 <div class="d-flex align-items-center gap-2 mb-3">
     {% include 'maintenance/_tombol_kembali.html' %}
@@ -14,35 +21,42 @@
     {% if is_edit %}action="{% url 'maintenance_edit' maintenance.id %}"{% endif %}>
 {% csrf_token %}
 {% include 'maintenance/_asal_kembali.html' %}
+<input type="hidden" name="maintenance_type" value="Preventive">
 
-<!-- ══ 1. INFORMASI MAINTENANCE ══════════════════════════════ -->
-<div class="card mb-3">
+{% if detail_form.errors or maintenance_form.errors %}
+<div class="alert alert-danger py-2 px-3" style="font-size:13px;">
+    <b>Belum tersimpan.</b> Periksa isian berikut:
+    <ul class="mb-0">
+        {% for f in maintenance_form %}{% for e in f.errors %}<li>{{ f.label }}: {{ e }}</li>{% endfor %}{% endfor %}
+        {% for f in detail_form %}{% for e in f.errors %}<li>{{ f.label }}: {{ e }}</li>{% endfor %}{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="form-text mb-2">
+    Klik lagi kotak yang sudah tercentang untuk mengosongkannya.
+    {% for bl in dfr.blok|slice:":1" %}{% with satuan=bl.baris.0.satuan %}{% if satuan == 'kV' %}<br><b>Tegangan data ini dalam kV</b> karena diisi di form lama; formulir baru memakai V.{% endif %}{% endwith %}{% endfor %}
+</div>
+
+{% static 'img/pln_logo_conv.png' as logo %}
+{% include 'maintenance/_dfr_kertas.html' %}
+
+<div class="card my-3">
     <div class="card-body px-4 py-3">
-        <div class="section-title-bar">
-            <span class="bar" style="background:#3b82f6;"></span>
-            <span>Informasi Maintenance</span>
-        </div>
-        <div class="row g-3 align-items-start">
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">Jenis Maintenance</label>
-                <div style="display:flex;align-items:center;gap:6px;background:#eff6ff;color:#1d4ed8;border:1.5px solid #bfdbfe;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;">
-                    <i class="bi bi-shield-check" style="font-size:14px;"></i> Preventive
-                </div>
-                <input type="hidden" name="maintenance_type" value="Preventive">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Tanggal</label>
-                {{ maintenance_form.date }}
-            </div>
-            {% include 'maintenance/_pelaksana_tag_input.html' %}
-        </div>
-        <div class="row g-3 mt-1">
+        <div class="fw-semibold mb-2" style="font-size:13px;">Catatan FASOP <span class="text-muted fw-normal">(di luar formulir FR.01-OPS.19)</span></div>
+        <div class="row g-3">
             <div class="col-md-8">
-                <label class="form-label fw-semibold">Deskripsi / Keluhan</label>
+                <label class="form-label fw-semibold" for="id_description">Deskripsi / Keluhan</label>
                 {{ maintenance_form.description }}
+                {% if is_edit %}
+                <label class="form-label fw-semibold mt-3" for="id_status">Status</label>
+                {{ maintenance_form.status }}
+                {% else %}
+                <input type="hidden" name="status" value="Open">
+                {% endif %}
             </div>
             <div class="col-md-4">
-                <label class="form-label fw-semibold">Foto Dokumentasi</label>
+                <label class="form-label fw-semibold" for="id_photo">Foto Dokumentasi</label>
                 {{ maintenance_form.photo }}
                 {% include 'maintenance/_update_photo_checkbox.html' %}
                 <div class="form-text">Format: JPG, PNG. Maks 10MB.</div>
@@ -51,367 +65,81 @@
     </div>
 </div>
 
-<!-- ══ 2. HEADER DFR ══════════════════════════════════════════ -->
-<div class="card mb-3">
-    <div class="card-body px-4 py-3">
-        <div class="section-title-bar">
-            <span class="bar" style="background:#0ea5e9;"></span>
-            <span>Identitas &amp; Header DFR</span>
-        </div>
-        <div class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">BAY / FEEDER 1</label>
-                {{ detail_form.bay_feeder_1 }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">BAY / FEEDER 2</label>
-                {{ detail_form.bay_feeder_2 }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Suhu Ruangan (°C)</label>
-                {{ detail_form.suhu_ruangan }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Kelembaban (%)</label>
-                {{ detail_form.kelembaban }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Rasio CT 1</label>
-                {{ detail_form.rasio_ct_1 }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Rasio CT 2</label>
-                {{ detail_form.rasio_ct_2 }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Rasio PT 1</label>
-                {{ detail_form.rasio_pt_1 }}
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Rasio PT 2</label>
-                {{ detail_form.rasio_pt_2 }}
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ══ 3. PENGECEKAN PANEL + GPS + DFR AKTIF (3 kolom) ═══════ -->
-<div class="row g-3 mb-3">
-
-    <!-- Section I: Panel DFR -->
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body px-4 py-3">
-                <div class="section-title-bar">
-                    <span class="bar" style="background:#10b981;"></span>
-                    <span>I. Pengecekan Panel DFR</span>
-                </div>
-                <table class="table table-sm table-bordered align-middle mb-0" style="font-size:12px;">
-                    <thead style="background:#f0fdf4;font-size:11px;">
-                        <tr><th>Item</th><th>Kondisi</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-muted">Isi Kartu Kontrol</td><td>{{ detail_form.kartu_kontrol }}</td></tr>
-                        <tr style="background:#f8fafc;"><td class="fw-semibold text-muted">Outdoor Panel</td><td>{{ detail_form.outdoor_panel }}</td></tr>
-                        <tr><td class="fw-semibold text-muted">Indoor Panel</td><td>{{ detail_form.indoor_panel }}</td></tr>
-                        <tr style="background:#f8fafc;"><td class="fw-semibold text-muted">Tergrounding</td><td>{{ detail_form.tergrounding }}</td></tr>
-                    </tbody>
-                </table>
-                <div class="row g-2 mt-2">
-                    <div class="col-12">
-                        <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Type DFR</label>
-                        {{ detail_form.type_dfr }}
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Merk DFR</label>
-                        {{ detail_form.merk_dfr }}
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label mb-1" style="font-size:12px;font-weight:600;">SN DFR</label>
-                        {{ detail_form.sn_dfr }}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Section II: GPS + Display -->
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body px-4 py-3">
-                <div class="section-title-bar">
-                    <span class="bar" style="background:#6366f1;"></span>
-                    <span>II. GPS &amp; Display DFR</span>
-                </div>
-                <table class="table table-sm table-bordered align-middle mb-2" style="font-size:12px;">
-                    <thead style="background:#eef2ff;font-size:11px;">
-                        <tr><th>Item</th><th>Kondisi</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-muted">Koneksi GPS</td><td>{{ detail_form.kondisi_gps }}</td></tr>
-                        <tr style="background:#f8fafc;"><td class="fw-semibold text-muted">LCD &amp; Keypad</td><td>{{ detail_form.kondisi_lcd }}</td></tr>
-                        <tr><td class="fw-semibold text-muted">Waktu DFR</td><td>{{ detail_form.waktu_dfr }}</td></tr>
-                    </tbody>
-                </table>
-
-                <div class="section-title-bar mt-3">
-                    <span class="bar" style="background:#f59e0b;"></span>
-                    <span>III. Disturbance Fault Recorder</span>
-                </div>
-                <table class="table table-sm table-bordered align-middle mb-0" style="font-size:12px;">
-                    <thead style="background:#fffbeb;font-size:11px;">
-                        <tr><th>Item</th><th>Kondisi</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-muted">DFR Aktif</td><td>{{ detail_form.dfr_aktif }}</td></tr>
-                        <tr style="background:#f8fafc;"><td class="fw-semibold text-muted">Fisik &amp; Alarm</td><td>{{ detail_form.fisik_alarm }}</td></tr>
-                        <tr><td class="fw-semibold text-muted">Fungsi Rekaman</td><td>{{ detail_form.fungsi_rekaman }}</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Section IV: Media Komunikasi -->
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body px-4 py-3">
-                <div class="section-title-bar">
-                    <span class="bar" style="background:#8b5cf6;"></span>
-                    <span>IV. Jenis Media Komunikasi</span>
-                </div>
-                <!-- Visual 5R -->
-                <div class="mb-2">
-                    <label class="form-label mb-1" style="font-size:12px;font-weight:600;">Visual &amp; 5R</label>
-                    {{ detail_form.visual_5r }}
-                </div>
-                <!-- IP Ports -->
-                <div class="row g-2 mb-2">
-                    <div class="col-6">
-                        <label class="form-label mb-1" style="font-size:11px;font-weight:600;">Front Port IP</label>
-                        {{ detail_form.front_port_ip }}
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label mb-1" style="font-size:11px;font-weight:600;">Rear Port IP</label>
-                        {{ detail_form.rear_port_ip }}
-                    </div>
-                </div>
-                <!-- Fiber Optic + Converter + LAN -->
-                <table class="table table-sm table-bordered align-middle mb-2" style="font-size:11px;">
-                    <thead style="background:#f5f3ff;font-size:10px;text-align:center;">
-                        <tr><th style="text-align:left;">Media</th><th>Tx</th><th>Rx</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-muted">Fiber Optic (FO)</td><td>{{ detail_form.fo_tx }}</td><td>{{ detail_form.fo_rx }}</td></tr>
-                        <tr style="background:#faf5ff;"><td class="fw-semibold text-muted">Converter FO→ETH</td><td>{{ detail_form.conv_tx }}</td><td>{{ detail_form.conv_rx }}</td></tr>
-                        <tr><td class="fw-semibold text-muted">LAN Cable ETH</td><td>{{ detail_form.lan_tx }}</td><td>{{ detail_form.lan_rx }}</td></tr>
-                    </tbody>
-                </table>
-                <!-- Ping Test -->
-                <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">
-                    Test Communication (Ping &lt;20% Loss)
-                </div>
-                <table class="table table-sm table-bordered align-middle mb-0" style="font-size:11px;">
-                    <thead style="background:#f8fafc;font-size:10px;text-align:center;">
-                        <tr><th style="text-align:left;">Target</th><th>#1 (ms)</th><th>#2 (ms)</th><th>Status</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td class="fw-semibold text-muted">To Server</td>
-                            <td>{{ detail_form.ping_server_1 }}</td>
-                            <td>{{ detail_form.ping_server_2 }}</td>
-                            <td>{{ detail_form.ping_server_status }}</td>
-                        </tr>
-                        <tr style="background:#f8fafc;">
-                            <td class="fw-semibold text-muted">To Device DFR</td>
-                            <td>{{ detail_form.ping_dfr_1 }}</td>
-                            <td>{{ detail_form.ping_dfr_2 }}</td>
-                            <td>{{ detail_form.ping_dfr_status }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ══ 4. SOFTWARE / BACKUP / POWER ══════════════════════════ -->
-<div class="card mb-3">
-    <div class="card-body px-4 py-3">
-        <div class="section-title-bar">
-            <span class="bar" style="background:#ef4444;"></span>
-            <span>V. Software / Backup Config / Supply Power DFR</span>
-        </div>
-        <div class="row g-3">
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">Software/Config</label>
-                {{ detail_form.software_config }}
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">Rekaman Gangguan</label>
-                {{ detail_form.rekaman_gangguan }}
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">V. Input Power (VDC)</label>
-                {{ detail_form.v_input_power }}
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">V. Backup (VDC)</label>
-                {{ detail_form.v_backup }}
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">Kapasitas Memory</label>
-                {{ detail_form.kapasitas_memory }}
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-semibold">PMU ID</label>
-                {{ detail_form.pmu_id }}
-            </div>
-            <div class="col-md-12">
-                <label class="form-label fw-semibold">Catatan Khusus DFR <small class="text-muted fw-normal">(*Include PMU/IA PMU/data PMU via HRMS/PMU Connection Tester)</small></label>
-                {{ detail_form.catatan_khusus }}
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ══ 5. PENGUKURAN BAY 1 ════════════════════════════════════ -->
-<div class="card mb-3">
-    <div class="card-body px-4 py-3">
-        <div class="section-title-bar">
-            <span class="bar" style="background:#1d4ed8;"></span>
-            <span>Pembacaan Pengukuran — BAY 1: <span style="font-style:italic;font-weight:400;color:#64748b;">{{ detail_form.bay_feeder_1.value|default:"…" }}</span></span>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered align-middle mb-0" style="font-size:12px;">
-                <thead style="font-size:11px;text-align:center;">
-                    <tr>
-                        <th style="width:28%;text-align:left;background:#f8fafc;">Pembacaan</th>
-                        <th style="background:#dbeafe;color:#1e40af;">R</th>
-                        <th style="background:#dbeafe;color:#1e40af;">S</th>
-                        <th style="background:#dbeafe;color:#1e40af;">T</th>
-                        <th style="background:#dbeafe;color:#1e40af;">N</th>
-                        <th style="background:#e0e7ff;color:#3730a3;width:12%;">Frekuensi (Hz)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr style="background:#eff6ff;">
-                        <td class="fw-semibold" style="font-size:11px;color:#1e40af;">
-                            <i class="bi bi-activity me-1"></i>Analog Input DFR — Tegangan (kV)
-                        </td>
-                        <td>{{ detail_form.bay1_dfr_v_r }}</td>
-                        <td>{{ detail_form.bay1_dfr_v_s }}</td>
-                        <td>{{ detail_form.bay1_dfr_v_t }}</td>
-                        <td>{{ detail_form.bay1_dfr_v_n }}</td>
-                        <td rowspan="2" style="vertical-align:middle;">{{ detail_form.bay1_dfr_hz }}</td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold" style="font-size:11px;color:#1e40af;">
-                            <i class="bi bi-activity me-1"></i>Analog Input DFR — Beban (A)
-                        </td>
-                        <td>{{ detail_form.bay1_dfr_i_r }}</td>
-                        <td>{{ detail_form.bay1_dfr_i_s }}</td>
-                        <td>{{ detail_form.bay1_dfr_i_t }}</td>
-                        <td>{{ detail_form.bay1_dfr_i_n }}</td>
-                    </tr>
-                    <tr style="background:#f0fdf4;">
-                        <td class="fw-semibold" style="font-size:11px;color:#065f46;">
-                            <i class="bi bi-cpu me-1"></i>IED Meter Pembanding — Tegangan (kV)
-                        </td>
-                        <td>{{ detail_form.bay1_ied_v_r }}</td>
-                        <td>{{ detail_form.bay1_ied_v_s }}</td>
-                        <td>{{ detail_form.bay1_ied_v_t }}</td>
-                        <td>{{ detail_form.bay1_ied_v_n }}</td>
-                        <td rowspan="2" style="vertical-align:middle;">{{ detail_form.bay1_ied_hz }}</td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold" style="font-size:11px;color:#065f46;">
-                            <i class="bi bi-cpu me-1"></i>IED Meter Pembanding — Beban (A)
-                        </td>
-                        <td>{{ detail_form.bay1_ied_i_r }}</td>
-                        <td>{{ detail_form.bay1_ied_i_s }}</td>
-                        <td>{{ detail_form.bay1_ied_i_t }}</td>
-                        <td>{{ detail_form.bay1_ied_i_n }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-
-<!-- ══ 6. PENGUKURAN BAY 2 ════════════════════════════════════ -->
-<div class="card mb-3">
-    <div class="card-body px-4 py-3">
-        <div class="section-title-bar">
-            <span class="bar" style="background:#065f46;"></span>
-            <span>Pembacaan Pengukuran — BAY 2: <span style="font-style:italic;font-weight:400;color:#64748b;">{{ detail_form.bay_feeder_2.value|default:"…" }}</span></span>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered align-middle mb-0" style="font-size:12px;">
-                <thead style="font-size:11px;text-align:center;">
-                    <tr>
-                        <th style="width:28%;text-align:left;background:#f8fafc;">Pembacaan</th>
-                        <th style="background:#d1fae5;color:#065f46;">R</th>
-                        <th style="background:#d1fae5;color:#065f46;">S</th>
-                        <th style="background:#d1fae5;color:#065f46;">T</th>
-                        <th style="background:#d1fae5;color:#065f46;">N</th>
-                        <th style="background:#e0e7ff;color:#3730a3;width:12%;">Frekuensi (Hz)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr style="background:#f0fdf4;">
-                        <td class="fw-semibold" style="font-size:11px;color:#065f46;">
-                            <i class="bi bi-activity me-1"></i>Analog Input DFR — Tegangan (kV)
-                        </td>
-                        <td>{{ detail_form.bay2_dfr_v_r }}</td>
-                        <td>{{ detail_form.bay2_dfr_v_s }}</td>
-                        <td>{{ detail_form.bay2_dfr_v_t }}</td>
-                        <td>{{ detail_form.bay2_dfr_v_n }}</td>
-                        <td rowspan="2" style="vertical-align:middle;">{{ detail_form.bay2_dfr_hz }}</td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold" style="font-size:11px;color:#065f46;">
-                            <i class="bi bi-activity me-1"></i>Analog Input DFR — Beban (A)
-                        </td>
-                        <td>{{ detail_form.bay2_dfr_i_r }}</td>
-                        <td>{{ detail_form.bay2_dfr_i_s }}</td>
-                        <td>{{ detail_form.bay2_dfr_i_t }}</td>
-                        <td>{{ detail_form.bay2_dfr_i_n }}</td>
-                    </tr>
-                    <tr style="background:#eff6ff;">
-                        <td class="fw-semibold" style="font-size:11px;color:#1e40af;">
-                            <i class="bi bi-cpu me-1"></i>IED Meter Pembanding — Tegangan (kV)
-                        </td>
-                        <td>{{ detail_form.bay2_ied_v_r }}</td>
-                        <td>{{ detail_form.bay2_ied_v_s }}</td>
-                        <td>{{ detail_form.bay2_ied_v_t }}</td>
-                        <td>{{ detail_form.bay2_ied_v_n }}</td>
-                        <td rowspan="2" style="vertical-align:middle;">{{ detail_form.bay2_ied_hz }}</td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold" style="font-size:11px;color:#1e40af;">
-                            <i class="bi bi-cpu me-1"></i>IED Meter Pembanding — Beban (A)
-                        </td>
-                        <td>{{ detail_form.bay2_ied_i_r }}</td>
-                        <td>{{ detail_form.bay2_ied_i_s }}</td>
-                        <td>{{ detail_form.bay2_ied_i_t }}</td>
-                        <td>{{ detail_form.bay2_ied_i_n }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-
-<!-- Submit -->
 {% include 'maintenance/_tombol_aksi_form.html' %}
 
 </form>
 
-<style>
-.section-title-bar { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
-.section-title-bar .bar { width:4px; height:18px; border-radius:3px; flex-shrink:0; }
-.section-title-bar > span:last-child { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:#475569; }
-</style>
+<script>
+(function () {
+    var form = document.getElementById('dfr-form');
+    var CENTANG = '<svg viewBox="0 0 10 10" width="9" height="9"><path d="M1.6 5.2 L4 7.8 L8.4 2.2" fill="none" stroke="#166534" stroke-width="1.8"/></svg>';
 
+    // Klik kotak yang sudah tercentang = kosongkan. Keadaannya dicatat saat
+    // tombol mouse ditekan, karena saat 'click' radio-nya sudah pasti checked.
+    var tadinya = null;
+    form.addEventListener('pointerdown', function (e) {
+        var lab = e.target.closest('label.dfr-opsi, label.dfr-lingkar');
+        var r = lab && lab.querySelector('input[type=radio]');
+        tadinya = r && r.checked ? r : null;
+    });
+    form.addEventListener('click', function (e) {
+        if (e.target.type !== 'radio') return;
+        if (tadinya === e.target) e.target.checked = false;
+        tadinya = null;
+        kosongkanKet(e.target);
+    });
+    form.addEventListener('keydown', function (e) {
+        if (e.target.type === 'radio' && (e.key === 'Delete' || e.key === 'Backspace')) {
+            e.preventDefault();
+            e.target.checked = false;
+            kosongkanKet(e.target);
+        }
+    });
+
+    // Titik-titik terisi = kotak kedua tercentang, dan sebaliknya.
+    function kosongkanKet(radio) {
+        var ket = form.elements[radio.name + '_ket'];
+        if (!ket) return;
+        var kedua = ket.parentNode.querySelector('input[type=radio]');
+        if (!kedua.checked) ket.value = '';
+    }
+    form.addEventListener('change', function (e) {
+        if (e.target.type === 'radio') kosongkanKet(e.target);
+    });
+    form.querySelectorAll('.dfr-ket').forEach(function (ket) {
+        ket.addEventListener('input', function () {
+            if (ket.value.trim()) ket.parentNode.querySelector('input[type=radio]').checked = true;
+        });
+    });
+
+    // Nama bay di tiap blok pembacaan mengikuti BAY/FEEDER di kepala lembar.
+    [1, 2].forEach(function (n) {
+        var asal = form.elements['bay_feeder_' + n];
+        function salin() {
+            form.querySelectorAll('[data-bay="' + n + '"]').forEach(function (el) { el.textContent = asal.value; });
+        }
+        asal.addEventListener('input', salin);
+        salin();
+    });
+
+    // Kotak IP tercentang bila alamatnya diisi.
+    form.querySelectorAll('[data-port]').forEach(function (kotak) {
+        var ip = kotak.parentNode.querySelector('input');
+        function perbarui() { kotak.innerHTML = ip.value.trim() ? CENTANG : ''; }
+        ip.addEventListener('input', perbarui);
+        perbarui();
+    });
+
+    // Hari & Waktu dibaca dari kotak tanggal.
+    var tgl = form.elements['date'];
+    function hari() {
+        var d = tgl.value ? new Date(tgl.value) : null;
+        var ok = d && !isNaN(d);
+        document.getElementById('dfr-hari').textContent = ok ? ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][d.getDay()] : '';
+        document.getElementById('dfr-jam').textContent = ok ? tgl.value.slice(11, 16) + ' WITA' : '';
+    }
+    tgl.addEventListener('input', hari);
+    hari();
+})();
+</script>
 {% endblock %}
