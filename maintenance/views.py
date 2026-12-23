@@ -7,7 +7,7 @@ from devices.permissions import require_can_edit, require_can_delete, require_ca
 from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceFrequencyRelay, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation, BeritaAcaraRecord, BeritaAcaraEviden
 from .models import JENIS_MASTER_STATION
 from .forms import PESAN_PELAKSANA_WAJIB, bersihkan_pelaksana
-from . import catu_daya
+from . import catu_daya, formulir_dfr
 from .forms import MaintenanceForm, MaintenancePLCForm, MaintenanceRouterForm, MaintenanceRadioForm, MaintenanceRepeaterForm, MaintenanceVoIPForm, MaintenanceMuxForm, MaintenanceRectifierForm, MaintenanceTeleproteksiForm, MaintenanceGensetForm, MaintenanceRTUForm, MaintenanceSASForm, MaintenanceRTUGenericForm, MaintenanceBCUForm, MaintenanceRoIPForm, MaintenanceUPSForm, MaintenanceFrequencyRelayForm, MaintenanceMasterTripForm, MaintenanceDFRForm, MaintenanceMasterStationForm
 from devices.models import Device, DeviceType
 from gangguan.models import Gangguan
@@ -206,6 +206,33 @@ def _build_ms_context(dform):
             ('IP Address',            dform['spek_ip']),
         ],
     }
+
+
+def _build_dfr_context(dform, device):
+    """Lembar FR.01-OPS.19 versi isian untuk dfr_form.html."""
+    if dform is None or dform.__class__.__name__ != 'MaintenanceDFRForm':
+        return {}
+    return {'dfr': formulir_dfr.susun(form=dform, lokasi=device.lokasi or '')}
+
+
+def _daftar_pelaksana(maintenance):
+    """Nama pelaksana: isian manual, data lama jatuh ke user teknisi (M2M)."""
+    return (maintenance.pelaksana_names
+            or [t.get_full_name() or t.username for t in maintenance.technicians.all()])
+
+
+def _url_ttd_am(maintenance):
+    profil = getattr(maintenance.signed_by, 'profile', None)
+    return profil.signature.url if profil and profil.signature else ''
+
+
+def _nama_ttd_am(maintenance):
+    user = maintenance.signed_by
+    if not user:
+        return ''
+    if hasattr(user, 'profile'):
+        return user.profile.get_display_name()
+    return user.get_full_name() or user.username
 
 
 def _is_ak3_rtu(device):
@@ -436,6 +463,7 @@ def maintenance_create(request, device_id):
 
     sas_ctx = _build_sas_context(dform)
     ms_ctx  = _build_ms_context(dform)
+    dfr_ctx = _build_dfr_context(dform, device)
 
     return render(request, template, {
         'maintenance_form': mform,
@@ -445,6 +473,7 @@ def maintenance_create(request, device_id):
         **_konteks_kembali(request, device=device),
         **sas_ctx,
         **ms_ctx,
+        **dfr_ctx,
     })
 
 
@@ -950,28 +979,15 @@ def maintenance_detail(request, pk):
             }
             for n in range(1, 8)
         ]) if freq_relay_detail else [],
-        # DFR
-        'dfr_detail': dfr_detail,
-        'dfr_panel_checks': [
-            ('Isi Kartu Kontrol', dfr_detail.kartu_kontrol if dfr_detail else '', 'Terisi'),
-            ('Outdoor Panel',     dfr_detail.outdoor_panel  if dfr_detail else '', 'Bersih'),
-            ('Indoor Panel',      dfr_detail.indoor_panel   if dfr_detail else '', 'Bersih'),
-            ('Tergrounding',      dfr_detail.tergrounding   if dfr_detail else '', 'Ya'),
-        ] if dfr_detail else [],
-        'dfr_gps_checks': [
-            ('Koneksi GPS',   dfr_detail.kondisi_gps if dfr_detail else '', 'Terhubung'),
-            ('LCD & Keypad',  dfr_detail.kondisi_lcd if dfr_detail else '', 'Normal'),
-            ('Waktu DFR',     dfr_detail.waktu_dfr   if dfr_detail else '', 'Sesuai'),
-        ] if dfr_detail else [],
-        'dfr_dfr_checks': [
-            ('DFR Aktif',       dfr_detail.dfr_aktif      if dfr_detail else '', 'Ya'),
-            ('Fisik & Alarm',   dfr_detail.fisik_alarm    if dfr_detail else '', 'Baik'),
-            ('Fungsi Rekaman',  dfr_detail.fungsi_rekaman if dfr_detail else '', 'Normal'),
-        ] if dfr_detail else [],
-        'dfr_v_checks': [
-            ('Software/Config',   dfr_detail.software_config  if dfr_detail else '', 'Terdownload'),
-            ('Rekaman Gangguan',  dfr_detail.rekaman_gangguan if dfr_detail else '', 'Terdownload'),
-        ] if dfr_detail else [],
+        # DFR / PMU
+        'dfr': formulir_dfr.susun(
+            formulir_dfr.nilai_tersimpan(dfr_detail),
+            lokasi=device.lokasi or '',
+            waktu_lokal=dj_timezone.localtime(maintenance.date),
+            pelaksana=_daftar_pelaksana(maintenance),
+            ttd_nama=_nama_ttd_am(maintenance),
+            ttd_gambar=_url_ttd_am(maintenance),
+        ) if dfr_detail else None,
         # Master Trip
         'master_trip_detail': master_trip_detail,
         'mt_pos_rows': ([
@@ -1097,6 +1113,7 @@ def maintenance_edit(request, pk):
 
     sas_ctx = _build_sas_context(dform)
     ms_ctx  = _build_ms_context(dform)
+    dfr_ctx = _build_dfr_context(dform, device)
 
     return render(request, edit_template, {
         'maintenance_form': mform,
@@ -1109,6 +1126,7 @@ def maintenance_edit(request, pk):
         **_konteks_kembali(request, device=device, maintenance=maintenance),
         **sas_ctx,
         **ms_ctx,
+        **dfr_ctx,
     })
 
 # ─────────────────────────────────────────────────────────────────────
@@ -2229,7 +2247,7 @@ def export_maintenance_pdf(request, pk):
             'status':           maintenance.status,
             'description':      maintenance.description or '',
             'catatan_am':       maintenance.catatan_am or '',
-            'signed_by':        maintenance.signed_by.profile.get_display_name() if maintenance.signed_by and hasattr(maintenance.signed_by, 'profile') else (maintenance.signed_by.get_full_name() or maintenance.signed_by.username if maintenance.signed_by else ''),
+            'signed_by':        _nama_ttd_am(maintenance),
         },
 
         'fisik': {
@@ -2738,32 +2756,10 @@ def export_maintenance_pdf(request, pk):
             'catatan':   _g(master_trip_detail, 'catatan', ''),
         } if master_trip_detail else {},
 
-        # DFR / PMU — sama seperti master_trip, nilai pilihan dikirim sebagai
-        # label karena template menampilkannya apa adanya.
-        'dfr': {
-            **{f: _g(dfr_detail, f, '') for f in (
-                'bay_feeder_1', 'bay_feeder_2', 'rasio_ct_1', 'rasio_ct_2',
-                'rasio_pt_1', 'rasio_pt_2', 'suhu_ruangan', 'kelembaban',
-                'type_dfr', 'merk_dfr', 'sn_dfr',
-                'front_port_ip', 'rear_port_ip',
-                'ping_server_1', 'ping_server_2', 'ping_dfr_1', 'ping_dfr_2',
-                'v_input_power', 'v_backup', 'kapasitas_memory', 'pmu_id',
-                'catatan_khusus',
-            )},
-            **{f: _disp(dfr_detail, f) for f in (
-                'kartu_kontrol', 'outdoor_panel', 'indoor_panel', 'tergrounding',
-                'kondisi_gps', 'kondisi_lcd', 'waktu_dfr',
-                'dfr_aktif', 'fisik_alarm', 'fungsi_rekaman', 'visual_5r',
-                'fo_tx', 'fo_rx', 'conv_tx', 'conv_rx', 'lan_tx', 'lan_rx',
-                'ping_server_status', 'ping_dfr_status',
-                'software_config', 'rekaman_gangguan',
-            )},
-            **{f'bay{b}_{src}_{bes}_{fase}': _g(dfr_detail, f'bay{b}_{src}_{bes}_{fase}', '')
-               for b in (1, 2) for src in ('dfr', 'ied')
-               for bes in ('v', 'i') for fase in ('r', 's', 't', 'n')},
-            **{f'bay{b}_{src}_hz': _g(dfr_detail, f'bay{b}_{src}_hz', '')
-               for b in (1, 2) for src in ('dfr', 'ied')},
-        } if dfr_detail else {},
+        # DFR / PMU — nilai mentah; label & susunannya di formulir_dfr.susun()
+        'dfr': formulir_dfr.nilai_tersimpan(dfr_detail),
+        'waktu_lokal': dj_timezone.localtime(maintenance.date),
+        'pelaksana':   _daftar_pelaksana(maintenance),
     }
 
     # ── Corrective detail dict ─────────────────────────────────────

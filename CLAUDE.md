@@ -270,6 +270,26 @@ Rules that protect those signatures, enforced in the views (never only by hiding
 
 **Ghostscript is switched off for Pillow in every process** (`devices.apps.matikan_ghostscript()`, called from `DevicesConfig.ready()`). Pillow picks its parser from a file's *content*, not its name, and renders EPS by running the `gs` PostScript interpreter — so an EPS renamed `foto.jpg` passes `forms.ImageField` and, if Ghostscript is installed on the server, gets executed by thumbnailing (`devices/photo_utils.py`) or by WeasyPrint when the BA evidence is embedded into a PDF (GHSA-r543-q48m-4c9j). WeasyPrint ≥ 70 sets the same flag, but only once `weasyprint` is imported — which FASOP does lazily inside the PDF views, so thumbnails would still reach `gs` before that. Don't move the call into a view or remove it because "WeasyPrint already does it". Guarded by `devices/tests_ghostscript.py`, which fakes `gs` as installed so the test still means something on machines without it.
 
+### Form Pemeliharaan DFR / PMU — FR.01-OPS.19 (`maintenance/formulir_dfr.py`)
+
+Form input, halaman lihat, dan PDF jenis DFR/PMU menggambar partial yang SAMA
+(`maintenance/_dfr_kertas.html`) dari hasil `formulir_dfr.susun()`, satu-satunya
+definisi susunan formulir baku itu. Dijaga `maintenance/tests_dfr.py`.
+
+- **Tanda tangan sengaja tidak mengikuti kertas** (permintaan pengguna, Des 2026):
+  tetap bentuk laporan FASOP yang lama, yaitu nama pelaksana dan Mengetahui
+  Asisten Manager (TTD digital). Jangan menambahkan baris TL/Operator GI.
+- **Tegangan memakai `satuan_tegangan` milik barisnya**: V untuk isian baru
+  (sesuai formulir), kV untuk data sebelum migrasi `0062`. Angkanya tidak pernah
+  dikonversi; form edit data lama memberi tahu satuannya.
+- `ping_*_2` lama berisi ms, sedangkan kolom kedua formulir adalah % loss, jadi
+  loss punya kolom sendiri (`ping_*_loss`). Kolom lama (`KOLOM_LAMA`) tidak bisa
+  diisi lagi tapi isinya tampil di bawah lembar "Isian dari form lama".
+- Kotak centang boleh kosong: radio yang tidak terkirim disimpan kosong, bukan
+  jatuh ke nilai bawaan model (`forms._KotakPilihan`).
+- PDF harus muat satu halaman A4 walau font server lebar (DejaVu); tata letaknya
+  tabel, bukan grid/flex.
+
 ### Cross-Cutting Patterns
 
 - **Auto-numbered IDs** — several apps generate monthly-reset sequence numbers in `save()`/a `generate_nomor_*()` helper instead of using the PK: `gangguan.Gangguan.nomor_gangguan` (`GNG-YYYYMM-XXXX`), `common_enemy.CommonEnemy.nomor_ce` (`CE-YYYYMM-XXXX`), `dokumentasi.SettingRele`/`GambarDevice` (`SR-`/`GR-YYYYMM-XXXX`). Follow this pattern for any new document/ticket model rather than inventing a new scheme.

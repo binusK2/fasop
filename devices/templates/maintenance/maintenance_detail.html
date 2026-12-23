@@ -225,8 +225,8 @@
 
 <div class="row g-3">
 
-    <!-- PANEL KIRI: DEVICE DETAIL + FOTO -->
-    <div class="col-md-4">
+    <!-- PANEL KIRI: DEVICE DETAIL + FOTO (DFR/PMU: di bawah lembar formulir selebar halaman) -->
+    <div class="{% if dfr %}col-12 order-2{% else %}col-md-4{% endif %}"{% if dfr %} style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;align-items:start;"{% endif %}>
 
         <!-- Device Info Card -->
         <div class="card mb-3">
@@ -297,7 +297,7 @@
     </div>
 
     <!-- DETAIL TEKNIS -->
-    <div class="col-md-8">
+    <div class="{% if dfr %}col-12{% else %}col-md-8{% endif %}">
 
         <!-- ═══════════════ DETAIL PLC ═══════════════ -->
         {% if plc_detail %}
@@ -1285,7 +1285,7 @@
         {% endif %}
 
         <!-- ═══════════════ DETAIL DFR ═══════════════ -->
-        {% if dfr_detail %}
+        {% if dfr %}
         {% include 'maintenance/dfr_detail_section.html' %}
         {% endif %}
 

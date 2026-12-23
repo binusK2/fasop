@@ -1,6 +1,8 @@
 import json
 
 from django import forms
+from django.utils.html import format_html
+from . import formulir_dfr
 from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation
 
 
@@ -1035,59 +1037,77 @@ class MaintenanceMasterTripForm(forms.ModelForm):
         }
 
 
-_DFR_TXT = forms.TextInput(attrs={'class': 'form-control form-control-sm'})
-_DFR_SEL = forms.Select(attrs={'class': 'form-select form-select-sm'})
-_DFR_TA  = forms.Textarea(attrs={'class': 'form-control', 'rows': 3})
+class _KotakPilihan(forms.RadioSelect):
+    """Kotak centang formulir DFR — satu dipilih, dan boleh dikosongkan lagi.
+
+    Radio yang tidak dipilih sama sekali tidak ikut terkirim, dan ModelForm
+    mengartikannya "field tidak ada di form": bawaan model ("Normal") atau nilai
+    lama yang tersimpan, bukan kosong seperti yang terlihat di layar.
+    """
+
+    def value_omitted_from_data(self, data, files, name):
+        return False
+
+
+class _RasioWidget(forms.MultiWidget):
+    """Dua kotak "primer / sekunder" untuk satu kolom teks rasio CT/PT."""
+
+    def __init__(self):
+        super().__init__([forms.TextInput(attrs={'class': 'dfr-in', 'aria-label': 'Primer'}),
+                          forms.TextInput(attrs={'class': 'dfr-in', 'aria-label': 'Sekunder'})])
+
+    def decompress(self, value):
+        return list(formulir_dfr.pisah_rasio(value))
+
+    def render(self, name, value, attrs=None, renderer=None):
+        kotak = self.get_context(name, value, attrs)['widget']['subwidgets']
+        kiri, kanan = (self._render(w['template_name'], {'widget': w}, renderer) for w in kotak)
+        return format_html('{}<span class="dfr-garis">/</span>{}', kiri, kanan)
+
+
+class _RasioField(forms.MultiValueField):
+    def __init__(self, **kwargs):
+        super().__init__([forms.CharField(required=False), forms.CharField(required=False)],
+                         widget=_RasioWidget(), required=False, require_all_fields=False, **kwargs)
+
+    def compress(self, data_list):
+        return formulir_dfr.gabung_rasio(*data_list) if data_list else ''
 
 
 class MaintenanceDFRForm(forms.ModelForm):
+    """Isian FR.01-OPS.19. Susunannya di `formulir_dfr.py`, bukan di sini."""
+
+    rasio_ct_1 = _RasioField(label='Rasio CT 1')
+    rasio_ct_2 = _RasioField(label='Rasio CT 2')
+    rasio_pt_1 = _RasioField(label='Rasio PT 1')
+    rasio_pt_2 = _RasioField(label='Rasio PT 2')
+
     class Meta:
         model   = MaintenanceDFR
-        exclude = ['maintenance']
-        widgets = {
-            # Header
-            'bay_feeder_1': _DFR_TXT, 'bay_feeder_2': _DFR_TXT,
-            'rasio_ct_1':   _DFR_TXT, 'rasio_ct_2':   _DFR_TXT,
-            'rasio_pt_1':   _DFR_TXT, 'rasio_pt_2':   _DFR_TXT,
-            'suhu_ruangan': _DFR_TXT, 'kelembaban':   _DFR_TXT,
-            # Section I
-            'kartu_kontrol': _DFR_SEL, 'outdoor_panel': _DFR_SEL,
-            'indoor_panel':  _DFR_SEL, 'tergrounding':  _DFR_SEL,
-            'type_dfr': _DFR_TXT, 'sn_dfr': _DFR_TXT, 'merk_dfr': _DFR_TXT,
-            # Section II
-            'kondisi_gps': _DFR_SEL, 'kondisi_lcd': _DFR_SEL, 'waktu_dfr': _DFR_SEL,
-            # Section III
-            'dfr_aktif': _DFR_SEL, 'fisik_alarm': _DFR_SEL, 'fungsi_rekaman': _DFR_SEL,
-            # Section IV
-            'visual_5r': _DFR_SEL,
-            'front_port_ip': _DFR_TXT, 'rear_port_ip': _DFR_TXT,
-            'fo_tx': _DFR_SEL, 'fo_rx': _DFR_SEL,
-            'conv_tx': _DFR_SEL, 'conv_rx': _DFR_SEL,
-            'lan_tx': _DFR_SEL, 'lan_rx': _DFR_SEL,
-            'ping_server_1': _DFR_TXT, 'ping_server_2': _DFR_TXT, 'ping_server_status': _DFR_SEL,
-            'ping_dfr_1':    _DFR_TXT, 'ping_dfr_2':    _DFR_TXT, 'ping_dfr_status':    _DFR_SEL,
-            # Section V
-            'software_config': _DFR_SEL, 'rekaman_gangguan': _DFR_SEL,
-            'v_input_power': _DFR_TXT, 'v_backup': _DFR_TXT,
-            'kapasitas_memory': _DFR_TXT, 'pmu_id': _DFR_TXT,
-            'catatan_khusus': _DFR_TA,
-            # Bay 1 DFR
-            'bay1_dfr_v_r': _DFR_TXT, 'bay1_dfr_v_s': _DFR_TXT, 'bay1_dfr_v_t': _DFR_TXT, 'bay1_dfr_v_n': _DFR_TXT,
-            'bay1_dfr_i_r': _DFR_TXT, 'bay1_dfr_i_s': _DFR_TXT, 'bay1_dfr_i_t': _DFR_TXT, 'bay1_dfr_i_n': _DFR_TXT,
-            'bay1_dfr_hz':  _DFR_TXT,
-            # Bay 1 IED
-            'bay1_ied_v_r': _DFR_TXT, 'bay1_ied_v_s': _DFR_TXT, 'bay1_ied_v_t': _DFR_TXT, 'bay1_ied_v_n': _DFR_TXT,
-            'bay1_ied_i_r': _DFR_TXT, 'bay1_ied_i_s': _DFR_TXT, 'bay1_ied_i_t': _DFR_TXT, 'bay1_ied_i_n': _DFR_TXT,
-            'bay1_ied_hz':  _DFR_TXT,
-            # Bay 2 DFR
-            'bay2_dfr_v_r': _DFR_TXT, 'bay2_dfr_v_s': _DFR_TXT, 'bay2_dfr_v_t': _DFR_TXT, 'bay2_dfr_v_n': _DFR_TXT,
-            'bay2_dfr_i_r': _DFR_TXT, 'bay2_dfr_i_s': _DFR_TXT, 'bay2_dfr_i_t': _DFR_TXT, 'bay2_dfr_i_n': _DFR_TXT,
-            'bay2_dfr_hz':  _DFR_TXT,
-            # Bay 2 IED
-            'bay2_ied_v_r': _DFR_TXT, 'bay2_ied_v_s': _DFR_TXT, 'bay2_ied_v_t': _DFR_TXT, 'bay2_ied_v_n': _DFR_TXT,
-            'bay2_ied_i_r': _DFR_TXT, 'bay2_ied_i_s': _DFR_TXT, 'bay2_ied_i_t': _DFR_TXT, 'bay2_ied_i_n': _DFR_TXT,
-            'bay2_ied_hz':  _DFR_TXT,
-        }
+        # Kolom form lama tidak ada di formulir baku: tidak diisi lagi, dan
+        # karena tidak ikut form, isinya tidak berubah saat data lama disunting.
+        exclude = ['maintenance', *formulir_dfr.KOLOM_LAMA]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nama, field in self.fields.items():
+            if isinstance(field, forms.TypedChoiceField):
+                field.widget = _KotakPilihan(choices=field.choices)
+            elif isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.update({'class': 'dfr-in', 'rows': 6, 'aria-label': field.label})
+            elif isinstance(field.widget, forms.TextInput):
+                field.widget.attrs.update({'class': 'dfr-in', 'autocomplete': 'off',
+                                           'aria-label': field.label})
+                if nama.startswith(('bay1_', 'bay2_')):
+                    field.widget.attrs['inputmode'] = 'decimal'
+
+    def clean(self):
+        data = super().clean()
+        # Titik-titik yang terisi berarti kotak kedualah yang dicentang.
+        for nama in formulir_dfr.BERKETERANGAN:
+            if data.get(f'{nama}_ket'):
+                data[nama] = MaintenanceDFR._meta.get_field(nama).choices[1][0]
+        return data
 
 # ─────────────────────────────────────────────────────────────────────
 # MASTER STATION / WORKSTATION SCADA / VM SCADA (lihat models.JENIS_MASTER_STATION)

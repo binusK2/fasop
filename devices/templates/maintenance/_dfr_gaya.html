@@ -1,0 +1,130 @@
+{% comment %}Gaya lembar FR.01-OPS.19 (layar & dasar PDF).{% endcomment %}
+<style>
+.dfr-kertas { container-type:inline-size; background:#fff; color:#111; border:1px solid #111; font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:1.3; }
+.dfr-kertas table { width:100%; border-collapse:collapse; table-layout:fixed; margin:0; }
+.dfr-kertas td, .dfr-kertas th { padding:3px 6px; vertical-align:middle; font-weight:400; text-align:left; overflow-wrap:anywhere; }
+.dfr-kertas th { font-weight:700; }
+.dfr-kertas .merah { color:#d00000; }
+.dfr-nilai { font-weight:700; color:#1e3a8a; }
+
+.dfr-kop td { border-bottom:1px solid #111; }
+.dfr-kop .logo { width:84px; text-align:center; border-right:1px solid #111; }
+.dfr-kop .logo img { height:62px; max-width:72px; object-fit:contain; }
+.dfr-kop .judul { text-align:center; font-weight:700; font-size:17px; }
+.dfr-kop .dok { width:220px; border-left:1px solid #111; font-size:11px; }
+.dfr-kop .dok table td { border:0; padding:0 2px; font-weight:700; }
+.dfr-kop .dok table td:first-child { width:92px; }
+
+.dfr-kepala { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; padding:10px 4px; border-bottom:1px solid #111; }
+.dfr-kepala th { width:126px; }
+.dfr-kepala .tt { width:30px; font-weight:700; padding-left:0; padding-right:0; }
+.dfr-kepala tr { height:28px; }
+
+.dfr-dua { display:grid; grid-template-columns:1fr 1fr; }
+.dfr-kiri { border-right:3px double #111; }
+.dfr-kertas .dfr-cek tr, .dfr-kertas .dfr-blok tr, .dfr-kertas .dfr-ttd tr { height:30px; }
+.dfr-cek td, .dfr-ttd td, .dfr-blok td { border:1px dotted #6b7280; }
+.dfr-cek .hdr th, .dfr-ttd .hdr th { text-align:center; border:1px solid #111; border-top:0; }
+.dfr-cek .sub th { border-top:1px solid #111; border-bottom:1px solid #111; }
+.dfr-cek tr > :first-child, .dfr-blok tr > :first-child, .dfr-ttd tr > :first-child { border-left:0; }
+.dfr-cek tr > :last-child, .dfr-blok tr > :last-child, .dfr-ttd tr > :last-child { border-right:0; }
+.dfr-cek tr:last-child td { border-bottom:0; }
+.dfr-blok .nama { text-align:center; font-style:italic; font-weight:400; }
+.dfr-blok th, .dfr-blok .bay { border:1px solid #111; }
+.dfr-blok .fasa th { text-align:center; font-style:italic; font-weight:400; }
+.dfr-blok .besaran { text-align:center; font-size:11px; border-right:1px solid #111; }
+.dfr-blok .ukur { border-right:1px solid #111; }
+.dfr-ttd .hdr th { border-top:1px solid #111; }
+.dfr-ttd td { border:1px solid #111; }
+.dfr-kanan { display:flex; flex-direction:column; }
+.dfr-kanan .dfr-ttd { margin-top:auto; }
+.dfr-kertas .dfr-ttd td { vertical-align:top; border-bottom:0; }
+.dfr-ttd .am { text-align:center; }
+.dfr-ttd .ruang { height:74px; display:flex; align-items:center; justify-content:center; }
+.dfr-ttd .ruang img { max-height:70px; max-width:100%; }
+.dfr-ttd .pelaksana { line-height:1.7; }
+
+.k-lbl { width:52%; } .k-a { width:24%; } .k-b { width:24%; }
+.k-bl { width:19%; }
+.k-r1 { width:28%; } .k-r2 { width:21%; } .k-r3 { width:8%; } .k-r4 { width:22%; } .k-r5 { width:21%; }
+
+.dfr-pil, .dfr-ukur { display:flex; align-items:center; gap:4px; }
+.dfr-ukur { justify-content:flex-end; }
+.dfr-ukur .sat { flex:none; }
+.hz .dfr-ukur { width:24%; }
+.dfr-opsi { white-space:nowrap; }
+.dfr-kotak { display:inline-block; flex:none; width:13px; height:13px; border:1.2px solid #3f8f3f; border-radius:3px; text-align:center; vertical-align:-2px; }
+.dfr-kotak svg { display:block; margin:1px auto 0; }
+.dfr-opsi.dipilih { font-weight:700; white-space:normal; }
+.dfr-opsi.buruk, .dfr-lingkar.buruk { color:#b91c1c; }
+.dfr-kertas .tengah { text-align:center; }
+.dfr-lingkar { display:inline-block; }
+.dfr-lingkar.dipilih { border:1.4px solid #111; border-radius:10px; padding:0 6px; font-weight:700; }
+.dfr-kertas .dfr-catatan td { vertical-align:top; height:210px; border-bottom:0; }
+.dfr-catatan .pmu { margin-bottom:6px; }
+.dfr-lama { border-top:1px solid #111; padding:4px 6px; font-size:11px; color:#4b5563; }
+
+/* ── Isian ── */
+.dfr-isi .dfr-in, .dfr-isi input[type=datetime-local] { width:100%; min-width:0; border:1px solid #cbd5e1; border-radius:4px; background:#f8fafc; padding:3px 6px; font-size:12.5px; line-height:1.3; color:#1e3a8a; font-weight:600; }
+.dfr-isi .dfr-in:focus { outline:2px solid #3b82f6; outline-offset:-1px; background:#fff; }
+.dfr-isi .dfr-in::placeholder { color:#94a3b8; font-weight:400; }
+.dfr-isi td { padding:2px 5px; }
+.dfr-isi .dfr-ukur .dfr-in { text-align:right; }
+.dfr-isi .dfr-ukur .sat, .dfr-isi .dfr-pil > span { white-space:nowrap; }
+.dfr-isi .dfr-rasio { white-space:nowrap; }
+.dfr-isi .dfr-rasio .dfr-in { width:44%; }
+.dfr-isi .dfr-suhu .dfr-in { width:70px; }
+.dfr-isi input[type=datetime-local] { width:auto; max-width:100%; }
+.dfr-hari { margin-left:8px; font-weight:700; color:#1e3a8a; }
+.dfr-garis { display:inline-block; padding:0 6px; }
+.dfr-rasio-kiri { display:inline-block; min-width:80px; }
+.dfr-isi .dfr-opsi { display:inline-flex; align-items:center; gap:5px; margin:0; cursor:pointer; padding:3px 0; }
+.dfr-isi input[type=radio] { appearance:none; -webkit-appearance:none; flex:none; width:17px; height:17px; margin:0; border:1.4px solid #3f8f3f; border-radius:4px; background:#fff center/13px no-repeat; cursor:pointer; }
+.dfr-isi input[type=radio]:checked { background-color:#dcfce7; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.2 L4 7.8 L8.4 2.2' fill='none' stroke='%23166534' stroke-width='1.8'/%3E%3C/svg%3E"); }
+.dfr-isi input[type=radio]:focus-visible { outline:2px solid #3b82f6; outline-offset:1px; }
+.dfr-isi label.dfr-lingkar { margin:0; cursor:pointer; position:relative; }
+.dfr-isi label.dfr-lingkar input { position:absolute; opacity:0; inset:0; width:100%; height:100%; }
+.dfr-isi label.dfr-lingkar span { display:inline-block; padding:2px 7px; border:1.6px solid transparent; border-radius:12px; }
+.dfr-isi label.dfr-lingkar:hover span { background:#f1f5f9; }
+.dfr-isi label.dfr-lingkar input:checked + span { border-color:#166534; background:#dcfce7; font-weight:700; }
+.dfr-isi label.dfr-lingkar input:focus-visible + span { outline:2px solid #3b82f6; }
+.dfr-ping { white-space:nowrap; }
+.dfr-isi .dfr-ping .dfr-in { width:40px; flex:0 1 40px; padding:3px 4px; }
+.dfr-isi .dfr-ping > span { margin-right:auto; }
+.dfr-isi .k-lbl { width:42%; } .dfr-isi .k-a { width:23%; } .dfr-isi .k-b { width:35%; }
+.dfr-isi .k-r1 { width:25%; } .dfr-isi .k-r2 { width:26%; } .dfr-isi .k-r3 { width:8%; } .dfr-isi .k-r4 { width:18%; } .dfr-isi .k-r5 { width:23%; }
+.dfr-kertas.dfr-isi .dfr-cek tr, .dfr-kertas.dfr-isi .dfr-blok tr, .dfr-kertas.dfr-isi .dfr-ttd tr { height:34px; }
+.dfr-petunjuk { color:#6b7280; font-size:11.5px; }
+
+@container (max-width: 900px) {
+    .dfr-dua { grid-template-columns:1fr; }
+    .dfr-kiri { border-right:0; border-bottom:3px double #111; }
+    .dfr-kertas .dfr-catatan td { height:auto; }
+}
+@container (max-width: 640px) {
+    .dfr-kepala { grid-template-columns:1fr; }
+    .dfr-kepala .kosong { display:none; }
+    .dfr-kepala th { width:104px; }
+    .dfr-kop .judul { font-size:13px; }
+    .dfr-kop .logo { width:62px; } .dfr-kop .logo img { height:44px; max-width:52px; }
+    .dfr-kop .unit { font-size:10px; }
+    .dfr-kop .dok { width:128px; font-size:9px; } .dfr-kop .dok table td:first-child { width:58px; }
+    .dfr-cek td, .dfr-blok td, .dfr-ttd td { padding:2px 3px; }
+    .dfr-cek, .dfr-blok { font-size:11px; }
+    .dfr-kertas .k-lbl { width:38%; } .dfr-kertas .k-a { width:28%; } .dfr-kertas .k-b { width:34%; }
+    .dfr-kertas .k-bl { width:22%; }
+    .dfr-kertas .k-r1 { width:22%; } .dfr-kertas .k-r2 { width:22%; } .dfr-kertas .k-r3 { width:4%; } .dfr-kertas .k-r4 { width:28%; } .dfr-kertas .k-r5 { width:24%; }
+    .dfr-blok .nama, .dfr-blok .besaran { font-size:9.5px; }
+    .dfr-pil, .dfr-ukur, .dfr-isi .dfr-opsi { gap:3px; }
+    .dfr-isi .dfr-in { padding:3px 4px; }
+    .dfr-isi .dfr-suhu .dfr-in { width:54px; }
+    .dfr-ping { flex-wrap:wrap; }
+    .dfr-ping > span:first-child { flex:1 0 100%; }
+    .dfr-isi .dfr-ping .dfr-in { width:22px; flex:1 1 20px; padding:3px 2px; }
+    .dfr-kanan .dfr-ukur { flex-wrap:wrap; }
+    .dfr-isi .dfr-kanan .dfr-ukur .dfr-in { flex:1 1 44px; }
+    .dfr-isi label.dfr-lingkar span { padding:2px 5px; }
+    .dfr-lingkar + .dfr-garis, .dfr-isi .dfr-garis { padding:0 1px; }
+    .dfr-kertas .lbl { hyphens:auto; }
+}
+</style>
