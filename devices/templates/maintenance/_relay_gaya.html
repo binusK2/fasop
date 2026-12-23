@@ -1,0 +1,58 @@
+{% comment %}Gaya lembar relay OPS.18 — tambahan di atas _dfr_gaya.html (layar & dasar PDF).{% endcomment %}
+<style>
+.relay .biru, .relay .biru th { background:#c6d9f0; text-align:center; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.relay .info th.biru { text-align:left; padding-left:6px; }
+.relay .pita { display:grid; border-bottom:1px solid #111; }
+.relay .pita.dua { grid-template-columns:35% 65%; }
+.relay .pita.tiga { grid-template-columns:35% 32.5% 32.5%; }
+.relay .pita > div { min-width:0; border-left:1px solid #111; }
+.relay .pita > div:first-child { border-left:0; }
+.relay .pita > div:nth-child(2) { border-left:3px double #111; }
+.relay .dfr-cek td, .relay .dfr-cek th { border:1px dotted #6b7280; border-top:0; }
+.relay .dfr-cek tr > :first-child { border-left:0; }
+.relay .dfr-cek tr > :last-child { border-right:0; }
+.relay .dfr-cek .biru th { border-bottom:1px solid #111; }
+.relay .dfr-cek .biru.ganda th { border-top:1px solid #111; }
+.relay .dfr-cek + .dfr-cek .biru th { border-top:1px solid #111; }
+.relay .pita > div > .dfr-cek:last-child tr:last-child > * { border-bottom:0; }
+.dfr-kertas.relay .dfr-cek .biru.ganda { height:60px; }
+.dfr-kertas.relay.dfr-isi .dfr-cek .biru.ganda { height:68px; }
+.relay .k1 { width:38%; } .relay .k2 { width:32%; } .relay .k3 { width:30%; }
+.relay .i1 { width:25%; } .relay .i2 { width:28%; } .relay .i3 { width:47%; }
+.relay .t1 { width:29%; } .relay .t2 { width:21%; }
+.relay .c1 { width:68%; } .relay .c2 { width:32%; }
+.relay .d1 { width:31%; } .relay .d2 { width:29%; } .relay .d3 { width:22%; } .relay .d4 { width:18%; }
+.relay td.sat { font-weight:700; }
+.relay .pil:last-child .dfr-kotak { border-color:#dc2626; }
+.relay.dfr-isi .pil:last-child input[type=radio] { border-color:#dc2626; }
+.relay.dfr-isi .pil:last-child input[type=radio]:checked { background-color:#fee2e2; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.2 L4 7.8 L8.4 2.2' fill='none' stroke='%23b91c1c' stroke-width='1.8'/%3E%3C/svg%3E"); }
+.relay .rasio .dfr-pil { justify-content:flex-end; }
+.relay .rasio b { white-space:nowrap; }
+.relay .dfr-pil > span:not(.dfr-nilai):not(.dfr-opsi) { flex:none; }
+.relay .dfr-pil > .dfr-nilai { min-width:1.2em; }
+.relay .dfr-garis { padding:0 3px; }
+.relay .catatan { position:relative; padding:5px 7px 20px; height:100%; min-height:120px; }
+.relay .catatan.lebar { height:auto; min-height:84px; border-bottom:1px solid #111; }
+.relay .catatan .dfr-pil { margin-top:5px; }
+.relay .catatan .dfr-pil b { flex:none; }
+.relay .catatan .teks, .relay .catatan textarea { margin-top:6px; }
+.relay .coret { position:absolute; right:7px; bottom:3px; font-size:10.5px; }
+.relay .dfr-ttd .hdr th { border-top:0; }
+.relay .dfr-ttd .ruang { height:62px; }
+.relay.dfr-isi input[type=datetime-local] { display:inline-block; }
+.relay.dfr-isi .dfr-pil, .relay.dfr-isi .dfr-ukur { min-width:0; }
+
+@container (max-width: 900px) {
+    .relay .pita.dua, .relay .pita.tiga { grid-template-columns:1fr; }
+    .relay .pita > div:nth-child(n) { border-left:0; }
+    .relay .pita > div + div { border-top:3px double #111; }
+    .dfr-kertas.relay .dfr-cek .biru.ganda, .dfr-kertas.relay.dfr-isi .dfr-cek .biru.ganda { height:34px; }
+    .relay .catatan { height:auto; }
+}
+@container (max-width: 640px) {
+    .relay .k1 { width:34%; } .relay .k2 { width:30%; } .relay .k3 { width:36%; }
+    .relay .i1 { width:24%; } .relay .i2 { width:28%; } .relay .i3 { width:48%; }
+    .relay .d1 { width:35%; } .relay .d2 { width:23%; } .relay .d3 { width:23%; } .relay .d4 { width:19%; }
+    .dfr-isi.relay label.dfr-lingkar span { padding:2px 3px; }
+}
+</style>

@@ -69,48 +69,11 @@ yang tidak ada di formulir baku: deskripsi, foto, dan status.
 
 </form>
 
+{% include 'maintenance/_dfr_isian_js.html' with form_id='dfr-form' %}
 <script>
 (function () {
     var form = document.getElementById('dfr-form');
     var CENTANG = '<svg viewBox="0 0 10 10" width="9" height="9"><path d="M1.6 5.2 L4 7.8 L8.4 2.2" fill="none" stroke="#166534" stroke-width="1.8"/></svg>';
-
-    // Klik kotak yang sudah tercentang = kosongkan. Keadaannya dicatat saat
-    // tombol mouse ditekan, karena saat 'click' radio-nya sudah pasti checked.
-    var tadinya = null;
-    form.addEventListener('pointerdown', function (e) {
-        var lab = e.target.closest('label.dfr-opsi, label.dfr-lingkar');
-        var r = lab && lab.querySelector('input[type=radio]');
-        tadinya = r && r.checked ? r : null;
-    });
-    form.addEventListener('click', function (e) {
-        if (e.target.type !== 'radio') return;
-        if (tadinya === e.target) e.target.checked = false;
-        tadinya = null;
-        kosongkanKet(e.target);
-    });
-    form.addEventListener('keydown', function (e) {
-        if (e.target.type === 'radio' && (e.key === 'Delete' || e.key === 'Backspace')) {
-            e.preventDefault();
-            e.target.checked = false;
-            kosongkanKet(e.target);
-        }
-    });
-
-    // Titik-titik terisi = kotak kedua tercentang, dan sebaliknya.
-    function kosongkanKet(radio) {
-        var ket = form.elements[radio.name + '_ket'];
-        if (!ket) return;
-        var kedua = ket.parentNode.querySelector('input[type=radio]');
-        if (!kedua.checked) ket.value = '';
-    }
-    form.addEventListener('change', function (e) {
-        if (e.target.type === 'radio') kosongkanKet(e.target);
-    });
-    form.querySelectorAll('.dfr-ket').forEach(function (ket) {
-        ket.addEventListener('input', function () {
-            if (ket.value.trim()) ket.parentNode.querySelector('input[type=radio]').checked = true;
-        });
-    });
 
     // Nama bay di tiap blok pembacaan mengikuti BAY/FEEDER di kepala lembar.
     [1, 2].forEach(function (n) {
@@ -129,17 +92,6 @@ yang tidak ada di formulir baku: deskripsi, foto, dan status.
         ip.addEventListener('input', perbarui);
         perbarui();
     });
-
-    // Hari & Waktu dibaca dari kotak tanggal.
-    var tgl = form.elements['date'];
-    function hari() {
-        var d = tgl.value ? new Date(tgl.value) : null;
-        var ok = d && !isNaN(d);
-        document.getElementById('dfr-hari').textContent = ok ? ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][d.getDay()] : '';
-        document.getElementById('dfr-jam').textContent = ok ? tgl.value.slice(11, 16) + ' WITA' : '';
-    }
-    tgl.addEventListener('input', hari);
-    hari();
 })();
 </script>
 {% endblock %}

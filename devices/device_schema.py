@@ -9,6 +9,15 @@
 #   text, number, date, select, multiselect, textarea
 # ============================================================
 
+# Sensing menentukan lembar pemeliharaan relay (maintenance/formulir_relay.py);
+# lebih dari satu = satu lembar per sensing. Kosong = form pemeliharaan lama.
+SENSING_RELAY = [
+    {"key": "sensing_relay", "label": "Sensing Relay (penentu form pemeliharaan)", "type": "multiselect",
+     "options": ["Frekuensi", "Tegangan", "Arus"]},
+    {"key": "skema_relay",   "label": "Skema", "type": "multiselect",
+     "options": ["UFLS", "ISLAND", "OFGS", "UVLS", "OVLS", "OVTS", "OLS", "OGS", "UPLS"]},
+]
+
 DEVICE_SCHEMA = {
 
     "Router": [
@@ -170,6 +179,7 @@ DEVICE_SCHEMA = {
     ],
 
     "RELE DEFENSE SCHEME": [
+        *SENSING_RELAY,
         {"key": "fungsi_proteksi",  "label": "Fungsi Proteksi",      "type": "multiselect",
          "options": ["Distance (21)", "Overcurrent (51)", "Differential (87)",
                      "Earth Fault (51N)", "Under-Frequency (81U)", "Over-Voltage (59)",
@@ -293,6 +303,7 @@ DEVICE_SCHEMA = {
     ],
 
     "UFLS": [
+        *SENSING_RELAY,
         {"key": "Penyulang"          , "label": "Penyulang",            "type": "text"},
         {"key": "tahapan_selector" , "label": "Tahapan Selector",     "type": "select",
          "options": ["1", "2", "3", "4", "5", "6", "7"]},

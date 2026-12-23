@@ -1,0 +1,65 @@
+{% comment %}
+Perilaku isian lembar formulir baku, dipakai form DFR/PMU dan form relay.
+form_id = id <form>-nya. Inline, bukan berkas statis (lihat catatan popup di CLAUDE.md).
+{% endcomment %}
+<script>
+(function () {
+    var form = document.getElementById('{{ form_id }}');
+
+    // Klik kotak yang sudah tercentang = kosongkan. Keadaannya dicatat saat
+    // tombol mouse ditekan, karena saat 'click' radio-nya sudah pasti checked.
+    var tadinya = null;
+    form.addEventListener('pointerdown', function (e) {
+        var lab = e.target.closest('label.dfr-opsi, label.dfr-lingkar');
+        var r = lab && lab.querySelector('input[type=radio]');
+        tadinya = r && r.checked ? r : null;
+    });
+    form.addEventListener('click', function (e) {
+        if (e.target.type !== 'radio') return;
+        if (tadinya === e.target) e.target.checked = false;
+        tadinya = null;
+        kosongkanKet(e.target);
+    });
+    form.addEventListener('keydown', function (e) {
+        if (e.target.type === 'radio' && (e.key === 'Delete' || e.key === 'Backspace')) {
+            e.preventDefault();
+            e.target.checked = false;
+            kosongkanKet(e.target);
+        }
+    });
+
+    // Titik-titik terisi = kotak kedua tercentang, dan sebaliknya.
+    function kosongkanKet(radio) {
+        var ket = form.elements[radio.name + '_ket'];
+        if (!ket) return;
+        var kedua = ket.parentNode.querySelector('input[type=radio]');
+        if (!kedua.checked) ket.value = '';
+    }
+    form.addEventListener('change', function (e) {
+        if (e.target.type === 'radio') kosongkanKet(e.target);
+    });
+    form.querySelectorAll('.dfr-ket').forEach(function (ket) {
+        ket.addEventListener('input', function () {
+            if (ket.value.trim()) ket.parentNode.querySelector('input[type=radio]').checked = true;
+        });
+    });
+
+    // Hari & Waktu dibaca dari kotak tanggal.
+    var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    var tgl = form.elements['date'];
+    function isi(pilih, teks) {
+        form.querySelectorAll(pilih).forEach(function (el) { el.textContent = teks; });
+    }
+    function hari() {
+        var d = tgl.value ? new Date(tgl.value) : null;
+        var ok = d && !isNaN(d);
+        isi('#dfr-hari', ok ? HARI[d.getDay()] : '');
+        isi('#dfr-jam', ok ? tgl.value.slice(11, 16) + ' WITA' : '');
+        // Lembar kedua dst. mengikuti tanggal di lembar pertama.
+        isi('[data-tanggal]', ok ? HARI[d.getDay()] + ', ' + tgl.value.slice(8, 10) + '-' + tgl.value.slice(5, 7) +
+            '-' + tgl.value.slice(0, 4) + ' / ' + tgl.value.slice(11, 16) + ' WITA' : '');
+    }
+    tgl.addEventListener('input', hari);
+    hari();
+})();
+</script>

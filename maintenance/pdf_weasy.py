@@ -9,7 +9,7 @@ from io import BytesIO
 from django.template.loader import render_to_string
 from django.conf import settings
 
-from . import formulir_dfr
+from . import formulir_dfr, formulir_relay
 from .models import JENIS_MASTER_STATION
 
 
@@ -48,14 +48,10 @@ _TEMPLATE_MAP = {
     **{jenis: 'maintenance/pdf/master_station.html' for jenis in JENIS_MASTER_STATION},
     'ROIP':                'maintenance/pdf/roip.html',
     'UPS':                 'maintenance/pdf/ups.html',
-    'UFLS':            'maintenance/pdf/ufls.html',
-    'UFR ISLAND':      'maintenance/pdf/ufls.html',
-    'OFGS':            'maintenance/pdf/ufls.html',
-    'CDSAS':           'maintenance/pdf/ufls.html',
-    'FREQUENCY RELAY': 'maintenance/pdf/ufls.html',
     'MASTER TRIP':          'maintenance/pdf/master_trip.html',
     'RELE DEFENSE SCHEME':  'maintenance/pdf/master_trip.html',
     'DEFENSE SCHEME':       'maintenance/pdf/master_trip.html',
+    'RELAY OPS.18':         'maintenance/pdf/relay.html',
     'DFR':                  'maintenance/pdf/dfr.html',
     'PMU':                  'maintenance/pdf/dfr.html',
 }
@@ -90,14 +86,10 @@ _TITLES = {
     'VM SCADA':          'Formulir Pemeliharaan VM SCADA',
     'ROIP':         'Formulir Pemeliharaan Peralatan RoIP',
     'UPS':          'Formulir Pemeliharaan Peralatan UPS',
-    'UFLS':            'Form Checklist Frequency Relay — UFLS',
-    'UFR ISLAND':      'Form Checklist Frequency Relay — UFR Island',
-    'OFGS':            'Form Checklist Frequency Relay — OFGS',
-    'CDSAS':           'Form Checklist Frequency Relay — CDSAS',
-    'FREQUENCY RELAY': 'Form Checklist Frequency Relay',
     'MASTER TRIP':         'Form Checklist Master Trip',
     'RELE DEFENSE SCHEME': 'Form Checklist Rele Defense Scheme',
     'DEFENSE SCHEME':      'Form Checklist Rele Defense Scheme',
+    'RELAY OPS.18':        'Formulir Pemeliharaan Relay',
     'DFR':                 'Formulir Pemeliharaan DFR dan PMU',
     'PMU':                 'Formulir Pemeliharaan DFR dan PMU',
 }
@@ -130,11 +122,6 @@ _DOC_CODES = {
     **{jenis: 'UP2B_FML_04_1002' for jenis in JENIS_MASTER_STATION},
     'ROIP':                '',
     'UPS':                 '',
-    'UFLS':            '',
-    'UFR ISLAND':      '',
-    'OFGS':            '',
-    'CDSAS':           '',
-    'FREQUENCY RELAY': '',
     'MASTER TRIP':         '',
     'RELE DEFENSE SCHEME': '',
     'DEFENSE SCHEME':      '',
@@ -628,66 +615,6 @@ def _ctx_ups(data, ctx):
 _CTX_BUILDERS['UPS'] = _ctx_ups
 
 
-def _ctx_freq_relay(data, ctx):
-    fr = data.get('freq_relay', {})
-    settings = []
-    for n in range(1, 8):
-        settings.append({
-            'tahap':   f'F{n}',
-            'frek_hz': fr.get(f'f{n}_hz'),
-            'waktu_s': fr.get(f'f{n}_s'),
-            'rl_no':   fr.get(f'f{n}_rl', ''),
-            'pos_vdc': fr.get(f'f{n}_pos_vdc', ''),
-            'pos_pin': fr.get(f'f{n}_pos_pin', ''),
-            'neg_vdc': fr.get(f'f{n}_neg_vdc', ''),
-            'neg_pin': fr.get(f'f{n}_neg_pin', ''),
-        })
-    aux_rl = []
-    for n in range(1, 8):
-        aux_rl.append({
-            'rl':  fr.get(f'aux{n}_rl', ''),
-            'tf':  fr.get(f'aux{n}_tf', ''),
-            'led': fr.get(f'aux{n}_led', ''),
-        })
-    ctx.update({
-        'ufls': {
-            'healthy':  fr.get('healthy', ''),
-            'frek_oor': fr.get('frek_oor', ''),
-            'alarm':    fr.get('alarm', ''),
-            'fungsi':          fr.get('fungsi', ''),
-            'target_proteksi': fr.get('target_proteksi', ''),
-            'rasio_vt':        fr.get('rasio_vt', ''),
-            'rasio_vt_sekunder': fr.get('rasio_vt_sek', ''),
-            'vblock':          fr.get('vblock', ''),
-            'measurement': {
-                'v_an':  fr.get('v_an', ''), 'v_bn':  fr.get('v_bn', ''),
-                'v_cn':  fr.get('v_cn', ''), 'v_ab':  fr.get('v_ab', ''),
-                'v_bc':  fr.get('v_bc', ''), 'v_ac':  fr.get('v_ac', ''),
-                'frekuensi': fr.get('frekuensi', ''),
-                'v_an_target':  fr.get('target_v_an', ''),
-                'v_bn_target':  fr.get('target_v_bn', ''),
-                'v_cn_target':  fr.get('target_v_cn', ''),
-                'v_ab_target':  fr.get('target_v_ab', ''),
-                'v_bc_target':  fr.get('target_v_bc', ''),
-                'v_ac_target':  fr.get('target_v_ac', ''),
-                'frekuensi_target': fr.get('target_frekuensi', ''),
-            },
-            'settings': settings,
-            'aux_rl':   aux_rl,
-            'supply_dc': fr.get('supply_dc', ''),
-            'selektor':  fr.get('selektor', ''),
-            'catatan':   fr.get('catatan', ''),
-        }
-    })
-
-
-_CTX_BUILDERS['UFLS']            = _ctx_freq_relay
-_CTX_BUILDERS['UFR ISLAND']      = _ctx_freq_relay
-_CTX_BUILDERS['OFGS']            = _ctx_freq_relay
-_CTX_BUILDERS['CDSAS']           = _ctx_freq_relay
-_CTX_BUILDERS['FREQUENCY RELAY'] = _ctx_freq_relay
-
-
 def _ctx_master_trip(data, ctx):
     """Master Trip / Rele Defense Scheme.
 
@@ -765,22 +692,35 @@ _CTX_BUILDERS['RELE DEFENSE SCHEME'] = _ctx_master_trip
 _CTX_BUILDERS['DEFENSE SCHEME']      = _ctx_master_trip
 
 
+def _bahan_lembar(data, ctx):
+    """Isian FASOP yang sama di semua lembar formulir baku (DFR/PMU & relay)."""
+    return {
+        'lokasi':      ctx['info'].get('lokasi', ''),
+        'waktu_lokal': data.get('waktu_lokal'),
+        'pelaksana':   data.get('pelaksana') or [],
+        'ttd_nama':    ctx['signed_by'],
+        'ttd_gambar':  ctx['sig_am'],
+    }
+
+
 def _ctx_dfr(data, ctx):
     """DFR / PMU — lembar FR.01-OPS.19.
 
     `dfr` kosong (blank_maintenance_pdf) menghasilkan formulir kosong yang
     bentuknya sama persis dengan laporan berisi data.
     """
-    ctx['dfr'] = formulir_dfr.susun(
-        data.get('dfr'),
-        lokasi=ctx['info'].get('lokasi', ''),
-        waktu_lokal=data.get('waktu_lokal'),
-        pelaksana=data.get('pelaksana') or [],
-        ttd_nama=ctx['signed_by'],
-        ttd_gambar=ctx['sig_am'],
-    )
+    ctx['dfr'] = formulir_dfr.susun(data.get('dfr'), **_bahan_lembar(data, ctx))
 
 
+def _ctx_relay(data, ctx):
+    """Relay — satu halaman formulir OPS.18 per sensing."""
+    ctx['relay_lembar'] = [
+        formulir_relay.susun(kode, nilai, device=data['device'], utama=i == 0,
+                             **_bahan_lembar(data, ctx))
+        for i, (kode, nilai) in enumerate(data['relay'])]
+
+
+_CTX_BUILDERS['RELAY OPS.18'] = _ctx_relay
 _CTX_BUILDERS['DFR'] = _ctx_dfr
 _CTX_BUILDERS['PMU'] = _ctx_dfr
 

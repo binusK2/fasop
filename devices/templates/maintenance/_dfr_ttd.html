@@ -1,0 +1,26 @@
+{% comment %}Kaki tanda tangan lembar formulir baku: l = susun(...) milik DFR atau relay.{% endcomment %}
+{% comment %}
+Tanda tangan sengaja TIDAK mengikuti kertas (NAMA/TANDA TANGAN, TL/OPERATOR GI):
+pengguna minta bentuk laporan FASOP yang lama — nama pelaksana dan Mengetahui
+Asisten Manager (TTD digital) saja.
+{% endcomment %}
+<table class="dfr-ttd">
+    <tr class="hdr"><th>Mengetahui,</th><th>Pelaksana Pemeliharaan</th></tr>
+    <tr>
+        <td class="am">
+            <div class="jabatan">Asisten Manager Fasilitas Operasi</div>
+            <div class="ruang">{% if l.ttd_gambar %}<img src="{{ l.ttd_gambar }}" alt="Tanda tangan">{% elif l.isi %}<span class="dfr-petunjuk">TTD digital setelah pemeliharaan selesai</span>{% endif %}</div>
+            <div>( {% if l.ttd_nama %}<span class="dfr-nilai">{{ l.ttd_nama }}</span>{% else %}................................{% endif %} )</div>
+        </td>
+        <td class="pelaksana">
+            {% if l.isi and l.utama == False %}
+            <span class="dfr-petunjuk">Sama dengan lembar pertama</span>
+            {% elif l.isi %}
+            {{ maintenance_form.pelaksana_names }}
+            {% include 'maintenance/_pelaksana_tag_widget.html' with hidden_id='id_pelaksana_names' initial_json=pelaksana_names_json error_text=maintenance_form.pelaksana_names.errors.0 %}
+            {% else %}
+            {% for n in l.pelaksana %}<div>{{ forloop.counter }}. <span class="dfr-nilai">{{ n }}</span></div>{% endfor %}
+            {% endif %}
+        </td>
+    </tr>
+</table>

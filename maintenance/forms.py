@@ -2,8 +2,8 @@ import json
 
 from django import forms
 from django.utils.html import format_html
-from . import formulir_dfr
-from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation
+from . import formulir_dfr, formulir_relay
+from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation, MaintenanceFrequencyRelay, MaintenanceRelayTegangan, MaintenanceRelayArus
 
 
 # ─── Widget helpers ───────────────────────────────────────────────────
@@ -918,70 +918,6 @@ class MaintenanceUPSForm(forms.ModelForm):
 # ─────────────────────────────────────────────────────────────
 # FORM FREQUENCY RELAY (UFLS / UFR ISLAND / OFGS / CDSAS)
 # ─────────────────────────────────────────────────────────────
-_VI_SEL = forms.Select(attrs={'class': 'form-select form-select-sm'})
-_FR_TXT = forms.TextInput(attrs={'class': 'form-control form-control-sm'})
-_FR_NUM = forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'step': 'any'})
-_FR_SEL = forms.Select(attrs={'class': 'form-select form-select-sm'})
-
-
-class MaintenanceFrequencyRelayForm(forms.ModelForm):
-    class Meta:
-        from .models import MaintenanceFrequencyRelay
-        model = MaintenanceFrequencyRelay
-        exclude = ['maintenance']
-        widgets = {
-            # Visual Inspection
-            'healthy':  _VI_SEL,
-            'frek_oor': _VI_SEL,
-            'alarm':    _VI_SEL,
-            # Info Relay
-            'fungsi':          _FR_SEL,
-            'target_proteksi': _FR_SEL,
-            'rasio_vt':        _FR_TXT,
-            'rasio_vt_sek':    _FR_TXT,
-            'vblock':          _FR_TXT,
-            # Measurement
-            'v_an': _FR_TXT, 'v_bn': _FR_TXT, 'v_cn': _FR_TXT,
-            'v_ab': _FR_TXT, 'v_bc': _FR_TXT, 'v_ac': _FR_TXT,
-            'frekuensi': _FR_TXT,
-            'target_v_an': _FR_TXT, 'target_v_bn': _FR_TXT, 'target_v_cn': _FR_TXT,
-            'target_v_ab': _FR_TXT, 'target_v_bc': _FR_TXT, 'target_v_ac': _FR_TXT,
-            'target_frekuensi': _FR_TXT,
-            # Setting Relay F1-F7
-            'f1_hz': _FR_NUM, 'f1_s': _FR_NUM, 'f1_rl': _FR_TXT,
-            'f1_pos_vdc': _FR_TXT, 'f1_pos_pin': _FR_TXT,
-            'f1_neg_vdc': _FR_TXT, 'f1_neg_pin': _FR_TXT,
-            'f2_hz': _FR_NUM, 'f2_s': _FR_NUM, 'f2_rl': _FR_TXT,
-            'f2_pos_vdc': _FR_TXT, 'f2_pos_pin': _FR_TXT,
-            'f2_neg_vdc': _FR_TXT, 'f2_neg_pin': _FR_TXT,
-            'f3_hz': _FR_NUM, 'f3_s': _FR_NUM, 'f3_rl': _FR_TXT,
-            'f3_pos_vdc': _FR_TXT, 'f3_pos_pin': _FR_TXT,
-            'f3_neg_vdc': _FR_TXT, 'f3_neg_pin': _FR_TXT,
-            'f4_hz': _FR_NUM, 'f4_s': _FR_NUM, 'f4_rl': _FR_TXT,
-            'f4_pos_vdc': _FR_TXT, 'f4_pos_pin': _FR_TXT,
-            'f4_neg_vdc': _FR_TXT, 'f4_neg_pin': _FR_TXT,
-            'f5_hz': _FR_NUM, 'f5_s': _FR_NUM, 'f5_rl': _FR_TXT,
-            'f5_pos_vdc': _FR_TXT, 'f5_pos_pin': _FR_TXT,
-            'f5_neg_vdc': _FR_TXT, 'f5_neg_pin': _FR_TXT,
-            'f6_hz': _FR_NUM, 'f6_s': _FR_NUM, 'f6_rl': _FR_TXT,
-            'f6_pos_vdc': _FR_TXT, 'f6_pos_pin': _FR_TXT,
-            'f6_neg_vdc': _FR_TXT, 'f6_neg_pin': _FR_TXT,
-            'f7_hz': _FR_NUM, 'f7_s': _FR_NUM, 'f7_rl': _FR_TXT,
-            'f7_pos_vdc': _FR_TXT, 'f7_pos_pin': _FR_TXT,
-            'f7_neg_vdc': _FR_TXT, 'f7_neg_pin': _FR_TXT,
-            # AUX RL
-            'aux1_rl': _FR_TXT, 'aux1_tf': _FR_TXT, 'aux1_led': _FR_TXT,
-            'aux2_rl': _FR_TXT, 'aux2_tf': _FR_TXT, 'aux2_led': _FR_TXT,
-            'aux3_rl': _FR_TXT, 'aux3_tf': _FR_TXT, 'aux3_led': _FR_TXT,
-            'aux4_rl': _FR_TXT, 'aux4_tf': _FR_TXT, 'aux4_led': _FR_TXT,
-            'aux5_rl': _FR_TXT, 'aux5_tf': _FR_TXT, 'aux5_led': _FR_TXT,
-            'aux6_rl': _FR_TXT, 'aux6_tf': _FR_TXT, 'aux6_led': _FR_TXT,
-            'aux7_rl': _FR_TXT, 'aux7_tf': _FR_TXT, 'aux7_led': _FR_TXT,
-            # Catatan
-            'supply_dc': _FR_TXT,
-            'selektor':  _FR_TXT,
-            'catatan':   forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-        }
 
 
 _MT_TXT = forms.TextInput(attrs={'class': 'form-control form-control-sm'})
@@ -1108,6 +1044,117 @@ class MaintenanceDFRForm(forms.ModelForm):
             if data.get(f'{nama}_ket'):
                 data[nama] = MaintenanceDFR._meta.get_field(nama).choices[1][0]
         return data
+
+
+class _GandaField(forms.MultipleChoiceField):
+    """Pilihan "coret yang tidak perlu": boleh lebih dari satu, disimpan 'OLS / UPLS'."""
+
+    def prepare_value(self, value):
+        return formulir_relay.pisah(value)
+
+    def clean(self, value):
+        dipilih = super().clean(value)
+        return formulir_relay.PEMISAH.join(k for k, _ in self.choices if k in dipilih)
+
+
+class _LembarRelayForm(forms.ModelForm):
+    """Isian satu lembar relay OPS.18. Susunannya di `formulir_relay.py`."""
+
+    formulir = None
+
+    def __init__(self, *args, device=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nama, isi in formulir_relay.nilai_awal(self.formulir, device).items():
+            # Laporan lama tidak menyimpan merek/type/no seri; fungsinya tidak
+            # ditebak, supaya yang memang dikosongkan tetap kosong.
+            if not self.instance.pk or (nama != 'fungsi' and not self.initial.get(nama)):
+                self.initial[nama] = isi
+        for nama in ('fungsi', 'target_proteksi'):
+            self.fields[nama] = _GandaField(
+                label=self.fields[nama].label, required=False,
+                choices=formulir_relay.pilihan_ganda(self.formulir, nama, getattr(self.instance, nama)))
+        for nama, field in self.fields.items():
+            if isinstance(field, forms.TypedChoiceField):
+                field.widget = _KotakPilihan(choices=field.choices)
+            elif isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.update({'class': 'dfr-in', 'rows': 4, 'aria-label': field.label})
+            elif isinstance(field.widget, (forms.TextInput, forms.NumberInput)):
+                field.widget.attrs.update({'class': 'dfr-in', 'autocomplete': 'off',
+                                           'aria-label': field.label})
+        for _label, nama, _satuan in self.formulir.ukur:
+            self.fields[nama].widget.attrs['inputmode'] = 'decimal'
+
+    def clean(self):
+        data = super().clean()
+        # Titik-titik yang terisi berarti kotak kedualah yang dicentang.
+        for _label, nama in self.formulir.visual:
+            if data.get(f'{nama}_ket'):
+                data[nama] = 'Abnormal'
+        return data
+
+
+class MaintenanceFrequencyRelayForm(_LembarRelayForm):
+    formulir = formulir_relay.FREKUENSI
+
+    class Meta:
+        model   = MaintenanceFrequencyRelay
+        exclude = ['maintenance']
+
+
+class MaintenanceRelayTeganganForm(_LembarRelayForm):
+    formulir = formulir_relay.TEGANGAN
+
+    class Meta:
+        model   = MaintenanceRelayTegangan
+        exclude = ['maintenance']
+
+
+class MaintenanceRelayArusForm(_LembarRelayForm):
+    formulir = formulir_relay.ARUS
+
+    class Meta:
+        model   = MaintenanceRelayArus
+        exclude = ['maintenance']
+
+
+FORM_LEMBAR_RELAY = {c.formulir.kode: c for c in (
+    MaintenanceFrequencyRelayForm, MaintenanceRelayTeganganForm, MaintenanceRelayArusForm)}
+
+
+class LembarRelayForms:
+    """Satu atau lebih lembar relay dalam satu pemeliharaan.
+
+    Tiap lembar ber-prefix kodenya sendiri. `lembar_relay` yang ikut terkirim
+    menyebut lembar mana yang DIGAMBAR saat form dibuka: kalau sensing peralatan
+    diubah orang lain di antaranya, isian yang tidak cocok akan terbaca kosong —
+    simpan ditolak daripada menyimpan lembar kosong.
+    """
+
+    PENANDA = 'lembar_relay'
+
+    def __init__(self, kode, device, data=None, maintenance=None):
+        self.kode = kode
+        self.penanda = ','.join(kode)
+        self.usang = data is not None and data.get(self.PENANDA) != self.penanda
+        self.forms = [
+            FORM_LEMBAR_RELAY[k](
+                data, prefix=k, device=device,
+                instance=formulir_relay.detail_lembar(maintenance, k) if maintenance else None)
+            for k in kode]
+
+    def is_valid(self):
+        return all([f.is_valid() for f in self.forms]) and not self.usang
+
+    @property
+    def salah(self):
+        return any(f.errors for f in self.forms)
+
+    def simpan(self, maintenance):
+        for form in self.forms:
+            detail = form.save(commit=False)
+            detail.maintenance = maintenance
+            detail.save()
+
 
 # ─────────────────────────────────────────────────────────────────────
 # MASTER STATION / WORKSTATION SCADA / VM SCADA (lihat models.JENIS_MASTER_STATION)

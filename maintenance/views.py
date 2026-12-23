@@ -4,11 +4,12 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.views.decorators.clickjacking import xframe_options_exempt, xframe_options_sameorigin
 from devices.permissions import require_can_edit, require_can_delete, require_can_soft_delete, is_viewer_only
-from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceFrequencyRelay, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation, BeritaAcaraRecord, BeritaAcaraEviden
+from .models import Maintenance, MaintenancePLC, MaintenanceRouter, MaintenanceRadio, MaintenanceRepeater, MaintenanceVoIP, MaintenanceMux, MaintenanceRectifier, MaintenanceTeleproteksi, MaintenanceGenset, MaintenanceRTU, MaintenanceSAS, MaintenanceRTUGeneric, MaintenanceBCU, MaintenanceRoIP, MaintenanceUPS, MaintenanceMasterTrip, MaintenanceDFR, MaintenanceMasterStation, BeritaAcaraRecord, BeritaAcaraEviden
 from .models import JENIS_MASTER_STATION
 from .forms import PESAN_PELAKSANA_WAJIB, bersihkan_pelaksana
-from . import catu_daya, formulir_dfr
-from .forms import MaintenanceForm, MaintenancePLCForm, MaintenanceRouterForm, MaintenanceRadioForm, MaintenanceRepeaterForm, MaintenanceVoIPForm, MaintenanceMuxForm, MaintenanceRectifierForm, MaintenanceTeleproteksiForm, MaintenanceGensetForm, MaintenanceRTUForm, MaintenanceSASForm, MaintenanceRTUGenericForm, MaintenanceBCUForm, MaintenanceRoIPForm, MaintenanceUPSForm, MaintenanceFrequencyRelayForm, MaintenanceMasterTripForm, MaintenanceDFRForm, MaintenanceMasterStationForm
+from . import catu_daya, formulir_dfr, formulir_relay
+from .lembar import nilai_tersimpan
+from .forms import LembarRelayForms, MaintenanceForm, MaintenancePLCForm, MaintenanceRouterForm, MaintenanceRadioForm, MaintenanceRepeaterForm, MaintenanceVoIPForm, MaintenanceMuxForm, MaintenanceRectifierForm, MaintenanceTeleproteksiForm, MaintenanceGensetForm, MaintenanceRTUForm, MaintenanceSASForm, MaintenanceRTUGenericForm, MaintenanceBCUForm, MaintenanceRoIPForm, MaintenanceUPSForm, MaintenanceMasterTripForm, MaintenanceDFRForm, MaintenanceMasterStationForm
 from devices.models import Device, DeviceType
 from gangguan.models import Gangguan
 from inspection.models import InspectionCatuDaya
@@ -142,13 +143,11 @@ DEVICE_FORM_MAP = {
     'ROIP':   (MaintenanceRoIPForm, 'maintenance/roip_form.html'),
     'RoIP':   (MaintenanceRoIPForm, 'maintenance/roip_form.html'),
     'UPS':    (MaintenanceUPSForm,  'maintenance/ups_form.html'),
-    'UFLS':            (MaintenanceFrequencyRelayForm, 'maintenance/frequency_relay_form.html'),
-    'UFR ISLAND':      (MaintenanceFrequencyRelayForm, 'maintenance/frequency_relay_form.html'),
-    'OFGS':            (MaintenanceFrequencyRelayForm, 'maintenance/frequency_relay_form.html'),
-    'CDSAS':           (MaintenanceFrequencyRelayForm, 'maintenance/frequency_relay_form.html'),
-    'FREQUENCY RELAY': (MaintenanceFrequencyRelayForm, 'maintenance/frequency_relay_form.html'),
     'MASTER TRIP':     (MaintenanceMasterTripForm, 'maintenance/master_trip_form.html'),
     'Master Trip':     (MaintenanceMasterTripForm, 'maintenance/master_trip_form.html'),
+    # Relay (UFLS, OFGS, … dan Rele Defense Scheme) memakai lembar OPS.18 menurut
+    # sensing-nya — lihat _buat_form_detail(). Entri ini form lamanya, untuk relay
+    # yang sensing-nya belum diisi.
     'RELE DEFENSE SCHEME': (MaintenanceMasterTripForm, 'maintenance/master_trip_form.html'),
     'DFR':             (MaintenanceDFRForm, 'maintenance/dfr_form.html'),
     'PMU':             (MaintenanceDFRForm, 'maintenance/dfr_form.html'),
@@ -252,6 +251,40 @@ def _get_detail_form_config(device):
         return MaintenanceRTUGenericForm, 'maintenance/sas_form.html'
     form_class, template = DEVICE_FORM_MAP.get(key, (None, DEFAULT_TEMPLATE))
     return form_class, template
+
+
+TEMPLATE_RELAY = 'maintenance/relay_form.html'
+JENIS_PDF_RELAY = 'RELAY OPS.18'    # kunci template di pdf_weasy.py
+
+
+def _buat_form_detail(device, data=None, maintenance=None):
+    """(form detail | None, template) untuk isian baru maupun edit."""
+    kode = formulir_relay.untuk_form(device, maintenance)
+    if kode:
+        return LembarRelayForms(kode, device, data, maintenance), TEMPLATE_RELAY
+    form_class, template = _get_detail_form_config(device)
+    if not form_class:
+        return None, template
+    instance = _detail_instance(maintenance, form_class) if maintenance else None
+    return form_class(data, instance=instance), template
+
+
+def _simpan_detail(dform, maintenance):
+    if isinstance(dform, LembarRelayForms):
+        dform.simpan(maintenance)
+    elif dform:
+        detail = dform.save(commit=False)
+        detail.maintenance = maintenance
+        detail.save()
+
+
+def _build_relay_context(dform, device):
+    """Lembar relay OPS.18 versi isian untuk relay_form.html."""
+    if not isinstance(dform, LembarRelayForms):
+        return {'sensing_kosong': formulir_relay.sensing_belum_diisi(device)}
+    return {'relay_lembar': [
+        formulir_relay.susun(k, form=f, lokasi=device.lokasi or '', utama=i == 0)
+        for i, (k, f) in enumerate(zip(dform.kode, dform.forms))]}
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -421,11 +454,10 @@ def pelaksana_search(request):
 @login_required
 def maintenance_create(request, device_id):
     device = get_object_or_404(Device, id=device_id)
-    detail_form_class, template = _get_detail_form_config(device)
 
     if request.method == 'POST':
         mform = MaintenanceForm(request.POST, request.FILES)
-        dform = detail_form_class(request.POST) if detail_form_class else None
+        dform, template = _buat_form_detail(device, request.POST)
 
         if mform.is_valid() and (dform is None or dform.is_valid()):
             maintenance = mform.save(commit=False)
@@ -440,10 +472,7 @@ def maintenance_create(request, device_id):
             if mform.cleaned_data.get('update_device_photo'):
                 _sync_device_photo_from_maintenance(maintenance)
 
-            if dform:
-                detail = dform.save(commit=False)
-                detail.maintenance = maintenance
-                detail.save()
+            _simpan_detail(dform, maintenance)
 
             _audit(request, 'create', 'maintenance', 'Maintenance',
                    maintenance.pk,
@@ -453,7 +482,7 @@ def maintenance_create(request, device_id):
             return redirect(_asal_kembali(request) or reverse('maintenance_list'))
     else:
         mform = MaintenanceForm()
-        dform = detail_form_class() if detail_form_class else None
+        dform, template = _buat_form_detail(device)
 
     slot_fields = []
     if dform and dform.__class__.__name__ == 'MaintenanceMuxForm':
@@ -463,7 +492,7 @@ def maintenance_create(request, device_id):
 
     sas_ctx = _build_sas_context(dform)
     ms_ctx  = _build_ms_context(dform)
-    dfr_ctx = _build_dfr_context(dform, device)
+    dfr_ctx = {**_build_dfr_context(dform, device), **_build_relay_context(dform, device)}
 
     return render(request, template, {
         'maintenance_form': mform,
@@ -563,7 +592,6 @@ def maintenance_detail(request, pk):
     sas_detail    = None
     roip_detail         = None
     ups_detail          = None
-    freq_relay_detail   = None
     bcu_detail          = None
 
     if device_type == 'PLC':
@@ -654,12 +682,6 @@ def maintenance_detail(request, pk):
         try:
             ups_detail = maintenance.maintenanceups
         except MaintenanceUPS.DoesNotExist:
-            pass
-
-    elif device_type in ('UFLS', 'UFR ISLAND', 'OFGS', 'CDSAS', 'FREQUENCY RELAY'):
-        try:
-            freq_relay_detail = maintenance.maintenancefrequencyrelay
-        except MaintenanceFrequencyRelay.DoesNotExist:
             pass
 
     ms_detail = None
@@ -810,6 +832,15 @@ def maintenance_detail(request, pk):
 
     is_rtu_generic = device_type == 'RTU' and not _is_ak3_rtu(maintenance.device)
 
+    # Isian FASOP yang sama di semua lembar formulir baku (DFR/PMU & relay)
+    bahan_lembar = {
+        'lokasi':      device.lokasi or '',
+        'waktu_lokal': dj_timezone.localtime(maintenance.date),
+        'pelaksana':   _daftar_pelaksana(maintenance),
+        'ttd_nama':    _nama_ttd_am(maintenance),
+        'ttd_gambar':  _url_ttd_am(maintenance),
+    }
+
     return render(request, 'maintenance/maintenance_detail.html', {
         'maintenance':      maintenance,
         'health_index':     health_index,
@@ -941,53 +972,10 @@ def maintenance_detail(request, pk):
             for c in (ups_detail.bat_cells or [])
             if isinstance(c.get('cell'), int)
         ] if ups_detail else [],
-        'freq_relay_detail': freq_relay_detail,
-        'fr_vi_list': [
-            ('Healthy',           freq_relay_detail.healthy  if freq_relay_detail else ''),
-            ('Frek Out of Range', freq_relay_detail.frek_oor if freq_relay_detail else ''),
-            ('Alarm',             freq_relay_detail.alarm    if freq_relay_detail else ''),
-        ] if freq_relay_detail else [],
-        'fr_meas_list': [
-            ('V An',      freq_relay_detail.v_an       if freq_relay_detail else '', freq_relay_detail.target_v_an       if freq_relay_detail else ''),
-            ('V Bn',      freq_relay_detail.v_bn       if freq_relay_detail else '', freq_relay_detail.target_v_bn       if freq_relay_detail else ''),
-            ('V Cn',      freq_relay_detail.v_cn       if freq_relay_detail else '', freq_relay_detail.target_v_cn       if freq_relay_detail else ''),
-            ('V AB',      freq_relay_detail.v_ab       if freq_relay_detail else '', freq_relay_detail.target_v_ab       if freq_relay_detail else ''),
-            ('V BC',      freq_relay_detail.v_bc       if freq_relay_detail else '', freq_relay_detail.target_v_bc       if freq_relay_detail else ''),
-            ('V AC',      freq_relay_detail.v_ac       if freq_relay_detail else '', freq_relay_detail.target_v_ac       if freq_relay_detail else ''),
-            ('Frekuensi', freq_relay_detail.frekuensi  if freq_relay_detail else '', freq_relay_detail.target_frekuensi if freq_relay_detail else ''),
-        ] if freq_relay_detail else [],
-        'fr_settings': ([
-            {
-                'n':       n,
-                'tahap':   f'F{n}',
-                'frek_hz': getattr(freq_relay_detail, f'f{n}_hz', None),
-                'waktu_s': getattr(freq_relay_detail, f'f{n}_s', None),
-                'rl':      getattr(freq_relay_detail, f'f{n}_rl', ''),
-                'pos_vdc': getattr(freq_relay_detail, f'f{n}_pos_vdc', ''),
-                'pos_pin': getattr(freq_relay_detail, f'f{n}_pos_pin', ''),
-                'neg_vdc': getattr(freq_relay_detail, f'f{n}_neg_vdc', ''),
-                'neg_pin': getattr(freq_relay_detail, f'f{n}_neg_pin', ''),
-            }
-            for n in range(1, 8)
-        ]) if freq_relay_detail else [],
-        'fr_aux': ([
-            {
-                'n':   n,
-                'rl':  getattr(freq_relay_detail, f'aux{n}_rl', ''),
-                'tf':  getattr(freq_relay_detail, f'aux{n}_tf', ''),
-                'led': getattr(freq_relay_detail, f'aux{n}_led', ''),
-            }
-            for n in range(1, 8)
-        ]) if freq_relay_detail else [],
+        # Relay OPS.18 — satu lembar per sensing yang tersimpan
+        'relay_lembar': formulir_relay.susun_laporan(maintenance, **bahan_lembar),
         # DFR / PMU
-        'dfr': formulir_dfr.susun(
-            formulir_dfr.nilai_tersimpan(dfr_detail),
-            lokasi=device.lokasi or '',
-            waktu_lokal=dj_timezone.localtime(maintenance.date),
-            pelaksana=_daftar_pelaksana(maintenance),
-            ttd_nama=_nama_ttd_am(maintenance),
-            ttd_gambar=_url_ttd_am(maintenance),
-        ) if dfr_detail else None,
+        'dfr': formulir_dfr.susun(nilai_tersimpan(dfr_detail), **bahan_lembar) if dfr_detail else None,
         # Master Trip
         'master_trip_detail': master_trip_detail,
         'mt_pos_rows': ([
@@ -1073,17 +1061,10 @@ def maintenance_edit(request, pk):
         return redirect('maintenance_view', pk=pk)
 
     device      = maintenance.device
-    detail_form_class, template = _get_detail_form_config(device)
-
-    # Ambil detail object yang sudah ada (jika ada)
-    detail_instance = _detail_instance(maintenance, detail_form_class)
-
-    # Gunakan template edit yang sama dengan create
-    edit_template = template  # reuse template yang sama
 
     if request.method == 'POST':
         mform = MaintenanceForm(request.POST, request.FILES, instance=maintenance)
-        dform = detail_form_class(request.POST, instance=detail_instance) if detail_form_class else None
+        dform, template = _buat_form_detail(device, request.POST, maintenance)
 
         if mform.is_valid() and (dform is None or dform.is_valid()):
             m = mform.save(commit=False)
@@ -1092,10 +1073,7 @@ def maintenance_edit(request, pk):
             m.save()
             if mform.cleaned_data.get('update_device_photo'):
                 _sync_device_photo_from_maintenance(m)
-            if dform:
-                detail = dform.save(commit=False)
-                detail.maintenance = maintenance
-                detail.save()
+            _simpan_detail(dform, maintenance)
             _audit(request, 'update', 'maintenance', 'Maintenance',
                    maintenance.pk,
                    f'{device.nama} — {maintenance.date}',
@@ -1103,7 +1081,7 @@ def maintenance_edit(request, pk):
             return redirect(_asal_kembali(request) or reverse('maintenance_view', args=[pk]))
     else:
         mform = MaintenanceForm(instance=maintenance)
-        dform = detail_form_class(instance=detail_instance) if detail_form_class else None
+        dform, template = _buat_form_detail(device, maintenance=maintenance)
 
     slot_fields_edit = []
     if dform and dform.__class__.__name__ == 'MaintenanceMuxForm':
@@ -1113,9 +1091,9 @@ def maintenance_edit(request, pk):
 
     sas_ctx = _build_sas_context(dform)
     ms_ctx  = _build_ms_context(dform)
-    dfr_ctx = _build_dfr_context(dform, device)
+    dfr_ctx = {**_build_dfr_context(dform, device), **_build_relay_context(dform, device)}
 
-    return render(request, edit_template, {
+    return render(request, template, {
         'maintenance_form': mform,
         'detail_form':      dform,
         'device':           device,
@@ -2052,6 +2030,9 @@ def blank_maintenance_pdf(request, device_id):
 
     device = get_object_or_404(Device, pk=device_id)
     device_kind = device.jenis.name.strip().upper() if device.jenis else 'GENERIC'
+    kode_relay = formulir_relay.untuk_perangkat(device)
+    if kode_relay:
+        device_kind = JENIS_PDF_RELAY
 
     data = {
         'device_kind':      device_kind,
@@ -2080,7 +2061,8 @@ def blank_maintenance_pdf(request, device_id):
         'catatan_tambahan': '',
         'plc': {}, 'radio': {}, 'repeater': {}, 'voip': {}, 'mux': {}, 'rectifier': {},
         'tp': {}, 'genset': {}, 'rtu': {}, 'sas': {}, 'bcu': {}, 'roip': {}, 'ups': {},
-        'freq_relay': {}, 'corrective': {}, 'master_trip': {}, 'dfr': {},
+        'corrective': {}, 'master_trip': {}, 'dfr': {},
+        'relay': [(k, {}) for k in kode_relay], 'device': device,
     }
 
     buffer = BytesIO()
@@ -2126,7 +2108,7 @@ def export_maintenance_pdf(request, pk):
 
     # ── Ambil detail sesuai jenis ──────────────────────────────────
     router_detail = plc_detail = radio_detail = repeater_detail = None
-    voip_detail = mux_detail = rect_detail = tp_detail = genset_detail = rtu_detail = sas_detail = roip_detail = ups_detail = freq_relay_detail = bcu_detail = None
+    voip_detail = mux_detail = rect_detail = tp_detail = genset_detail = rtu_detail = sas_detail = roip_detail = ups_detail = bcu_detail = None
     master_trip_detail = dfr_detail = None
 
     def _try(fn):
@@ -2165,12 +2147,18 @@ def export_maintenance_pdf(request, pk):
         roip_detail = _try(lambda: maintenance.maintenanceroip)
     elif device_kind == 'UPS':
         ups_detail = _try(lambda: maintenance.maintenanceups)
-    elif device_kind in ('UFLS', 'UFR ISLAND', 'OFGS', 'CDSAS', 'FREQUENCY RELAY'):
-        freq_relay_detail = _try(lambda: maintenance.maintenancefrequencyrelay)
     elif device_kind in ('MASTER TRIP', 'RELE DEFENSE SCHEME', 'DEFENSE SCHEME'):
         master_trip_detail = _try(lambda: maintenance.maintenancemastertrip)
     elif device_kind in ('DFR', 'PMU'):
         dfr_detail = _try(lambda: maintenance.maintenancedfr)
+
+    # Relay: lembar yang tersimpan. Laporan tanpa isian apa pun dicetak sebagai
+    # formulir kosong menurut sensing relaynya.
+    kode_relay = formulir_relay.tersimpan(maintenance)
+    if not kode_relay and master_trip_detail is None:
+        kode_relay = formulir_relay.untuk_perangkat(device)
+    if kode_relay:
+        device_kind = JENIS_PDF_RELAY
 
     ms_detail = None
     if device_kind in JENIS_MASTER_STATION:
@@ -2654,41 +2642,6 @@ def export_maintenance_pdf(request, pk):
             'catatan':           _g(roip_detail, 'catatan', ''),
         } if roip_detail else {},
 
-        'freq_relay': {
-            'healthy':   _g(freq_relay_detail, 'healthy', ''),
-            'frek_oor':  _g(freq_relay_detail, 'frek_oor', ''),
-            'alarm':     _g(freq_relay_detail, 'alarm', ''),
-            'fungsi':    _g(freq_relay_detail, 'fungsi', ''),
-            'target_proteksi': _g(freq_relay_detail, 'target_proteksi', ''),
-            'rasio_vt':        _g(freq_relay_detail, 'rasio_vt', ''),
-            'rasio_vt_sek':    _g(freq_relay_detail, 'rasio_vt_sek', ''),
-            'vblock':          _g(freq_relay_detail, 'vblock', ''),
-            'v_an': _g(freq_relay_detail, 'v_an', ''), 'v_bn': _g(freq_relay_detail, 'v_bn', ''),
-            'v_cn': _g(freq_relay_detail, 'v_cn', ''), 'v_ab': _g(freq_relay_detail, 'v_ab', ''),
-            'v_bc': _g(freq_relay_detail, 'v_bc', ''), 'v_ac': _g(freq_relay_detail, 'v_ac', ''),
-            'frekuensi': _g(freq_relay_detail, 'frekuensi', ''),
-            'target_v_an': _g(freq_relay_detail, 'target_v_an', ''),
-            'target_v_bn': _g(freq_relay_detail, 'target_v_bn', ''),
-            'target_v_cn': _g(freq_relay_detail, 'target_v_cn', ''),
-            'target_v_ab': _g(freq_relay_detail, 'target_v_ab', ''),
-            'target_v_bc': _g(freq_relay_detail, 'target_v_bc', ''),
-            'target_v_ac': _g(freq_relay_detail, 'target_v_ac', ''),
-            'target_frekuensi': _g(freq_relay_detail, 'target_frekuensi', ''),
-            **{f'f{n}_hz':      _g(freq_relay_detail, f'f{n}_hz') for n in range(1, 8)},
-            **{f'f{n}_s':       _g(freq_relay_detail, f'f{n}_s') for n in range(1, 8)},
-            **{f'f{n}_rl':      _g(freq_relay_detail, f'f{n}_rl', '') for n in range(1, 8)},
-            **{f'f{n}_pos_vdc': _g(freq_relay_detail, f'f{n}_pos_vdc', '') for n in range(1, 8)},
-            **{f'f{n}_pos_pin': _g(freq_relay_detail, f'f{n}_pos_pin', '') for n in range(1, 8)},
-            **{f'f{n}_neg_vdc': _g(freq_relay_detail, f'f{n}_neg_vdc', '') for n in range(1, 8)},
-            **{f'f{n}_neg_pin': _g(freq_relay_detail, f'f{n}_neg_pin', '') for n in range(1, 8)},
-            **{f'aux{n}_rl':  _g(freq_relay_detail, f'aux{n}_rl', '') for n in range(1, 8)},
-            **{f'aux{n}_tf':  _g(freq_relay_detail, f'aux{n}_tf', '') for n in range(1, 8)},
-            **{f'aux{n}_led': _g(freq_relay_detail, f'aux{n}_led', '') for n in range(1, 8)},
-            'supply_dc': _g(freq_relay_detail, 'supply_dc', ''),
-            'selektor':  _g(freq_relay_detail, 'selektor', ''),
-            'catatan':   _g(freq_relay_detail, 'catatan', ''),
-        } if freq_relay_detail else {},
-
         'ups': {
             'ups_merk':          _g(ups_detail, 'ups_merk', ''),
             'ups_model':         _g(ups_detail, 'ups_model', ''),
@@ -2757,7 +2710,11 @@ def export_maintenance_pdf(request, pk):
         } if master_trip_detail else {},
 
         # DFR / PMU — nilai mentah; label & susunannya di formulir_dfr.susun()
-        'dfr': formulir_dfr.nilai_tersimpan(dfr_detail),
+        'dfr': nilai_tersimpan(dfr_detail),
+        # Relay OPS.18 — [(kode lembar, nilai mentah)], lihat formulir_relay.py
+        'relay':  [(k, nilai_tersimpan(formulir_relay.detail_lembar(maintenance, k)))
+                   for k in kode_relay],
+        'device': device,
         'waktu_lokal': dj_timezone.localtime(maintenance.date),
         'pelaksana':   _daftar_pelaksana(maintenance),
     }

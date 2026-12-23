@@ -290,6 +290,36 @@ definisi susunan formulir baku itu. Dijaga `maintenance/tests_dfr.py`.
 - PDF harus muat satu halaman A4 walau font server lebar (DejaVu); tata letaknya
   tabel, bukan grid/flex.
 
+### Form Pemeliharaan Relay — OPS.18 menurut Sensing (`maintenance/formulir_relay.py`)
+
+Rele Defense Scheme berisi relay frekuensi, tegangan, dan arus, dan formulir
+bakunya berbeda. Yang memilih formulir adalah **Sensing Relay** di data peralatan
+(`spesifikasi['sensing_relay']`, `devices/device_schema.py`), bukan jenis
+peralatannya. **Skema** (`skema_relay`: UFLS, OLS, …) hanya mengisi awal pilihan
+"Fungsi*". Dijaga `maintenance/tests_relay.py`.
+
+| Sensing | Skema | Formulir | Tabel |
+|---|---|---|---|
+| Frekuensi | UFLS, ISLAND, OFGS | FR.01-OPS.18 (tercetak; nama berkasnya FR.02) | `MaintenanceFrequencyRelay` |
+| Tegangan | UVLS, OVLS, OVTS | FR.04-OPS.18 | `MaintenanceRelayTegangan` |
+| Arus | OLS, OGS, UPLS | FR.03-OPS.18 | `MaintenanceRelayArus` |
+
+- **Dua sensing (OLS-UVLS) = dua lembar dalam SATU `Maintenance`**: satu tanggal,
+  pelaksana, dan TTD; PDF-nya satu halaman per lembar. Isian tiap lembar
+  ber-prefix kodenya (`arus-i_a`), dibungkus `forms.LembarRelayForms`.
+- **Laporan yang sudah ada digambar dari lembar yang TERSIMPAN** (`tersimpan()`),
+  tidak pernah dari sensing sekarang. HAR Rele Defense Scheme lama tersimpan di
+  `MaintenanceMasterTrip` dan tetap dibuka/diedit/dicetak di form itu.
+- **Sensing kosong = form lama** (Master Trip) dengan pita pemberitahuan. ADS,
+  CDSAS, RL1/RL2, dan UVRS sengaja dibiarkan kosong oleh migrasi
+  `devices/0078` karena sensing-nya belum diputuskan pengguna; jangan ditebak.
+  Jenis UFLS tanpa isian tetap frekuensi. MASTER TRIP tidak terpengaruh.
+- `_relay_kertas.html` dipakai form, halaman lihat, dan PDF; kop, kaki TTD, sel,
+  dan skrip isiannya (`_dfr_kop/_dfr_ttd/_dfr_isian_js.html`, `maintenance/lembar.py`)
+  dipakai bersama DFR. TTD sama dengan DFR: pelaksana + Asisten Manager.
+- `target_v_an` … `target_frekuensi` di `MaintenanceFrequencyRelay` adalah tujuh
+  isian pertama tabel Target (nama penyulang), bukan target nilai ukur.
+
 ### Cross-Cutting Patterns
 
 - **Auto-numbered IDs** — several apps generate monthly-reset sequence numbers in `save()`/a `generate_nomor_*()` helper instead of using the PK: `gangguan.Gangguan.nomor_gangguan` (`GNG-YYYYMM-XXXX`), `common_enemy.CommonEnemy.nomor_ce` (`CE-YYYYMM-XXXX`), `dokumentasi.SettingRele`/`GambarDevice` (`SR-`/`GR-YYYYMM-XXXX`). Follow this pattern for any new document/ticket model rather than inventing a new scheme.

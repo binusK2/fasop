@@ -295,9 +295,9 @@ class DetailInstanceLookupTests(TestCase):
 
         resp = self.client.get(reverse('maintenance_edit', args=[m.pk]))
         self.assertEqual(resp.status_code, 200)
-        dform = resp.context['detail_form']
-        self.assertIsNotNone(dform.instance.pk)
-        self.assertEqual(dform.initial.get('rasio_vt'), '150/100')
+        lembar, = resp.context['detail_form'].forms
+        self.assertIsNotNone(lembar.instance.pk)
+        self.assertEqual(lembar.initial.get('rasio_vt'), '150/100')
         self.assertContains(resp, '150/100')
 
     def test_simpan_ulang_ufls_memperbarui_bukan_menduplikasi(self):
@@ -311,8 +311,9 @@ class DetailInstanceLookupTests(TestCase):
             'description': 'Diedit',
             'status': 'Open',
             'pelaksana_names': '["Budi"]',
-            'fungsi': 'UFLS', 'target_proteksi': 'TRAFO',
-            'rasio_vt': '150/100', 'v_an': '59.9', 'healthy': 'Normal',
+            'lembar_relay': 'frekuensi',
+            'frekuensi-fungsi': 'UFLS', 'frekuensi-target_proteksi': 'TRAFO',
+            'frekuensi-rasio_vt': '150/100', 'frekuensi-v_an': '59.9', 'frekuensi-healthy': 'Normal',
         }
         resp = self.client.post(reverse('maintenance_edit', args=[m.pk]), data)
         self.assertEqual(resp.status_code, 302)   # sebelum diperbaiki: IntegrityError
