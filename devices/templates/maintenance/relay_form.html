@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{% if is_edit %}Edit{% else %}Form{% endif %} Maintenance Relay — {{ device.nama }}{% endblock %}
+{% block page_title %}Form Pemeliharaan Relay{% endblock %}
+
+{% block content %}
+{% comment %}
+Isian lembar relay OPS.18, satu per sensing (frekuensi / tegangan / arus).
+Lembarnya _relay_kertas.html (dipakai juga halaman lihat & PDF); susunannya di
+maintenance/formulir_relay.py. Yang ditulis di sini hanya isian FASOP yang tidak
+ada di formulir baku: deskripsi, foto, dan status.
+{% endcomment %}
+{% include 'maintenance/_dfr_gaya.html' %}
+{% include 'maintenance/_relay_gaya.html' %}
+
+<div class="d-flex align-items-center gap-2 mb-3">
+    {% include 'maintenance/_tombol_kembali.html' %}
+</div>
+
+{% include 'maintenance/_device_banner.html' with banner_icon='bi-shield-check' banner_icon_color='#93c5fd' banner_icon_bg='rgba(59,130,246,0.15)' %}
+
+<form method="post" enctype="multipart/form-data" id="relay-form"
+    {% if is_edit %}action="{% url 'maintenance_edit' maintenance.id %}"{% endif %}>
+{% csrf_token %}
+{% include 'maintenance/_asal_kembali.html' %}
+<input type="hidden" name="maintenance_type" value="Preventive">
+
+<input type="hidden" name="{{ detail_form.PENANDA }}" value="{{ detail_form.penanda }}">
+
+{% if detail_form.salah or detail_form.usang or maintenance_form.errors %}
+<div class="alert alert-danger py-2 px-3" style="font-size:13px;">
+    <b>Belum tersimpan.</b> Periksa isian berikut:
+    <ul class="mb-0">
+        {% for f in maintenance_form %}{% for e in f.errors %}<li>{{ f.label }}: {{ e }}</li>{% endfor %}{% endfor %}
+        {% if detail_form.usang %}<li>Sensing relay di data peralatan berubah sejak form ini dibuka, jadi lembarnya sudah disesuaikan. Periksa isiannya, lalu simpan lagi.</li>{% endif %}
+        {% for r in relay_lembar %}{% for f in r.form %}{% for e in f.errors %}<li>{{ r.formulir.label }} — {{ f.label }}: {{ e }}</li>{% endfor %}{% endfor %}{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="form-text mb-2">
+    Klik lagi kotak yang sudah tercentang untuk mengosongkannya.
+    {% if relay_lembar|length > 1 %}<br>Relay ini mengukur {{ relay_lembar|length }} besaran, jadi ada <b>{{ relay_lembar|length }} lembar</b> yang tersimpan dalam satu laporan. Tanggal dan pelaksana cukup diisi di lembar pertama.{% endif %}
+</div>
+
+{% static 'img/pln_logo_conv.png' as logo %}
+{% for r in relay_lembar %}<div class="mb-3">{% include 'maintenance/_relay_kertas.html' %}</div>{% endfor %}
+
+<div class="card my-3">
+    <div class="card-body px-4 py-3">
+        <div class="fw-semibold mb-2" style="font-size:13px;">Catatan FASOP <span class="text-muted fw-normal">(di luar formulir baku)</span></div>
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label class="form-label fw-semibold" for="id_description">Deskripsi / Keluhan</label>
+                {{ maintenance_form.description }}
+                {% if is_edit %}
+                <label class="form-label fw-semibold mt-3" for="id_status">Status</label>
+                {{ maintenance_form.status }}
+                {% else %}
+                <input type="hidden" name="status" value="Open">
+                {% endif %}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold" for="id_photo">Foto Dokumentasi</label>
+                {{ maintenance_form.photo }}
+                {% include 'maintenance/_update_photo_checkbox.html' %}
+                <div class="form-text">Format: JPG, PNG. Maks 10MB.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'maintenance/_tombol_aksi_form.html' %}
+
+</form>
+
+{% include 'maintenance/_dfr_isian_js.html' with form_id='relay-form' %}
+{% endblock %}

@@ -10,6 +10,12 @@
 
 {% include 'maintenance/_device_banner.html' with banner_icon='bi-shield-fill-exclamation' banner_icon_color='#fca5a5' banner_icon_bg='rgba(239,68,68,0.15)' %}
 
+{% if sensing_kosong %}
+<div class="alert alert-info py-2 px-3" style="font-size:13px;">
+    <b>Sensing Relay</b> peralatan ini belum diisi, jadi yang tampil form lama. Isi di
+    <a href="{% url 'device_edit' device.id %}">data peralatan</a> supaya formnya mengikuti formulir relay frekuensi, tegangan, atau arus.
+</div>
+{% endif %}
 <form method="post" enctype="multipart/form-data" id="mt-form"
     {% if is_edit %}action="{% url 'maintenance_edit' maintenance.id %}"{% endif %}>
 {% csrf_token %}

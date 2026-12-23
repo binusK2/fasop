@@ -1,0 +1,9 @@
+{% comment %}
+Hasil pemeliharaan relay di maintenance_detail: satu lembar OPS.18 per sensing.
+Butuh `relay_lembar` = formulir_relay.susun_laporan(...).
+{% endcomment %}
+{% load static %}
+{% static 'img/pln_logo_conv.png' as logo %}
+{% include 'maintenance/_dfr_gaya.html' %}
+{% include 'maintenance/_relay_gaya.html' %}
+{% for r in relay_lembar %}<div class="mb-3">{% include 'maintenance/_relay_kertas.html' %}</div>{% endfor %}

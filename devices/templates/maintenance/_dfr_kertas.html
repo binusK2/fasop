@@ -9,23 +9,7 @@ PDF merender ini TANPA request: jangan memakai url/static di luar cabang dfr.isi
 {% endcomment %}
 <div class="dfr-kertas{% if dfr.isi %} dfr-isi{% endif %}">
 
-<table class="dfr-kop">
-    <tr>
-        <td class="logo">{% if logo %}<img src="{{ logo }}" alt="PLN">{% endif %}</td>
-        <td colspan="2" class="unit"><b>PT PLN (Persero)</b><br><b>UNIT INDUK PENYALURAN DAN PUSAT PENGATUR BEBAN SULAWESI</b><br>JL. Urip Sumoharjo Tello Baru Km. 07 Makassar, Sulawesi Selatan 90233</td>
-    </tr>
-    <tr>
-        <td colspan="2" class="judul">{{ dfr.dokumen.judul }}</td>
-        <td class="dok">
-            <table>
-                <tr><td>No. Dokumen</td><td>: {{ dfr.dokumen.nomor }}</td></tr>
-                <tr><td>Revisi</td><td>: {{ dfr.dokumen.revisi }}</td></tr>
-                <tr><td>Tanggal</td><td>: {{ dfr.dokumen.tanggal }}</td></tr>
-                <tr><td>Halaman</td><td>: 1 dari 1</td></tr>
-            </table>
-        </td>
-    </tr>
-</table>
+{% include 'maintenance/_dfr_kop.html' with l=dfr %}
 
 <div class="dfr-kepala">
     <table>
@@ -159,29 +143,7 @@ PDF merender ini TANPA request: jangan memakai url/static di luar cabang dfr.isi
         </tr>
     </table>
 
-    {% comment %}
-    Tanda tangan sengaja TIDAK mengikuti kertas (NAMA/TANDA TANGAN, TL/OPERATOR GI):
-    pengguna minta bentuk laporan FASOP yang lama — nama pelaksana dan Mengetahui
-    Asisten Manager (TTD digital) saja.
-    {% endcomment %}
-    <table class="dfr-ttd">
-        <tr class="hdr"><th>Mengetahui,</th><th>Pelaksana Pemeliharaan</th></tr>
-        <tr>
-            <td class="am">
-                <div class="jabatan">Asisten Manager Fasilitas Operasi</div>
-                <div class="ruang">{% if dfr.ttd_gambar %}<img src="{{ dfr.ttd_gambar }}" alt="Tanda tangan">{% elif dfr.isi %}<span class="dfr-petunjuk">TTD digital setelah pemeliharaan selesai</span>{% endif %}</div>
-                <div>( {% if dfr.ttd_nama %}<span class="dfr-nilai">{{ dfr.ttd_nama }}</span>{% else %}................................{% endif %} )</div>
-            </td>
-            <td class="pelaksana">
-                {% if dfr.isi %}
-                {{ maintenance_form.pelaksana_names }}
-                {% include 'maintenance/_pelaksana_tag_widget.html' with hidden_id='id_pelaksana_names' initial_json=pelaksana_names_json error_text=maintenance_form.pelaksana_names.errors.0 %}
-                {% else %}
-                {% for n in dfr.pelaksana %}<div>{{ forloop.counter }}. <span class="dfr-nilai">{{ n }}</span></div>{% endfor %}
-                {% endif %}
-            </td>
-        </tr>
-    </table>
+    {% include 'maintenance/_dfr_ttd.html' with l=dfr %}
 </div>
 </div>
 

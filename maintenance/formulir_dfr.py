@@ -11,6 +11,7 @@ pernah dikonversi.
 """
 import re
 
+from .lembar import Sel, SelPilih, nilai_form, nilai_tersimpan, tanggal_dan_waktu
 from .models import MaintenanceDFR
 
 DOKUMEN = {
@@ -19,10 +20,6 @@ DOKUMEN = {
     'revisi':  '2',
     'tanggal': '01-07-2023',
 }
-
-HARI = ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu')
-BULAN = ('Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus',
-         'September', 'Oktober', 'November', 'Desember')
 
 # Field pilihan yang kotak keduanya di kertas berupa titik-titik ("[ ] ……"):
 # keterangannya di `<field>_ket`.
@@ -93,54 +90,6 @@ def gabung_rasio(kiri, kanan):
     return f'{kiri} / {kanan}' if '/' in kiri + kanan else f'{kiri}/{kanan}'
 
 
-# ── Sel ──────────────────────────────────────────────────────────────
-
-class Sel:
-    """Satu isian: nilainya, dan (di form input) kotak isiannya."""
-
-    def __init__(self, nama, nilai, form=None):
-        self.nama = nama
-        self.nilai = '' if nilai is None else nilai
-        self.bf = form[nama] if form is not None else None
-
-    def __str__(self):
-        return str(self.nilai)
-
-
-class SelPilih(Sel):
-    """Kotak centang. Pilihan pertama = kondisi baik, sesuai urutan di kertas."""
-
-    def __init__(self, nama, nilai, form=None, ket=None):
-        super().__init__(nama, nilai, form)
-        self.ket = ket
-        self.opsi = []
-        for i, (kode, label) in enumerate(MaintenanceDFR._meta.get_field(nama).choices):
-            self.opsi.append({
-                'kode': kode, 'label': label, 'dipilih': kode == self.nilai,
-                'singkat': SINGKATAN_5R.get(kode, label),
-                'buruk': (kode not in ('Sangat Baik', 'Baik') if nama == 'visual_5r' else i > 0),
-                'ket': ket if i > 0 else None,
-            })
-
-
-def tanggal_dan_waktu(waktu_lokal):
-    """('Selasa, 22 Desember 2026', '08:30 WITA')."""
-    if not waktu_lokal:
-        return '', ''
-    w = waktu_lokal
-    return (f'{HARI[w.weekday()]}, {w.day} {BULAN[w.month - 1]} {w.year}',
-            f'{w:%H:%M} WITA')
-
-
-def nilai_tersimpan(detail):
-    """{field: nilai mentah} dari satu baris MaintenanceDFR ({} bila belum ada)."""
-    if detail is None:
-        return {}
-    return {f.name: getattr(detail, f.name) or ''
-            for f in MaintenanceDFR._meta.concrete_fields
-            if f.name not in ('id', 'maintenance')}
-
-
 def susun(nilai=None, form=None, *, lokasi='', waktu_lokal=None, pelaksana=(),
           ttd_nama='', ttd_gambar=''):
     """Bahan `_dfr_kertas.html`.
@@ -151,14 +100,16 @@ def susun(nilai=None, form=None, *, lokasi='', waktu_lokal=None, pelaksana=(),
     """
     nilai = nilai or {}
     if form is not None:
-        nilai = {**nilai_tersimpan(form.instance), **{n: form[n].value() for n in form.fields}}
+        nilai = nilai_form(form)
 
     def teks(nama):
         return Sel(nama, nilai.get(nama), form)
 
     def pilih(nama):
         ket = teks(f'{nama}_ket') if nama in BERKETERANGAN else None
-        return SelPilih(nama, nilai.get(nama), form, ket)
+        return SelPilih(nama, nilai.get(nama), MaintenanceDFR._meta.get_field(nama).choices,
+                        form, ket, singkatan=SINGKATAN_5R,
+                        baik=('Sangat Baik', 'Baik') if nama == 'visual_5r' else None)
 
     def rasio(nama):
         s = teks(nama)

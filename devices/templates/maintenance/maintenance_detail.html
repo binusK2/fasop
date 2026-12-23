@@ -225,8 +225,8 @@
 
 <div class="row g-3">
 
-    <!-- PANEL KIRI: DEVICE DETAIL + FOTO (DFR/PMU: di bawah lembar formulir selebar halaman) -->
-    <div class="{% if dfr %}col-12 order-2{% else %}col-md-4{% endif %}"{% if dfr %} style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;align-items:start;"{% endif %}>
+    <!-- PANEL KIRI: DEVICE DETAIL + FOTO (DFR/PMU & relay: di bawah lembar formulir selebar halaman) -->
+    <div class="{% if dfr or relay_lembar %}col-12 order-2{% else %}col-md-4{% endif %}"{% if dfr or relay_lembar %} style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;align-items:start;"{% endif %}>
 
         <!-- Device Info Card -->
         <div class="card mb-3">
@@ -297,7 +297,7 @@
     </div>
 
     <!-- DETAIL TEKNIS -->
-    <div class="{% if dfr %}col-12{% else %}col-md-8{% endif %}">
+    <div class="{% if dfr or relay_lembar %}col-12{% else %}col-md-8{% endif %}">
 
         <!-- ═══════════════ DETAIL PLC ═══════════════ -->
         {% if plc_detail %}
@@ -1274,9 +1274,9 @@
         </div>
         {% endif %}
 
-        <!-- ═══════════════ DETAIL FREQUENCY RELAY ═══════════════ -->
-        {% if freq_relay_detail %}
-        {% include 'maintenance/frequency_relay_detail_section.html' %}
+        <!-- ═══════════════ DETAIL RELAY OPS.18 ═══════════════ -->
+        {% if relay_lembar %}
+        {% include 'maintenance/relay_detail_section.html' %}
         {% endif %}
 
         <!-- ═══════════════ DETAIL MASTER TRIP ═══════════════ -->
@@ -1563,7 +1563,7 @@
         {% endif %}
 
         <!-- Tidak ada detail khusus -->
-        {% if not plc_detail and not router_detail and not radio_detail and not repeater_detail and not voip_detail and not mux_detail and not rect_detail and not tp_detail and not genset_detail and not rtu_detail and not sas_detail and not bcu_detail and not roip_detail and not ups_detail and not freq_relay_detail %}
+        {% if not plc_detail and not router_detail and not radio_detail and not repeater_detail and not voip_detail and not mux_detail and not rect_detail and not tp_detail and not genset_detail and not rtu_detail and not sas_detail and not bcu_detail and not roip_detail and not ups_detail and not relay_lembar %}
             {% if maintenance.maintenance_type == 'Corrective' and maintenance.corrective_detail %}
             {# Detail Corrective ditampilkan di sini, di dalam panel kanan #}
             {% with cd=maintenance.corrective_detail %}

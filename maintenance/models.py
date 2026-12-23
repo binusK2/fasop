@@ -1216,13 +1216,14 @@ class MaintenanceBCU(models.Model):
 # DETAIL FREQUENCY RELAY (UFLS / UFR ISLAND / OFGS / CDSAS)
 # ─────────────────────────────────────────────────────────────
 class MaintenanceFrequencyRelay(models.Model):
+    """Lembar "Form Pemeliharaan Frequency Relay" (OPS.18).
 
-    FUNGSI_CHOICES = [
-        ('UFLS',       'UFLS'),
-        ('UFR ISLAND', 'UFR ISLAND'),
-        ('OFGS',       'OFGS'),
-        ('CDSAS',      'CDSAS'),
-    ]
+    Susunan & label tampilannya di `maintenance/formulir_relay.py`, bersama relay
+    tegangan & arus. Tabel ini lebih tua daripada formulir bakunya, jadi sebagian
+    nama kolomnya warisan: `target_v_an` … `target_frekuensi` adalah tujuh isian
+    pertama tabel Target (nama trafo/penyulang), bukan target nilai ukur.
+    """
+
     TARGET_CHOICES = [
         ('TRAFO',        'TRAFO'),
         ('LINE',         'LINE'),
@@ -1240,12 +1241,19 @@ class MaintenanceFrequencyRelay(models.Model):
 
     # ── Visual Inspection ─────────────────────────────────────
     healthy  = models.CharField(max_length=10, blank=True, choices=VI_CHOICES, verbose_name='Healthy')
+    healthy_ket  = models.CharField(max_length=100, blank=True, verbose_name='Healthy — keterangan')
     frek_oor = models.CharField(max_length=10, blank=True, choices=VI_CHOICES, verbose_name='Frek Out of Range')
+    frek_oor_ket = models.CharField(max_length=100, blank=True, verbose_name='Frek Out of Range — keterangan')
     alarm    = models.CharField(max_length=10, blank=True, choices=VI_CHOICES, verbose_name='Alarm')
+    alarm_ket    = models.CharField(max_length=100, blank=True, verbose_name='Alarm — keterangan')
 
     # ── Info Relay ────────────────────────────────────────────
-    fungsi          = models.CharField(max_length=20, blank=True, choices=FUNGSI_CHOICES, verbose_name='Fungsi')
+    # Boleh lebih dari satu, dipisah " / " (relay multi-skema).
+    fungsi          = models.CharField(max_length=60, blank=True, verbose_name='Fungsi')
     target_proteksi = models.CharField(max_length=20, blank=True, choices=TARGET_CHOICES, verbose_name='Target Proteksi')
+    merek           = models.CharField(max_length=100, blank=True, verbose_name='Merek')
+    tipe            = models.CharField(max_length=100, blank=True, verbose_name='Type')
+    no_seri         = models.CharField(max_length=100, blank=True, verbose_name='No. Seri')
     rasio_vt        = models.CharField(max_length=30, blank=True, verbose_name='Rasio VT (Primer)')
     rasio_vt_sek    = models.CharField(max_length=30, blank=True, verbose_name='Rasio VT (Sekunder)')
     vblock          = models.CharField(max_length=30, blank=True, verbose_name='*Vblock')
@@ -1266,6 +1274,11 @@ class MaintenanceFrequencyRelay(models.Model):
     target_v_bc      = models.CharField(max_length=30, blank=True, verbose_name='Target V BC')
     target_v_ac      = models.CharField(max_length=30, blank=True, verbose_name='Target V AC')
     target_frekuensi = models.CharField(max_length=30, blank=True, verbose_name='Target Frekuensi')
+    for _n in range(8, 13):
+        locals()[f'target{_n}'] = models.CharField(max_length=60, blank=True, verbose_name=f'Target {_n}')
+    for _n in range(1, 13):
+        locals()[f'selektor{_n}'] = models.CharField(max_length=30, blank=True,
+                                                     verbose_name=f'Posisi Selektor {_n}')
 
     # ── Setting Relay F1–F7 ───────────────────────────────────
     f1_hz = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, verbose_name='F1 Frekuensi (Hz)')
@@ -1324,6 +1337,11 @@ class MaintenanceFrequencyRelay(models.Model):
     f7_neg_vdc = models.CharField(max_length=15, blank=True)
     f7_neg_pin = models.CharField(max_length=15, blank=True)
 
+    for _n in range(1, 8):
+        locals()[f'f{_n}_tahap'] = models.CharField(max_length=15, blank=True,
+                                                    verbose_name=f'F{_n} Common(-) Tahap')
+    del _n
+
     # ── Setting AUX RL (7 baris) ──────────────────────────────
     aux1_rl  = models.CharField(max_length=20, blank=True)
     aux1_tf  = models.CharField(max_length=50, blank=True)
@@ -1354,6 +1372,131 @@ class MaintenanceFrequencyRelay(models.Model):
 
     class Meta:
         verbose_name = 'Maintenance Frequency Relay (UFLS/UFR/OFGS/CDSAS)'
+
+
+# ─────────────────────────────────────────────────────────────
+# DETAIL RELAY TEGANGAN & RELAY ARUS (FR.04 & FR.03-OPS.18)
+# ─────────────────────────────────────────────────────────────
+class _LembarRelay(models.Model):
+    """Bagian formulir OPS.18 yang sama di relay tegangan dan relay arus.
+
+    Baris berulang (`target1..12`, `p1..7_*`, …) dibuat dengan perulangan supaya
+    100-an kolomnya terbaca; kolomnya tetap kolom biasa. Susunan & labelnya di
+    `maintenance/formulir_relay.py`.
+    """
+
+    VISUAL = [('Normal', 'Normal'), ('Abnormal', 'Abnormal')]
+
+    maintenance = models.OneToOneField(Maintenance, on_delete=models.CASCADE,
+                                       related_name='%(class)s')
+
+    # ── Visual Inspection ─────────────────────────────────────
+    healthy     = models.CharField(max_length=10, blank=True, choices=VISUAL, verbose_name='Healthy')
+    healthy_ket = models.CharField(max_length=100, blank=True, verbose_name='Healthy — keterangan')
+    alarm       = models.CharField(max_length=10, blank=True, choices=VISUAL, verbose_name='Alarm')
+    alarm_ket   = models.CharField(max_length=100, blank=True, verbose_name='Alarm — keterangan')
+
+    # ── Info Relay ────────────────────────────────────────────
+    merek           = models.CharField(max_length=100, blank=True, verbose_name='Merek')
+    tipe            = models.CharField(max_length=100, blank=True, verbose_name='Type')
+    no_seri         = models.CharField(max_length=100, blank=True, verbose_name='No. Seri')
+    rasio_vt        = models.CharField(max_length=30, blank=True, verbose_name='Rasio VT (Primer)')
+    rasio_vt_sek    = models.CharField(max_length=30, blank=True, verbose_name='Rasio VT (Sekunder)')
+    # Boleh lebih dari satu, dipisah " / " (relay multi-skema).
+    target_proteksi = models.CharField(max_length=30, blank=True, verbose_name='Target')
+    fungsi          = models.CharField(max_length=60, blank=True, verbose_name='Fungsi')
+    for _n in range(1, 13):
+        locals()[f'target{_n}'] = models.CharField(max_length=60, blank=True, verbose_name=f'Target {_n}')
+        locals()[f'selektor{_n}'] = models.CharField(max_length=30, blank=True,
+                                                     verbose_name=f'Posisi Selektor {_n}')
+
+    # ── Setting Relay, Common Positif, Common Negative ────────
+    for _n in range(1, 8):
+        for _kolom, _label in (('set{}_nilai', 'Setting {}'), ('set{}_waktu', 'Setting {} — waktu (s)'),
+                               ('p{}_rl', 'Common Positif {} — RL/DO'), ('p{}_vdc', 'Common Positif {} — VDC'),
+                               ('p{}_pin', 'Common Positif {} — Pin'),
+                               ('n{}_tahap', 'Common Negative {} — Tahap'), ('n{}_vdc', 'Common Negative {} — VDC'),
+                               ('n{}_pin', 'Common Negative {} — Pin')):
+            locals()[_kolom.format(_n)] = models.CharField(max_length=20, blank=True,
+                                                           verbose_name=_label.format(_n))
+
+    # ── Setting AUX RL/BO ─────────────────────────────────────
+    for _n in range(1, 7):
+        for _kolom in ('rl', 'tf', 'led'):
+            locals()[f'aux{_n}_{_kolom}'] = models.CharField(
+                max_length=50, blank=True, verbose_name=f'AUX {_n} — {_kolom.upper()}')
+    del _n, _kolom, _label
+
+    catatan = models.TextField(blank=True, verbose_name='Catatan / Saran Perbaikan')
+
+    class Meta:
+        abstract = True
+
+
+class MaintenanceRelayTegangan(_LembarRelay):
+    """FR.04-OPS.18 "Form Pemeliharaan Voltage Relay" (UVLS / OVLS / OVTS)."""
+
+    frek_oor     = models.CharField(max_length=10, blank=True, choices=_LembarRelay.VISUAL,
+                                    verbose_name='Frek Out of Range')
+    frek_oor_ket = models.CharField(max_length=100, blank=True, verbose_name='Frek Out of Range — keterangan')
+
+    v_an      = models.CharField(max_length=15, blank=True, verbose_name='V An (kV)')
+    v_bn      = models.CharField(max_length=15, blank=True, verbose_name='V Bn (kV)')
+    v_cn      = models.CharField(max_length=15, blank=True, verbose_name='V Cn (kV)')
+    v_ab      = models.CharField(max_length=15, blank=True, verbose_name='V AB (kV)')
+    v_bc      = models.CharField(max_length=15, blank=True, verbose_name='V BC (kV)')
+    v_ac      = models.CharField(max_length=15, blank=True, verbose_name='V AC (kV)')
+    frekuensi = models.CharField(max_length=15, blank=True, verbose_name='Frekuensi (Hz)')
+
+    aux7_rl  = models.CharField(max_length=50, blank=True, verbose_name='AUX 7 — RL')
+    aux7_tf  = models.CharField(max_length=50, blank=True, verbose_name='AUX 7 — TF')
+    aux7_led = models.CharField(max_length=50, blank=True, verbose_name='AUX 7 — LED')
+
+    supply_dc = models.CharField(max_length=100, blank=True, verbose_name='*Supply DC')
+    selektor  = models.CharField(max_length=100, blank=True, verbose_name='*Selector')
+
+    class Meta:
+        verbose_name = 'Maintenance Voltage Relay (UVLS/OVLS/OVTS)'
+
+
+class MaintenanceRelayArus(_LembarRelay):
+    """FR.03-OPS.18 "Form Pemeliharaan Current Relay" (OLS / OGS / UPLS)."""
+
+    JENIS_DEVICE = [('MT', 'MT'), ('RELE', 'RELE')]
+    KESIAPAN     = [('READY', 'READY'), ('NOT', 'NOT')]
+    TEST_COMM    = [('OK', 'OK'), ('NOT', 'NOT')]
+
+    goose     = models.CharField(max_length=10, blank=True, choices=_LembarRelay.VISUAL, verbose_name='Goose')
+    goose_ket = models.CharField(max_length=100, blank=True, verbose_name='Goose — keterangan')
+
+    rasio_ct     = models.CharField(max_length=30, blank=True, verbose_name='Rasio CT (Primer)')
+    rasio_ct_sek = models.CharField(max_length=30, blank=True, verbose_name='Rasio CT (Sekunder)')
+
+    i_a       = models.CharField(max_length=15, blank=True, verbose_name='I A (A)')
+    i_b       = models.CharField(max_length=15, blank=True, verbose_name='I B (A)')
+    i_c       = models.CharField(max_length=15, blank=True, verbose_name='I C (A)')
+    v_a       = models.CharField(max_length=15, blank=True, verbose_name='V A (kV)')
+    v_b       = models.CharField(max_length=15, blank=True, verbose_name='V B (kV)')
+    v_c       = models.CharField(max_length=15, blank=True, verbose_name='V C (kV)')
+    frekuensi = models.CharField(max_length=15, blank=True, verbose_name='Frekuensi (Hz)')
+
+    # Tiga baris Setting Relay yang di kertas tanpa label.
+    set5_label = models.CharField(max_length=30, blank=True, verbose_name='Setting 5 — nama')
+    set6_label = models.CharField(max_length=30, blank=True, verbose_name='Setting 6 — nama')
+    set7_label = models.CharField(max_length=30, blank=True, verbose_name='Setting 7 — nama')
+
+    for _n in range(1, 7):
+        locals()[f'dev{_n}_jenis'] = models.CharField(max_length=5, blank=True, choices=JENIS_DEVICE,
+                                                      verbose_name=f'Device {_n} — jenis')
+        locals()[f'dev{_n}_gi'] = models.CharField(max_length=100, blank=True, verbose_name=f'Device {_n} — GI')
+        locals()[f'dev{_n}_ready'] = models.CharField(max_length=5, blank=True, choices=KESIAPAN,
+                                                      verbose_name=f'Device {_n} — kesiapan')
+        locals()[f'dev{_n}_comm'] = models.CharField(max_length=5, blank=True, choices=TEST_COMM,
+                                                     verbose_name=f'Device {_n} — test comm')
+    del _n
+
+    class Meta:
+        verbose_name = 'Maintenance Current Relay (OLS/OGS/UPLS)'
 
 
 # ─────────────────────────────────────────────────────────────

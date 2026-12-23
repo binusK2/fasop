@@ -1,0 +1,158 @@
+{% comment %}
+Satu lembar relay OPS.18: Frequency / Current / Voltage Relay.
+
+Dipakai form input (relay_form.html), halaman lihat (relay_detail_section.html),
+dan PDF (maintenance/pdf/relay.html) supaya ketiganya tidak bisa berbeda susunan.
+Butuh `r` = formulir_relay.susun(...) dan `logo`. Kop, sel, dan kaki tanda
+tangannya partial yang sama dengan lembar DFR. PDF merender ini TANPA request:
+jangan memakai url/static di luar cabang r.isi.
+{% endcomment %}
+<div class="dfr-kertas relay{% if r.isi %} dfr-isi{% endif %}" data-lembar="{{ r.formulir.kode }}">
+
+{% include 'maintenance/_dfr_kop.html' with l=r %}
+
+<div class="pita dua">
+    <div>
+        <table class="dfr-cek">
+            <colgroup><col class="k1"><col class="k2"><col class="k3"></colgroup>
+            <tr class="biru"><th colspan="3">Visual Inspection</th></tr>
+            {% for label, s in r.visual %}
+            <tr>
+                <td class="lbl">{{ label }}</td>
+                {% for o in s.opsi %}<td class="pil"><div class="dfr-pil">{% include 'maintenance/_dfr_kotak.html' %}</div></td>{% endfor %}
+            </tr>
+            {% endfor %}
+            <tr class="biru ganda"><th colspan="3">Measurement</th></tr>
+        </table>
+        <table class="dfr-cek">
+            <colgroup><col class="k1"><col class="k2"><col class="k3"></colgroup>
+            {% for label, s, satuan in r.ukur %}
+            <tr><th class="tengah">{{ label }}</th><td>{% include 'maintenance/_dfr_teks.html' %}</td><td class="sat">{{ satuan }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div>
+        <table class="dfr-cek info">
+            <colgroup><col class="i1"><col class="i2"><col class="i3"></colgroup>
+            <tr>
+                <th class="biru">Lokasi / Tanggal</th>
+                <td colspan="2">
+                    <span class="dfr-nilai">{{ r.lokasi }}</span>{% if r.isi or r.tanggal %} <span class="dfr-garis">/</span>{% endif %}
+                    {% if r.isi and r.utama %}{{ maintenance_form.date }}<span class="dfr-hari" id="dfr-hari"></span>{% elif r.isi %}<span class="dfr-nilai" data-tanggal></span>{% else %}<span class="dfr-nilai">{{ r.tanggal }}</span>{% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th class="biru">Merek</th><td>{% include 'maintenance/_dfr_teks.html' with s=r.merek %}</td>
+                <td class="rasio">{% for label, a, b in r.rasio|slice:":1" %}<div class="dfr-pil"><b>{{ label }} :</b> {% include 'maintenance/_dfr_teks.html' with s=a %}<span class="dfr-garis">/</span>{% include 'maintenance/_dfr_teks.html' with s=b %}</div>{% endfor %}</td>
+            </tr>
+            <tr>
+                <th class="biru">Type</th><td>{% include 'maintenance/_dfr_teks.html' with s=r.tipe %}</td>
+                <td class="rasio">{% if r.vblock %}<div class="dfr-pil"><b>*Vblock :</b> {% include 'maintenance/_dfr_teks.html' with s=r.vblock %}</div>{% endif %}{% for label, a, b in r.rasio|slice:"1:" %}<div class="dfr-pil"><b>{{ label }} :</b> {% include 'maintenance/_dfr_teks.html' with s=a %}<span class="dfr-garis">/</span>{% include 'maintenance/_dfr_teks.html' with s=b %}</div>{% endfor %}</td>
+            </tr>
+            <tr><th class="biru">No. Seri</th><td colspan="2">{% include 'maintenance/_dfr_teks.html' with s=r.no_seri %}</td></tr>
+            <tr><th class="biru">Target</th><td colspan="2">{% include 'maintenance/_dfr_lingkar.html' with s=r.target %}</td></tr>
+            <tr><th class="biru">Fungsi*</th><td colspan="2">{% include 'maintenance/_dfr_lingkar.html' with s=r.fungsi %}</td></tr>
+        </table>
+        <table class="dfr-cek">
+            <colgroup><col class="t1"><col class="t2"><col class="t1"><col class="t2"></colgroup>
+            <tr class="biru"><th>Target</th><th>Posisi Selektor</th><th>Target</th><th>{{ r.formulir.judul_selektor }}</th></tr>
+            {% for t1, s1, t2, s2 in r.tabel_target %}
+            <tr>
+                <td><div class="dfr-pil"><span>P/L*</span> {% include 'maintenance/_dfr_teks.html' with s=t1 %}</div></td><td>{% include 'maintenance/_dfr_teks.html' with s=s1 %}</td>
+                <td><div class="dfr-pil"><span>P/L*</span> {% include 'maintenance/_dfr_teks.html' with s=t2 %}</div></td><td>{% include 'maintenance/_dfr_teks.html' with s=s2 %}</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+
+<div class="pita tiga">
+    <div>
+        <table class="dfr-cek">
+            <colgroup><col class="k1"><col class="k2"><col class="k3"></colgroup>
+            <tr class="biru"><th colspan="3">Setting Relay</th></tr>
+            {% for b in r.setting %}
+            <tr>
+                <td class="lbl">{% if b.nama %}{% include 'maintenance/_dfr_teks.html' with s=b.nama %}{% else %}{{ b.label }}{% endif %}</td>
+                <td><div class="dfr-ukur">{% include 'maintenance/_dfr_teks.html' with s=b.nilai %}{% if b.satuan %}<span class="sat">{{ b.satuan }}</span>{% endif %}</div></td>
+                <td><div class="dfr-ukur">{% include 'maintenance/_dfr_teks.html' with s=b.waktu %}{% if b.satuan or b.waktu.nilai or r.isi %}<span class="sat">S</span>{% endif %}</div></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div>
+        <table class="dfr-cek">
+            <colgroup><col class="c1"><col class="c2"></colgroup>
+            <tr class="biru"><th colspan="2">Common Positif RL ( Belakang RELE )</th></tr>
+            {% for positif, negatif in r.common %}
+            <tr>
+                <td><div class="dfr-pil"><span>RL/DO</span> {% include 'maintenance/_dfr_teks.html' with s=positif.0 %} <span>=</span> {% include 'maintenance/_dfr_teks.html' with s=positif.1 %} <span>VDC</span></div></td>
+                <td><div class="dfr-pil"><span>Pin :</span> {% include 'maintenance/_dfr_teks.html' with s=positif.2 %}</div></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div>
+        <table class="dfr-cek">
+            <colgroup><col class="c1"><col class="c2"></colgroup>
+            <tr class="biru"><th colspan="2">Common Negative ( Selektor Switch )</th></tr>
+            {% for positif, negatif in r.common %}
+            <tr>
+                <td><div class="dfr-pil"><span>Tahap</span> {% include 'maintenance/_dfr_teks.html' with s=negatif.0 %} <span>=</span> {% include 'maintenance/_dfr_teks.html' with s=negatif.1 %} <span>VDC</span></div></td>
+                <td><div class="dfr-pil"><span>Pin :</span> {% include 'maintenance/_dfr_teks.html' with s=negatif.2 %}</div></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+
+<div class="pita dua">
+    <div>
+        <table class="dfr-cek">
+            <colgroup><col class="k1"><col class="k2"><col class="k3"></colgroup>
+            <tr class="biru"><th colspan="3">Setting AUX RL/BO</th></tr>
+            {% for rl, tf, led in r.aux %}
+            <tr>
+                <td><div class="dfr-pil"><span>{{ r.formulir.label_rl }}</span> {% include 'maintenance/_dfr_teks.html' with s=rl %}</div></td>
+                <td><div class="dfr-pil"><span>TF</span> {% include 'maintenance/_dfr_teks.html' with s=tf %}</div></td>
+                <td><div class="dfr-pil"><span>LED :</span> {% include 'maintenance/_dfr_teks.html' with s=led %}</div></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div>
+        {% if r.kesiapan %}
+        <table class="dfr-cek">
+            <colgroup><col class="d1"><col class="d2"><col class="d3"><col class="d4"></colgroup>
+            <tr class="biru"><th colspan="3">STATUS KESIAPAN DEVICE &amp; SINYAL TRIP PADA TARGET</th><th>TEST COMM</th></tr>
+            {% for n, jenis, gi, ready, comm in r.kesiapan %}
+            <tr>
+                <td>Device {{ n }} ({% include 'maintenance/_dfr_lingkar.html' with s=jenis %})</td>
+                <td><div class="dfr-pil"><span>GI</span> {% include 'maintenance/_dfr_teks.html' with s=gi %}</div></td>
+                <td class="tengah">{% include 'maintenance/_dfr_lingkar.html' with s=ready %}</td>
+                <td class="tengah">{% include 'maintenance/_dfr_lingkar.html' with s=comm %}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <div class="catatan">
+            <b>Catatan/Saran Perbaikan :</b>
+            <div class="dfr-pil"><b>*Supply DC :</b> {% include 'maintenance/_dfr_teks.html' with s=r.supply_dc %}</div>
+            <div class="dfr-pil"><b>*Selector :</b> {% include 'maintenance/_dfr_teks.html' with s=r.selektor %}</div>
+            {% if r.isi %}{{ r.catatan.bf }}{% else %}<div class="dfr-nilai teks">{{ r.catatan.nilai|linebreaksbr }}</div>{% endif %}
+            <i class="coret">*coret yang tidak perlu</i>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if r.kesiapan %}
+<div class="catatan lebar">
+    <b>Catatan/Saran Perbaikan :</b>
+    {% if r.isi %}{{ r.catatan.bf }}{% else %}<div class="dfr-nilai teks">{{ r.catatan.nilai|linebreaksbr }}</div>{% endif %}
+    <i class="coret">*coret yang tidak perlu</i>
+</div>
+{% endif %}
+
+{% include 'maintenance/_dfr_ttd.html' with l=r %}
+</div>
