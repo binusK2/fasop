@@ -1,0 +1,71 @@
+{% comment %}
+Halaman EVIDEN Berita Acara, dipakai semua template pdf/ba_*.html.
+Butuh: eviden_list, logo_b64, nomor_form; kelas .kop dari template pemanggil.
+
+Sengaja <table> dua kolom berlebar tetap, bukan flex-wrap: dengan flex, foto
+potret muat tiga per baris lalu keluar dari kertas, dan WeasyPrint memindahkan
+seluruh foto ke halaman berikutnya (halaman EVIDEN pertama kosong). Satu baris
+tidak pernah dipecah antarhalaman; kop (thead) berulang di tiap halaman, dan
+tfoot menyediakan ruang supaya foto tidak menimpa nomor formulir di kaki.
+{% endcomment %}
+{% if eviden_list %}
+<style>
+.ev-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; page-break-before: always; }
+.ev-tbl thead { display: table-header-group; }
+.ev-tbl tfoot { display: table-footer-group; }
+.ev-tbl .ev-kop, .ev-tbl .ev-kaki { padding: 0; border: none; }
+.ev-tbl .ev-kaki { height: 10mm; }
+.ev-tbl .ev-baris { page-break-inside: avoid; }
+.ev-tbl .ev-sel { width: 50%; padding: 0 2mm 6mm; vertical-align: top; text-align: center; }
+.ev-tbl .ev-sel img { max-width: 80mm; max-height: 88mm; display: block; margin: 0 auto; border: 0.5pt solid #ccc; border-radius: 2pt; }
+.ev-tbl .ev-ket { font-size: 8.5pt; color: #333; margin-top: 2mm; font-style: italic; overflow-wrap: anywhere; }
+</style>
+<table class="ev-tbl">
+  <thead>
+    <tr>
+      <td class="ev-kop" colspan="2">
+        <table class="kop">
+          <tr>
+            <td class="kop-left" rowspan="2">
+              <div class="kop-org-wrap">
+                {% if logo_b64 %}
+                <div class="kop-logo"><img src="data:image/png;base64,{{ logo_b64 }}" alt="PLN"></div>
+                {% endif %}
+                <div class="kop-org">
+                  PT. PLN (PERSERO) UIP3B SULAWESI<br>
+                  UNIT PELAKSANA PENGATUR BEBAN SISTEM MAKASSAR<br>
+                  JL. HERTASNING BLOK B MAKASSAR 90222
+                </div>
+              </div>
+            </td>
+            <td class="kop-label">No. Formulir</td>
+            <td class="kop-value">{{ nomor_form }}</td>
+          </tr>
+          <tr>
+            <td class="kop-label">Berlaku Efektif</td>
+            <td class="kop-value">01 April 2020</td>
+          </tr>
+          <tr>
+            <td colspan="3" class="kop-level">DOKUMEN LEVEL 4</td>
+          </tr>
+          <tr>
+            <td colspan="3" class="kop-judul">EVIDEN</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </thead>
+  <tfoot><tr><td class="ev-kaki" colspan="2"></td></tr></tfoot>
+  <tbody>
+    {% for ev in eviden_list %}
+    {% if forloop.counter0|divisibleby:2 %}<tr class="ev-baris">{% endif %}
+      <td class="ev-sel"{% if forloop.last and forloop.first %} colspan="2"{% endif %}>
+        <img src="data:{{ ev.mime }};base64,{{ ev.b64 }}">
+        {% if ev.catatan %}<div class="ev-ket">{{ ev.catatan }}</div>{% endif %}
+      </td>
+    {% if forloop.last and not forloop.first and forloop.counter0|divisibleby:2 %}<td class="ev-sel"></td>{% endif %}
+    {% if forloop.last or forloop.counter|divisibleby:2 %}</tr>{% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
