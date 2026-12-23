@@ -51,6 +51,9 @@ urlpatterns = [
     # kWh Meter — sistem aset terpisah dari Peralatan (role Meter, Teknisi, superuser)
     path('kwh-meter/', include('kwh_meter.urls')),
 
+    # Panel — data pelengkap, bukan aset dan tanpa pemeliharaan
+    path('panel/', include('panel.urls')),
+
     # Inservice Inspection — role Operator
     path('inspection/', include('inspection.urls')),
 

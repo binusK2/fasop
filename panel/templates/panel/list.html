@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% load device_filters %}
+{% block title %}Panel — FASOP{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="mb-0 fw-semibold">Panel</h4>
+    <small class="text-muted">Data pelengkap: tidak dihitung sebagai aset peralatan dan tidak masuk pemeliharaan.</small>
+  </div>
+  {% if bisa_ubah %}
+  <a href="{% url 'panel_tambah' %}" class="btn btn-warning btn-sm flex-shrink-0">
+    <i class="bi bi-plus-circle me-1"></i>Tambah Panel
+  </a>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-sm-6 col-md-5">
+        <input type="text" name="q" class="form-control form-control-sm" value="{{ q }}" aria-label="Cari panel"
+               placeholder="Cari peralatan, merk, type, Asset ID, posisi…">
+      </div>
+      <div class="col-sm-4 col-md-3">
+        <select name="lokasi" class="form-select form-select-sm" aria-label="Saring lokasi">
+          <option value="">Semua lokasi</option>
+          {% for l in lokasi_list %}
+          <option value="{{ l.pk|hashid }}" {% if l.pk == lokasi %}selected{% endif %}>{{ l.nama }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm" aria-label="Cari"><i class="bi bi-search"></i></button>
+      </div>
+      {% if q or lokasi %}
+      <div class="col-auto">
+        <a href="{% url 'panel_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Reset</a>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if halaman.object_list %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
+      <thead class="table-light">
+        <tr>
+          <th>Peralatan</th>
+          <th>Lokasi</th>
+          <th>Merk / Type</th>
+          <th>Asset ID</th>
+          <th>Tahun</th>
+          <th>Keterangan</th>
+          {% if bisa_ubah or bisa_hapus %}<th style="width:80px;"></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in halaman.object_list %}
+        <tr>
+          <td class="fw-semibold">{{ p.untuk_peralatan }}</td>
+          <td>{{ p.lokasi.nama }}{% if p.posisi %}<div class="text-muted small">{{ p.posisi }}</div>{% endif %}</td>
+          <td>{{ p.merk|default:"—" }}{% if p.tipe %}<div class="text-muted small">{{ p.tipe }}</div>{% endif %}</td>
+          <td class="font-monospace">{{ p.asset_id|default:"—" }}</td>
+          <td>{{ p.tahun_pasang|default_if_none:"—" }}</td>
+          <td class="small" style="min-width:160px;white-space:pre-line;">{{ p.keterangan|default:"—" }}</td>
+          {% if bisa_ubah or bisa_hapus %}
+          <td class="text-end text-nowrap">
+            {% if bisa_ubah %}
+            <a href="{% url 'panel_ubah' p.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-1" title="Ubah" aria-label="Ubah"><i class="bi bi-pencil"></i></a>
+            {% endif %}
+            {% if bisa_hapus %}
+            <form method="post" action="{% url 'panel_hapus' p.pk %}" class="d-inline"
+                  onsubmit="return confirmSubmit(this, 'Hapus panel {{ p.untuk_peralatan|escapejs }} di {{ p.lokasi.nama|escapejs }}?');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="Hapus" aria-label="Hapus"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="text-muted small mt-2">{{ halaman.paginator.count }} panel</div>
+
+{% if halaman.has_other_pages %}
+<nav class="mt-2">
+  <ul class="pagination pagination-sm justify-content-center">
+    {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}">&laquo;</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
+    {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}">&raquo;</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body text-center py-5 text-muted">
+    <i class="bi bi-door-closed" style="font-size:40px;opacity:.4;"></i>
+    {% if q or lokasi %}
+    <p class="mt-2 mb-0">Tidak ada panel yang cocok dengan saringan ini.</p>
+    {% else %}
+    <p class="mt-2 mb-0 fw-semibold">Belum ada data panel</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

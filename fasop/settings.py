@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'streaming',
     'up2bmakassar',
     'kwh_meter',
+    'panel',
     'p2p',
     'lm_scada',
     'lead_measure',
