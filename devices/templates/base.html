@@ -673,6 +673,13 @@
         </div>
         {% endwith %}
         {% endif %}
+
+        {# ── Panel: data pelengkap (app panel), bukan DeviceType dan tanpa pemeliharaan ── #}
+        <a href="{% url 'panel_list' %}"
+           class="sidebar-link {% if request.resolver_match.url_name|slice:':6' == 'panel_' %}active{% endif %}">
+            <span class="si-icon"><i class="bi bi-door-closed"></i></span>
+            Panel
+        </a>
     </div>
 
     <div class="sidebar-section">
