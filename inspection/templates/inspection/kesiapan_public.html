@@ -127,7 +127,12 @@
                         {% for item in s.items %}
                         <tr {% if item.status == 'gangguan' %}style="background:#fffafa;"{% endif %}>
                             <td class="ps-3 text-muted">{{ forloop.counter }}</td>
-                            <td class="fw-semibold">{{ item.nama }}</td>
+                            <td class="fw-semibold">
+                                {{ item.nama }}
+                                {% if item.sumber_monitor %}
+                                <span class="d-block text-muted fw-normal" style="font-size:11px;">{{ item.sumber_monitor }}</span>
+                                {% endif %}
+                            </td>
                             <td>{{ item.lokasi|default:"—" }}</td>
                             <td>
                                 <span class="badge {% if item.status == 'normal' %}status-normal{% else %}status-gangguan{% endif %}">

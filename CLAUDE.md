@@ -1388,6 +1388,35 @@ pemasangan mount, `.env`, dan cron-nya di `deploy/EXPORT_INSPEKSI_HARIAN.md`
 
 ---
 
+## Kesiapan FASOP — Snapshot Device Monitor (`inspection/kesiapan_monitor.py`)
+
+Tabel laporan `/inspection/kesiapan/<hid>/` diisi dengan memotret Device Monitor
+saat tombolnya ditekan, bukan dari daftar aset yang semuanya dianggap Normal.
+Dijaga `inspection/tests_kesiapan.py`.
+
+| Tabel | Snapshot dari | Muat dari Aset |
+|---|---|---|
+| Remote Station | `device_mon.RTU` (`kesiapan_snapshot_rtu`) | – |
+| Telekomunikasi | semua host VoIP Zabbix | **tidak ada** (`SEKSI_PENUH_MONITOR`) |
+| Catu Daya | rectifier DC Monitoring + host UPS/Genset | GENSET, UPS |
+| Master Station | host grup Master Station | Master Station, VM/Workstation SCADA |
+| Proteksi Sistem | host grup DFR | DFR |
+
+- **Host dibagi per GRUP, bukan nama host.** Host VoIP bernama lokasi saja
+  ("GI BAKARU"); yang menandainya hanya grupnya ("VoIP Makassar"). Kolom "Tabel
+  Kesiapan FASOP" di Admin → Grup Host Zabbix (`ZabbixGroup.seksi_kesiapan`)
+  menentukan tabelnya; kosong = `tebak_seksi()` dari nama grup. Host di luar grup
+  yang dikenali masih dicoba dari namanya sendiri.
+- Status memakai `state_class()`: Warning (ping lambat) = Normal beserta
+  alasannya, tidak diketahui = Gangguan (sama dengan RTU).
+- **`info_monitor` ditimpa tiap snapshot, `keterangan` isian orang tidak
+  pernah.** `info_monitor` sengaja tidak digambar di halaman publik (nama problem
+  Zabbix bisa memuat alamat internal); `sumber_monitor` (nama grup) boleh.
+- Snapshot VoIP pertama mengganti baris aset VoIP yang belum disentuh (Normal,
+  tanpa keterangan) di laporan yang masih terbuka; yang ditambahkan setelahnya aman.
+
+---
+
 ## Dashboard Catu Daya — Ekspor Excel (`maintenance/catu_daya.py`)
 
 Tab **Catu Daya / Rectifier** di `/maintenance/catu-daya/` punya dua tombol

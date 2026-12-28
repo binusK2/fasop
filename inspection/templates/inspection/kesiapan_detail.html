@@ -208,15 +208,15 @@ tabel itu. Setelah ditekan, halaman kembali ke #seksi-<key> dan hasilnya
                 <i class="bi bi-exclamation-triangle me-1"></i>{{ s.gangguan }} gangguan
             </span>
             {% endif %}
-            {% if can_edit and s.aksi %}
-            <form method="post" action="{{ s.aksi.url }}" class="m-0" data-aksi-seksi="{{ s.key }}">
+            {% if can_edit %}{% for a in s.aksi %}
+            <form method="post" action="{{ a.url }}" class="m-0" data-aksi-seksi="{{ s.key }}">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm" title="{{ s.aksi.keterangan }}"
-                        style="background:{{ s.aksi.warna }};color:#fff;font-size:12px;">
-                    <i class="bi {{ s.aksi.ikon }} me-1"></i>{{ s.aksi.label }}
+                <button type="submit" class="btn btn-sm" title="{{ a.keterangan }}"
+                        style="background:{{ a.warna }};color:#fff;font-size:12px;">
+                    <i class="bi {{ a.ikon }} me-1"></i>{{ a.label }}
                 </button>
             </form>
-            {% endif %}
+            {% endfor %}{% endif %}
         </div>
     </div>
     <div class="card-body p-0">
@@ -254,6 +254,16 @@ tabel itu. Setelah ditekan, halaman kembali ke #seksi-<key> dan hasilnya
                             <a href="{% url 'device_view' item.device.pk %}" class="text-decoration-none" title="Lihat perangkat">
                                 <i class="bi bi-box-arrow-up-right" style="font-size:11px;color:#3b82f6;"></i>
                             </a>
+                            {% endif %}
+                            {% if item.sumber_monitor %}
+                            <span class="d-block text-muted" style="font-size:11px;font-weight:400;">
+                                <i class="bi bi-hdd-network me-1"></i>{{ item.sumber_monitor }}
+                            </span>
+                            {% endif %}
+                            {% if item.info_monitor %}
+                            <span class="d-block" style="font-size:11px;font-weight:400;color:{% if item.status == 'gangguan' %}#991b1b{% else %}#92400e{% endif %};">
+                                {{ item.info_monitor }}
+                            </span>
                             {% endif %}
                         </td>
                         <td style="padding:10px 12px;">
@@ -315,12 +325,11 @@ tabel itu. Setelah ditekan, halaman kembali ke #seksi-<key> dan hasilnya
         <div class="text-center py-4 text-muted" style="font-size:13px;">
             <i class="bi bi-inbox" style="font-size:28px;color:#cbd5e1;display:block;margin-bottom:6px;"></i>
             Belum ada item di seksi ini.
-            {% if can_edit and s.aksi %}
+            {% if can_edit %}{% for a in s.aksi %}
             <div class="mt-1" style="font-size:12px;">
-                Tekan <strong>{{ s.aksi.label }}</strong> di kepala tabel ini untuk mengisinya.
-                <span class="d-block">{{ s.aksi.keterangan }}</span>
+                <strong>{{ a.label }}</strong>: {{ a.keterangan }}
             </div>
-            {% endif %}
+            {% endfor %}{% endif %}
         </div>
         {% endif %}
     </div>

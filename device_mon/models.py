@@ -519,6 +519,25 @@ class ZabbixGroup(models.Model):
         default=True, verbose_name='Aktif',
         help_text='Nonaktifkan untuk menyembunyikan grup dari dashboard tanpa menghapusnya.',
     )
+    # Kodenya = inspection.models.SEKSI_CHOICES (dijaga tes); disalin supaya
+    # device_mon tidak mengimpor inspection saat model dimuat.
+    SEKSI_KESIAPAN_CHOICES = [
+        ('',                'Otomatis (dari nama grup)'),
+        ('master_station',  'Master Station'),
+        ('telekomunikasi',  'Telekomunikasi'),
+        ('catu_daya',       'Catu Daya'),
+        ('proteksi_sistem', 'Proteksi Sistem'),
+        ('tidak',           'Tidak ditampilkan'),
+    ]
+    seksi_kesiapan = models.CharField(
+        max_length=20, blank=True, default='', choices=SEKSI_KESIAPAN_CHOICES,
+        verbose_name='Tabel Kesiapan FASOP',
+        help_text='Tabel laporan Kesiapan FASOP yang diisi host grup ini saat tombol '
+                  'Snapshot ditekan. Otomatis: grup bernama VoIP → Telekomunikasi, '
+                  'DFR → Proteksi Sistem, UPS/Genset/Rectifier → Catu Daya, '
+                  'Master Station/VM SCADA/Workstation SCADA → Master Station; '
+                  'nama lain tidak ditampilkan.',
+    )
     keterangan = models.TextField(blank=True, verbose_name='Keterangan')
 
     class Meta:
