@@ -47,7 +47,7 @@ class CspHalamanTest(TestCase):
         self.assertEqual(csp['style-src'], ["'self'", "'unsafe-inline'"])
         # Gambar hanya dari FASOP sendiri + tile peta, bukan https: mana saja.
         self.assertNotIn('https:', csp['img-src'])
-        self.assertIn('https://*.basemaps.cartocdn.com', csp['img-src'])
+        self.assertIn('https://tile.openstreetmap.org', csp['img-src'])
 
     def test_tidak_ada_cdn_npm_publik(self):
         """

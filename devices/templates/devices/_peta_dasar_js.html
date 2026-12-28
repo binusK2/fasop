@@ -1,0 +1,18 @@
+{% comment %}
+Peta dasar (tile) Leaflet untuk semua peta FASOP. Include INLINE di dalam
+<script>, lalu panggil petaDasar().addTo(map).
+
+Sumbernya OpenStreetMap: tanpa API key, tapi wajib menerima Referer. FASOP
+memakai Referrer-Policy same-origin, jadi referrerPolicy di bawah WAJIB ada;
+tanpa itu semua kotak peta berisi gambar "Access blocked". Yang terkirim hanya
+alamat situsnya, bukan alamat halamannya.
+
+Mengganti sumber peta: ubah di sini DAN img-src di fasop/settings.py.
+{% endcomment %}
+function petaDasar() {
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        maxZoom: 19,
+        referrerPolicy: 'strict-origin-when-cross-origin',
+    });
+}
