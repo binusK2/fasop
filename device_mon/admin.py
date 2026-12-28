@@ -1,15 +1,50 @@
 from django.contrib import admin, messages
+from django.contrib.admin.views.autocomplete import AutocompleteJsonView
+from django.contrib.admin.widgets import AutocompleteSelect, RelatedFieldWidgetWrapper
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from .models import (AmbangDcmon, SnapDcmon, RTU, RTULog, RTUAlertLog, ZabbixInstance, ZabbixHost,
                      ZabbixEventLog, ZabbixWebhookLog, ZabbixGroup, ZabbixAlertLog)
 
 
-class RTULogInline(admin.TabularInline):
-    model       = RTULog
-    extra       = 0
-    readonly_fields = ('state', 'mulai', 'selesai', 'durasi_menit')
-    can_delete  = False
-    max_num     = 20
-    ordering    = ('-mulai',)
+LOG_TERAKHIR = 20
+
+
+def tabel_log(log, induk, kolom):
+    """
+    Tabel bacaan berisi LOG_TERAKHIR baris log terbaru + tautan ke semuanya.
+
+    Sengaja bukan inline: inline mengirim isian tersembunyi untuk SETIAP baris
+    log saat Save (max_num tidak membatasi baris yang sudah ada). Begitu lewat
+    DATA_UPLOAD_MAX_NUMBER_FIELDS (1000), sekitar 325 log, Django menjawab Bad
+    Request 400 dan host/RTU itu tidak bisa disimpan lagi.
+    """
+    opts = log.model._meta
+    field = {k: opts.get_field(k) for k in kolom}
+
+    def isi(baris, nama):
+        if field[nama].choices:
+            return getattr(baris, f'get_{nama}_display')()
+        nilai = getattr(baris, nama)
+        if nilai is True or nilai is False:
+            return 'Ya' if nilai else 'Tidak'
+        if hasattr(nilai, 'tzinfo'):
+            return f'{timezone.localtime(nilai):%d-%m-%Y %H:%M:%S}'
+        return '—' if nilai in (None, '') else nilai
+
+    baris = list(log.all()[:LOG_TERAKHIR])      # Meta.ordering: terbaru dulu
+    if not baris:
+        return 'Belum ada log.'
+    url = reverse(f'admin:{opts.app_label}_{opts.model_name}_changelist')
+    return format_html(
+        '<table><thead><tr>{}</tr></thead><tbody>{}</tbody></table>'
+        '<p><a href="{}?{}__id__exact={}">Lihat semua log</a></p>',
+        format_html_join('', '<th>{}</th>', ((str(field[k].verbose_name).capitalize(),) for k in kolom)),
+        format_html_join('', '<tr>{}</tr>', (
+            (format_html_join('', '<td>{}</td>', ((isi(b, k),) for k in kolom)),) for b in baris)),
+        url, log.field.name, induk.pk,
+    )
 
 
 @admin.register(RTU)
@@ -19,8 +54,11 @@ class RTUAdmin(admin.ModelAdmin):
     list_display_links = ('nama',)
     list_filter   = ('state', 'aktif', 'wa_alert')
     search_fields = ('nama', 'lokasi')
-    readonly_fields = ('state', 'state_sejak')
-    inlines       = [RTULogInline]
+    readonly_fields = ('state', 'state_sejak', 'log_state')
+
+    @admin.display(description='Log state terakhir')
+    def log_state(self, obj):
+        return tabel_log(obj.logs, obj, ('state', 'mulai', 'selesai', 'durasi_menit')) if obj.pk else '—'
 
 
 @admin.register(RTULog)
@@ -94,31 +132,34 @@ class ZabbixInstanceAdmin(admin.ModelAdmin):
                 self.message_user(request, f'{instansi.nama}: GAGAL tak terduga — {e}', messages.ERROR)
 
 
-class ZabbixEventLogInline(admin.TabularInline):
-    model = ZabbixEventLog
-    extra = 0
-    readonly_fields = ('state', 'severity', 'problem_name', 'source', 'mulai', 'selesai', 'durasi_menit')
-    can_delete = False
-    max_num = 20
-    ordering = ('-mulai',)
+def label_perangkat(device):
+    """Nama saja tidak cukup: 'BCU_KOPEL' dan sejenisnya ada di puluhan lokasi."""
+    label = f'{device.nama} — {device.lokasi or "tanpa lokasi"}'
+    return f'{label} (dihapus)' if device.is_deleted else label
 
 
-class ZabbixAlertLogInline(admin.TabularInline):
-    model = ZabbixAlertLog
-    extra = 0
-    readonly_fields = ('jenis', 'terkirim', 'keterangan', 'created_at')
-    fields = ('created_at', 'jenis', 'terkirim', 'keterangan')
-    can_delete = False
-    max_num = 10
-    ordering = ('-created_at',)
-    verbose_name_plural = 'Blast WA terakhir'
+class PilihanPerangkatView(AutocompleteJsonView):
+    def get_queryset(self):
+        return super().get_queryset().filter(is_deleted=False)
+
+    def serialize_result(self, obj, to_field_name):
+        return {**super().serialize_result(obj, to_field_name), 'text': label_perangkat(obj)}
+
+
+class PilihanPerangkat(AutocompleteSelect):
+    def get_url(self):
+        return reverse(f'{self.admin_site.name}:device_mon_zabbixhost_pilihan_perangkat')
 
 
 @admin.register(ZabbixHost)
 class ZabbixHostAdmin(admin.ModelAdmin):
-    list_display = ('nama', 'instance', 'zabbix_hostid', 'device', 'lokasi', 'state', 'severity',
+    list_display = ('nama', 'lokasi', 'device', 'instance', 'zabbix_hostid', 'state', 'severity',
                     'state_sejak', 'urutan', 'aktif', 'wa_alert', 'wa_min_severity')
-    list_editable = ('urutan', 'aktif', 'wa_alert', 'wa_min_severity')
+    list_editable = ('lokasi', 'device', 'urutan', 'aktif', 'wa_alert', 'wa_min_severity')
+    # Tiap baris mengirim 7 isian; jumlah baris dijaga supaya satu halaman
+    # tetap di bawah DATA_UPLOAD_MAX_NUMBER_FIELDS (1000).
+    list_per_page = 50
+    list_max_show_all = 100
     list_display_links = ('nama',)
     list_filter = ('instance', 'state', 'aktif', 'lokasi', 'wa_alert', 'wa_min_severity')
     search_fields = ('nama', 'zabbix_host', 'zabbix_hostid', 'lokasi__nama')
@@ -129,8 +170,7 @@ class ZabbixHostAdmin(admin.ModelAdmin):
     # di Zabbix, jadi edit manual di sini pasti hilang. Untuk mengelompokkan
     # tampilan dashboard, pakai Grup Host Zabbix (ZabbixGroup) yang manual.
     readonly_fields = ('groups', 'state', 'severity', 'problem_name',
-                       'state_sejak', 'last_synced_at')
-    inlines = [ZabbixAlertLogInline, ZabbixEventLogInline]
+                       'state_sejak', 'last_synced_at', 'log_blast', 'log_state')
     actions = ('aktifkan_blast', 'matikan_blast', 'kirim_uji_wa')
 
     fieldsets = (
@@ -152,7 +192,42 @@ class ZabbixHostAdmin(admin.ModelAdmin):
         ('State terkini (otomatis)', {
             'fields': ('state', 'severity', 'problem_name', 'state_sejak', 'last_synced_at'),
         }),
+        ('Riwayat', {'fields': ('log_blast', 'log_state')}),
     )
+
+    @admin.display(description='Blast WA terakhir')
+    def log_blast(self, obj):
+        return tabel_log(obj.alerts, obj, ('created_at', 'jenis', 'terkirim', 'keterangan')) if obj.pk else '—'
+
+    @admin.display(description='Log state terakhir')
+    def log_state(self, obj):
+        return tabel_log(obj.logs, obj, ('state', 'severity', 'problem_name', 'source', 'mulai',
+                                         'selesai', 'durasi_menit')) if obj.pk else '—'
+
+    def get_urls(self):
+        view = PilihanPerangkatView.as_view(admin_site=self.admin_site)
+        return [
+            path('pilihan-perangkat/', self.admin_site.admin_view(view),
+                 name='device_mon_zabbixhost_pilihan_perangkat'),
+        ] + super().get_urls()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name != 'device':
+            return super().formfield_for_foreignkey(db_field, request, **kwargs)
+        kwargs['widget'] = PilihanPerangkat(db_field, self.admin_site)
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        field.label_from_instance = label_perangkat
+        return field
+
+    def get_changelist_formset(self, request, **kwargs):
+        # Ikon tambah/ubah/hapus di samping tiap pilihan hanya berguna di halaman
+        # host; di daftar ia berulang di setiap baris.
+        formset = super().get_changelist_formset(request, **kwargs)
+        for nama in ('lokasi', 'device'):
+            field = formset.form.base_fields.get(nama)
+            if field and isinstance(field.widget, RelatedFieldWidgetWrapper):
+                field.widget = field.widget.widget
+        return formset
 
     @admin.action(description='Aktifkan blast WhatsApp')
     def aktifkan_blast(self, request, queryset):
@@ -168,7 +243,6 @@ class ZabbixHostAdmin(admin.ModelAdmin):
 
     @admin.action(description='Kirim pesan uji WA ke tujuan host terpilih')
     def kirim_uji_wa(self, request, queryset):
-        from django.utils import timezone
         from device_mon.notifications import kirim_wa, zbx_targets
 
         for host in queryset:
