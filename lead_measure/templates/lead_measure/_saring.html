@@ -1,11 +1,51 @@
-<form method="get" class="d-flex flex-wrap gap-2 align-items-center" id="lmt-saring">
-  {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
-  <select name="tahun" class="form-select form-select-sm w-auto" aria-label="Tahun">
-    {% for t in daftar_tahun %}<option value="{{ t }}"{% if t == tahun %} selected{% endif %}>{{ t }}</option>{% endfor %}
-  </select>
-  <select name="ultg" class="form-select form-select-sm w-auto" aria-label="ULTG">
-    <option value="">Semua ULTG</option>
-    {% for hid, nama in daftar_ultg %}<option value="{{ hid }}"{% if hid == ultg_hid %} selected{% endif %}>{{ nama }}</option>{% endfor %}
-  </select>
-  <noscript><button type="submit" class="btn btn-primary btn-sm">Tampilkan</button></noscript>
-</form>
+{% comment %}
+Kartu filter Dashboard LM & halaman data, bentuknya sama dengan daftar Peralatan.
+Di halaman data (tab terisi) ada tambahan Cari dan Status: keduanya menyaring baris di
+browser (data.html), tapi ikut di URL supaya tidak hilang saat tahun/ULTG/tab diganti.
+{% endcomment %}
+{% with rinci=lm_aktif aktif_q=request.GET.q aktif_status=request.GET.status %}
+<div class="card mb-3{% if ultg_hid or aktif_q or aktif_status %} border-primary{% endif %}">
+  <div class="card-body py-2 px-3">
+    <form method="get" class="row g-2 align-items-end" id="lmt-saring">
+      {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+      {% if rinci and not rinci.tanpa_data %}
+      <div class="col-md-3">
+        <label class="form-label mb-1" style="font-size:12px;" for="lmt-cari">Cari</label>
+        <input type="text" name="q" id="lmt-cari" class="form-control form-control-sm" value="{{ aktif_q|default:'' }}" placeholder="Lokasi / perangkat">
+      </div>
+      {% endif %}
+      <div class="col-md-2">
+        <label class="form-label mb-1" style="font-size:12px;" for="lmt-tahun">Tahun</label>
+        <select name="tahun" id="lmt-tahun" class="form-select form-select-sm">
+          {% for t in daftar_tahun %}<option value="{{ t }}"{% if t == tahun %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1" style="font-size:12px;" for="lmt-ultg">ULTG</label>
+        <select name="ultg" id="lmt-ultg" class="form-select form-select-sm">
+          <option value="">Semua ULTG</option>
+          {% for hid, nama in daftar_ultg %}<option value="{{ hid }}"{% if hid == ultg_hid %} selected{% endif %}>{{ nama }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if rinci and not rinci.tanpa_data %}
+      <div class="col-md-2">
+        <label class="form-label mb-1" style="font-size:12px;" for="lmt-status">Status</label>
+        <select name="status" id="lmt-status" class="form-select form-select-sm">
+          <option value="">Semua Status</option>
+          {% if rinci.jenis_data != 'isian' %}
+          <option value="belum"{% if aktif_status == 'belum' %} selected{% endif %}>{% if rinci.kode == 'tel2' %}Belum terpasang{% else %}Belum dipelihara{% endif %}</option>
+          <option value="sudah"{% if aktif_status == 'sudah' %} selected{% endif %}>{% if rinci.kode == 'tel2' %}Terpasang{% else %}Sudah dipelihara{% endif %}</option>
+          {% endif %}
+          {% if rinci.kode != 'tel2' %}<option value="belum_ttd"{% if aktif_status == 'belum_ttd' %} selected{% endif %}>Belum TTD AM</option>{% endif %}
+          {% if rinci.jenis_data == 'isian' %}<option value="sudah_ttd"{% if aktif_status == 'sudah_ttd' %} selected{% endif %}>Sudah TTD AM</option>{% endif %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filter</button>
+        {% if ultg_hid or aktif_q or aktif_status %}<a href="{% querystring ultg=None q=None status=None %}" class="btn btn-danger btn-sm"><i class="bi bi-x-circle me-1"></i>Reset Filter</a>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endwith %}

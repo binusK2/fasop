@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
 {% load lm_scada %}
 {% block title %}{{ lm.nomor }} — LM SCADA{% endblock %}
+{% block page_title %}LM SCADA{% endblock %}
 
 {% block content %}
 {% include 'lm_scada/_gaya.html' %}
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div style="min-width:0;">
     <a href="{% url 'lm_list' %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> LM SCADA · LM BASIC</a>
-    <h4 class="mb-0 fw-semibold mt-1">{{ lm.nama_gi }}</h4>
+    <h2 class="mb-0 mt-1" style="font-size:20px;font-weight:700;">{{ lm.nama_gi }}</h2>
     <div class="small text-muted">
       <span class="font-monospace">{{ lm.nomor }}</span> · {{ lm.tanggal|date:"d M Y" }} · Area {{ lm.area }}{% if lm.tegangan_kv %} · {{ lm.tegangan_kv }} kV{% endif %}
       · {% include 'lm_scada/_status_ttd.html' with dok=lm %}
@@ -15,7 +16,7 @@
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if bisa_ubah %}
-    <a href="{% url 'lm_isian' lm.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi LM BASIC</a>
+    <a href="{% url 'lm_isian' lm.pk %}" class="btn btn-primary btn-sm"><i class="bi bi-pencil-square me-1"></i>Isi LM BASIC</a>
     <a href="{% url 'lm_ubah' lm.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Ubah Data</a>
     {% endif %}
     <a href="{% url 'lm_pdf' lm.pk %}" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
@@ -45,15 +46,15 @@
 
 <div class="row g-3">
   <div class="col-lg-8">
-    <div class="card border-0 shadow-sm h-100">
+    <div class="card h-100">
       <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
         <span class="fw-semibold small">Corrective LM yang menelusuri LM BASIC ini</span>
         <span class="small text-muted">Formulir terpisah — TTD, Excel, dan PDF-nya sendiri</span>
       </div>
       {% if korektif %}
       <div class="table-responsive">
-        <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
-          <thead class="table-light">
+        <table class="table">
+          <thead>
             <tr>
               <th style="width:60px;">Jenis</th>
               <th>Bay · Sinyal</th>
@@ -94,7 +95,7 @@
   <div class="col-lg-4">
     {% include 'lm_scada/_kartu_ttd.html' with dok=lm %}
     {% if temuan %}
-    <div class="card border-0 shadow-sm mb-3">
+    <div class="card mb-3">
       <div class="card-header bg-white fw-semibold small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Isian "Tidak" di LM BASIC ({{ temuan|length }})</div>
       <ul class="list-group list-group-flush small" style="max-height:300px;overflow:auto;">
         {% for t in temuan %}

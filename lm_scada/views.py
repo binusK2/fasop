@@ -194,6 +194,7 @@ def lm_list(request):
         'jenis': jenis,
         'jumlah': jumlah,
         'bisa_ubah': can_edit(request.user),
+        'bisa_hapus': can_soft_delete(request.user),
     })
 
 

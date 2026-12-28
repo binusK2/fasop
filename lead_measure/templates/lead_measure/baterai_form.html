@@ -5,13 +5,13 @@
 {% block content %}
 <div class="mb-3">
   <a href="{{ kembali }}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Data LM Telekomunikasi {{ tahun }}</a>
-  <h4 class="mb-0 fw-semibold mt-1">Online Monitoring Battery 48 V — {{ site.nama }}</h4>
+  <h2 class="mb-0 mt-1" style="font-size:20px;font-weight:700;">Online Monitoring Battery 48 V — {{ site.nama }}</h2>
   <small class="text-muted">LM 2 · isian manual · {{ jumlah_rectifier }} rectifier 48 V terdaftar di GI ini</small>
 </div>
 
 <div class="row">
   <div class="col-lg-7">
-    <div class="card border-0 shadow-sm">
+    <div class="card">
       <div class="card-body">
         <form method="post" novalidate>
           {% csrf_token %}
@@ -35,7 +35,7 @@
     </div>
   </div>
   <div class="col-lg-5 mt-3 mt-lg-0">
-    <div class="card border-0 shadow-sm">
+    <div class="card">
       <div class="card-body small text-muted">
         <div class="fw-semibold text-body mb-2">Aturan hitung</div>
         <ul class="ps-3 mb-0">

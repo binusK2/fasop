@@ -5,13 +5,13 @@
 {% block content %}
 <div class="mb-3">
   <a href="{{ kembali }}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Data LM Prosis — SCAN KIT</a>
-  <h4 class="mb-0 fw-semibold mt-1">{% if scan %}Ubah Kegiatan SCAN KIT{% else %}Tambah Kegiatan SCAN KIT{% endif %}</h4>
+  <h2 class="mb-0 mt-1" style="font-size:20px;font-weight:700;">{% if scan %}Ubah Kegiatan SCAN KIT{% else %}Tambah Kegiatan SCAN KIT{% endif %}</h2>
   <small class="text-muted">LM Prosis 2 · Scanning kesesuaian setting proteksi sistem terhadap Grid Code</small>
 </div>
 
 <div class="row">
   <div class="col-lg-7">
-    <div class="card border-0 shadow-sm">
+    <div class="card">
       <div class="card-body">
         <form method="post" novalidate id="form-scan-kit">
           {% csrf_token %}
@@ -37,7 +37,7 @@
     </div>
   </div>
   <div class="col-lg-5 mt-3 mt-lg-0">
-    <div class="card border-0 shadow-sm">
+    <div class="card">
       <div class="card-body small text-muted">
         <div class="fw-semibold text-body mb-2">Aturan hitung</div>
         <ul class="ps-3 mb-0">
