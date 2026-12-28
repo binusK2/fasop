@@ -136,6 +136,24 @@
         .refresh-btn { display: inline-flex; align-items: center; gap: 5px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 16px; font-size: 12px; font-weight: 600; color: #475569; text-decoration: none; margin-top: 10px; }
         .refresh-btn:hover { background: #f1f5f9; color: #475569; }
 
+        /* ── Rata tengah ── */
+        .status-header, .sec-head, .sec-body { text-align: center; }
+        .brand-row, .device-loc, .status-chips, .sec-head, .alert-gng { justify-content: center; }
+        .sec-head .ml-auto { margin-left: 0; }
+        .photo-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 260px)); justify-content: center; }
+        .m-row { flex-wrap: wrap; justify-content: center; align-items: center; }
+        .m-date { min-width: 0; padding-top: 0; }
+        .baris-tengah { justify-content: center; }
+        /* Kotak terakhir yang sendirian di barisnya dilebarkan, bukan menggantung di kiri */
+        .info-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+        /* ── Asset ID ── */
+        .aset-daftar { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        .aset-item { flex: 1; min-width: 200px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+        .aset-nomor { font-family: 'Courier New', monospace; font-size: 22px; font-weight: 800; color: #0f172a; word-break: break-all; user-select: all; }
+        .aset-ket { font-size: 12.5px; color: #475569; margin-top: 2px; }
+        .aset-kosong { font-size: 13px; color: #94a3b8; }
+
         @media (max-width: 400px) {
             .device-main-name { font-size: 21px; }
             .info-grid { grid-template-columns: 1fr; }
@@ -193,6 +211,26 @@
         </div>
     </div>
     {% endif %}
+
+    {# ── Asset ID — yang dicari tim inventaris saat scan QR ── #}
+    <div class="sec-card">
+        <div class="sec-head">
+            <i class="bi bi-upc-scan" style="color:#0f172a;"></i>Asset ID
+        </div>
+        <div class="sec-body">
+            <div class="aset-daftar">
+                {% for a in device.daftar_asset_id %}
+                <div class="aset-item">
+                    <div class="info-lbl">{{ a.label }}</div>
+                    <div class="aset-nomor">{{ a.nomor }}</div>
+                    {% if a.ket %}<div class="aset-ket">{{ a.ket }}</div>{% endif %}
+                </div>
+                {% empty %}
+                <div class="aset-kosong">Asset ID belum diisi.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
 
     {# ── Foto Perangkat ── #}
     {% if device.foto or device.foto2 %}
@@ -286,7 +324,7 @@
         <div class="sec-body">
             <div class="action-row">
                 {% if not request.user.is_authenticated %}
-                <a href="/login/?next=/view/{{ device.pk }}/" class="btn-act btn-login">
+                <a href="{% url 'login' %}?next={% url 'device_view' device.pk %}" class="btn-act btn-login">
                     <i class="bi bi-box-arrow-in-right"></i>
                     <div>
                         <div>Login FASOP</div>
@@ -362,14 +400,14 @@
     <div class="sec-card" style="border:1.5px solid #fca5a5;">
         <div class="sec-head" style="background:#fef2f2;">
             <i class="bi bi-exclamation-triangle-fill" style="color:#ef4444;"></i>Gangguan Aktif
-            <span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:1px 8px;border-radius:20px;font-weight:600;text-transform:none;letter-spacing:0;margin-left:auto;">
+            <span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:1px 8px;border-radius:20px;font-weight:600;text-transform:none;letter-spacing:0;">
                 {{ gangguan_aktif|length }}
             </span>
         </div>
         <div class="sec-body" style="padding:10px 16px;">
             {% for g in gangguan_aktif %}
             <div class="g-row">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <div class="baris-tengah" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
                     <span style="font-family:monospace;font-size:11.5px;font-weight:700;color:#3b82f6;">{{ g.nomor_gangguan }}</span>
                     <span class="badge-sm" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">{{ g.get_status_display }}</span>
                     <span class="badge-sm" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">{{ g.get_tingkat_keparahan_display }}</span>
@@ -399,7 +437,7 @@
             {% for m in maintenance_history %}
             <div class="m-row">
                 <div class="m-date">{{ m.date|date:"d M Y" }}</div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <div class="baris-tengah" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                     <span class="badge-sm" style="{% if m.maintenance_type == 'Preventive' %}background:#eff6ff;color:#1d4ed8;{% else %}background:#fff7ed;color:#c2410c;{% endif %}">
                         {{ m.maintenance_type }}
                     </span>
@@ -430,7 +468,7 @@
         <div class="sec-body" style="padding:8px 16px;">
             {% for g in gangguan_selesai %}
             <div class="g-row">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+                <div class="baris-tengah" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
                     <span style="font-family:monospace;font-size:11px;color:#94a3b8;">{{ g.nomor_gangguan }}</span>
                     <span class="badge-sm" style="{% if g.status == 'resolved' %}background:#dcfce7;color:#065f46;{% else %}background:#f1f5f9;color:#475569;{% endif %}">
                         {{ g.get_status_display }}
