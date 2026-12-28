@@ -6,7 +6,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div>
     <a href="{{ kembali }}" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Dashboard Lead Measure {{ tahun }}</a>
-    <h4 class="mb-0 fw-semibold mt-1">Target Lead Measure {{ tahun }}</h4>
+    <h2 class="mb-0 mt-1" style="font-size:20px;font-weight:700;">Target Lead Measure {{ tahun }}</h2>
     <small class="text-muted">Target jumlah pekerjaan per tahun. Kosongkan untuk memakai jumlah populasi sebagai target.</small>
   </div>
   <form method="get" class="d-flex gap-2 align-items-center" id="lmt-tahun">
@@ -22,10 +22,10 @@
 <form method="post" novalidate>
   {% csrf_token %}
   <input type="hidden" name="tahun" value="{{ tahun }}">
-  <div class="card border-0 shadow-sm mb-3">
+  <div class="table-card mb-3">
     <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
-        <thead class="table-light">
+      <table class="table">
+        <thead>
           <tr><th style="min-width: 260px">LM</th><th class="text-center">Populasi</th><th class="text-center">Realisasi {{ tahun }}</th>
               <th>Target {{ tahun }}</th><th>Keterangan</th></tr>
         </thead>

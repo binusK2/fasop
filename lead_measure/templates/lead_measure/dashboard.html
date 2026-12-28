@@ -6,16 +6,16 @@
 {% block extra_head %}{% include 'lead_measure/_gaya.html' %}{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+{% include 'devices/_gaya_daftar.html' %}
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h4 class="mb-0 fw-semibold">Dashboard Lead Measure {{ tahun }}</h4>
-    <small class="text-muted">Progress LM Telekomunikasi &amp; Prosis UP2B Sistem Makassar{% if ultg_pilih %} — <strong>{{ ultg_pilih.nama }}</strong>{% endif %}</small>
+    <h2 class="dft-judul">Dashboard Lead Measure {{ tahun }}{% if ultg_pilih %} <span class="text-muted fw-normal" style="font-size:16px;"> — {{ ultg_pilih.nama }}</span>{% endif %}</h2>
+    <p class="dft-sub">Progress LM Telekomunikasi &amp; Prosis UP2B Sistem Makassar</p>
   </div>
-  <div class="d-flex flex-wrap gap-2 align-items-center">
-    {% include 'lead_measure/_saring.html' %}
-    {% if bisa_ubah %}<a href="{% url 'lead_target_ubah' %}?tahun={{ tahun }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-bullseye me-1"></i>Atur Target</a>{% endif %}
-  </div>
+  {% if bisa_ubah %}<a href="{% url 'lead_target_ubah' %}?tahun={{ tahun }}" class="btn btn-primary btn-sm"><i class="bi bi-bullseye me-1"></i>Atur Target</a>{% endif %}
 </div>
+
+{% include 'lead_measure/_saring.html' %}
 
 <div class="alert alert-light border small py-2 mb-4">
   <i class="bi bi-info-circle me-1"></i>
@@ -28,8 +28,8 @@
 {% for b in bidang %}
 <section class="lmt-bidang mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h5 class="mb-0 fw-semibold">LM {{ b.nama }}
-      <span class="badge text-bg-light border fw-normal ms-1" title="Rata-rata capaian LM yang punya data, tiap LM dibatasi 100%">rata-rata {% if b.rata is None %}–{% else %}{{ b.rata|floatformat:1 }}%{% endif %}</span>
+    <h5 class="mb-0" style="font-size:16px;font-weight:700;">LM {{ b.nama }}
+      <span class="dft-pil biru ms-1" title="Rata-rata capaian LM yang punya data, tiap LM dibatasi 100%">rata-rata {% if b.rata is None %}–{% else %}{{ b.rata|floatformat:1 }}%{% endif %}</span>
     </h5>
     <a href="{% url b.url %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}" class="small">Lihat data LM {{ b.nama }} <i class="bi bi-arrow-right"></i></a>
   </div>
@@ -39,7 +39,7 @@
     {% for l in b.lm %}
     <div class="col-md-6 col-xl-4">
       <a href="{% url b.url %}?tahun={{ tahun }}{% if ultg_hid %}&amp;ultg={{ ultg_hid }}{% endif %}&amp;tab={{ l.kode }}" class="text-reset text-decoration-none d-block h-100">
-        <div class="card shadow-sm h-100 lmt-kartu" style="--lmt-warna: {{ l.warna }}">
+        <div class="card h-100 lmt-kartu" style="--lmt-warna: {{ l.warna }}">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-start mb-2">
               <span><span class="nomor">LM {{ l.nomor }}</span> <span class="small fw-semibold ms-1" style="color: {{ l.warna }}">{{ l.singkat }}</span></span>
@@ -94,22 +94,22 @@
   <div class="row g-3 mb-3">
     {# ── Grafik kumulatif ── #}
     <div class="col-xl-7">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-header bg-white fw-semibold small">Realisasi kumulatif per bulan — {{ tahun }}</div>
-        <div class="card-body">
+      <div class="table-card h-100">
+        <div class="table-header"><h6>Realisasi kumulatif per bulan — {{ tahun }}</h6></div>
+        <div class="p-3">
           <div class="lmt-grafik"><canvas data-grafik="grafik-{{ b.kode }}" aria-label="Grafik realisasi kumulatif LM {{ b.nama }}"></canvas></div>
         </div>
       </div>
     </div>
     {# ── Per ULTG ── #}
     <div class="col-xl-5">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-header bg-white fw-semibold small d-flex justify-content-between">
-          <span>Per ULTG <span class="text-muted fw-normal">— realisasi &amp; cakupan</span></span>
+      <div class="table-card h-100">
+        <div class="table-header">
+          <h6>Per ULTG <span class="text-muted fw-normal">— realisasi &amp; cakupan</span></h6>
           {% if ultg_pilih %}<a href="{% querystring ultg=None %}" class="small">Tampilkan semua</a>{% endif %}
         </div>
         <div class="table-responsive">
-          <table class="table table-sm table-hover mb-0 lmt-tabel lmt-ultg">
+          <table class="table lmt-ultg">
             <thead><tr><th>ULTG</th>{% for l in b.lm %}<th title="{{ l.judul }}">LM {{ l.nomor }}</th>{% endfor %}</tr></thead>
             <tbody>
             {% for u in b.per_ultg %}
@@ -140,11 +140,11 @@
   </div>
 
   {# ── Rekap per bulan (bentuk monitoring LM) ── #}
-  <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white fw-semibold small">Realisasi per bulan &amp; semester — {{ tahun }} <span class="text-muted fw-normal">(hijau = mencapai target bulan/semester)</span></div>
+  <div class="table-card">
+    <div class="table-header"><h6>Realisasi per bulan &amp; semester — {{ tahun }} <span class="text-muted fw-normal">(hijau = mencapai target bulan/semester)</span></h6></div>
     <div class="table-responsive">
-      <table class="table table-sm table-bordered mb-0 lmt-rekap">
-        <thead class="table-light">
+      <table class="table lmt-rekap">
+        <thead>
           <tr>
             <th>LM</th>{% if b.ada_sebelum %}<th title="Terpasang sebelum {{ tahun }}">Sblm</th>{% endif %}
             {% for nm in bulan|slice:':6' %}<th>{{ nm }}</th>{% endfor %}<th class="smt">SMT 1</th>
@@ -179,10 +179,6 @@
 <script src="{% static 'vendor/chart.js@4.5.1/dist/chart.umd.min.js' %}"></script>
 <script>
 (function () {
-  var saring = document.getElementById('lmt-saring');
-  saring.querySelectorAll('select').forEach(function (s) {
-    s.addEventListener('change', function () { saring.submit(); });
-  });
   if (!window.Chart) return;
   document.querySelectorAll('canvas[data-grafik]').forEach(function (kanvas) {
     var sumber = document.getElementById(kanvas.dataset.grafik);

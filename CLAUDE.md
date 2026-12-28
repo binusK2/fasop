@@ -3009,6 +3009,23 @@ LM, A4 portrait), PDF P2P semua lembarnya (A4 landscape).
 
 ---
 
+## Halaman Daftar — Satu Bentuk dengan Inventory Peralatan (`devices/_gaya_daftar.html`)
+
+Semua halaman LM (LM SCADA, LM Telekomunikasi, LM Prosis, Dashboard LM) mengikuti
+bentuk `devices/device_list.html` (permintaan pengguna, Des 2026): judul 20 px + jumlah
+data, tombol utama `btn-primary`, kartu filter berlabel (Filter / Reset Filter), tabel
+di `.table-card`, lencana pil, kolom **Aksi** (mata / pensil / tempat sampah).
+
+- Halaman daftar baru meng-include `devices/_gaya_daftar.html` (kelas `dft-*`) dan
+  `devices/_halaman_daftar.html` untuk nomor halaman (`?hal=`), bukan menulis gaya sendiri.
+- Kolom Aksi LM SCADA: isi & hapus tidak digambar untuk formulir yang sudah ada TTD-nya
+  atau untuk yang tidak berhak (dijaga `test_kolom_aksi_daftar`).
+- Di halaman data Lead Measure, Cari dan Status menyaring baris di browser, tapi ikut di
+  URL (`q`, `status`) supaya bertahan saat Tahun/ULTG diganti.
+- "Kertas" formulir (`.lm-*`, `.clm-*`) sengaja TIDAK ikut gaya ini: bentuknya dokumen baku.
+
+---
+
 ## Pengumuman Pemeliharaan — Pop-up Saat Login (`devices.PengumumanPemeliharaan`)
 
 Baris tunggal (pk=1) di **Admin → Devices → Pengumuman Pemeliharaan**: sakelar

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load lm_scada %}
 {% block title %}Isi {{ k.nomor }} · {{ k.nama_gi }} — LM SCADA{% endblock %}
+{% block page_title %}LM SCADA{% endblock %}
 
 {% block content %}
 {% include 'lm_scada/_gaya.html' %}
@@ -28,7 +29,7 @@
   <div class="d-flex flex-wrap align-items-center gap-2">
     <span id="clm-status" class="small text-muted"></span>
     <button type="button" id="btn-simpan" class="btn btn-outline-primary btn-sm" title="Ctrl+S"><i class="bi bi-floppy me-1"></i>Simpan</button>
-    <button type="button" id="btn-selesai" class="btn btn-warning btn-sm"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Selesai</button>
+    <button type="button" id="btn-selesai" class="btn btn-primary btn-sm"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Selesai</button>
   </div>
 </div>
 <div id="clm-error" class="alert alert-danger py-2 small d-none" role="alert"></div>

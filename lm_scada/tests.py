@@ -526,6 +526,24 @@ class AksesTest(DasarLM):
         self.assertIn(reverse('lm_korektif_ubah', kwargs={'pk': self.k.pk}), isi)
         self.assertNotIn(reverse('lm_korektif_hapus', kwargs={'pk': self.k.pk}), isi)
 
+    def test_kolom_aksi_daftar(self):
+        """Detail untuk semua; isi & hapus hanya untuk yang berhak dan selama belum ada TTD."""
+        for url, obj, rute in ((reverse('lm_list'), self.lm, ('lm_detail', 'lm_isian', 'lm_hapus')),
+                               (reverse('lm_list') + '?jenis=korektif', self.k,
+                                ('lm_korektif_detail', 'lm_korektif_ubah', 'lm_korektif_hapus'))):
+            detail, isi, hapus = (f'"{reverse(r, kwargs={"pk": obj.pk})}"' for r in rute)
+            slot = obj.SLOT_TTD[0][0]
+            for role, terkunci, harap in (('technician', False, (True, True, True)),
+                                          ('asisten_manager', False, (True, True, False)),
+                                          ('viewer', False, (True, False, False)),
+                                          ('technician', True, (True, False, False))):
+                with self.subTest(url=url, role=role, terkunci=terkunci):
+                    type(obj).objects.filter(pk=obj.pk).update(
+                        **{f'ttd_{slot}_at': timezone.now() if terkunci else None})
+                    self.client.force_login(_user(f'aksi_{slot}_{role}_{terkunci}_{obj.nomor}', role))
+                    html = self.client.get(url).content.decode()
+                    self.assertEqual(tuple(x in html for x in (detail, isi, hapus)), harap)
+
     def test_management_tanpa_aksi_tulis(self):
         self.client.force_login(_user('mgmt', 'management'))
         dashboard = self.client.get(reverse('dashboard')).content.decode()

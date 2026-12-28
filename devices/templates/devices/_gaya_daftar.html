@@ -1,0 +1,38 @@
+{% comment %}
+Gaya halaman daftar yang sama dengan Inventory Peralatan (devices/device_list.html):
+judul, tabel di dalam .table-card, dan lencana pil. Include sekali per halaman.
+Tabelnya cukup <table class="table dft-tabel"> di dalam <div class="table-card">.
+{% endcomment %}
+<style>
+  .dft-judul { font-size: 20px; font-weight: 700; margin-bottom: 0; }
+  .dft-sub { font-size: 13px; color: #64748b; margin-bottom: 0; }
+  .dft-tabel thead th { text-align: center; white-space: nowrap; }
+  .dft-tabel tbody td { text-align: center; }
+  .dft-tabel tbody td.kiri { text-align: left; }
+  .dft-tabel td.no { font-size: 12px; color: #94a3b8; }
+  .dft-tabel td.redup { font-size: 12.5px; color: #64748b; }
+  /* Daftar berkolom banyak: jarak sel dirapatkan supaya tidak perlu digulir ke samping. */
+  .dft-tabel.rapat thead th { padding: 10px 8px; letter-spacing: .3px; }
+  .dft-tabel.rapat tbody td { padding: 10px 8px; }
+  .dft-tabel.rapat th:first-child, .dft-tabel.rapat td:first-child { padding-left: 14px; }
+  .dft-tabel.rapat th:last-child, .dft-tabel.rapat td:last-child { padding-right: 14px; }
+  .dft-nama { font-size: 13.5px; font-weight: 600; color: #0f172a; text-decoration: none; }
+  a.dft-nama:hover { color: #2563eb; }
+  .dft-ket { font-size: 11.5px; color: #94a3b8; }
+  .dft-pil { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 3px 10px;
+             border-radius: 20px; border: 1px solid #e2e8f0; background: #f1f5f9; color: #475569;
+             white-space: nowrap; text-decoration: none; margin: 1px 0; }
+  .dft-pil.biru { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+  .dft-pil.hijau { background: #dcfce7; border-color: #bbf7d0; color: #166534; }
+  .dft-pil.kuning { background: #fef3c7; border-color: #fde68a; color: #92400e; }
+  .dft-pil.merah { background: #fee2e2; border-color: #fecaca; color: #991b1b; }
+  .dft-pil.oranye { background: #ffedd5; border-color: #fed7aa; color: #9a3412; }
+  .dft-tab { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; }
+  .dft-tab a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px;
+               border: 1px solid var(--border-color); background: #fff; color: #475569; font-size: 13px;
+               font-weight: 600; text-decoration: none; }
+  .dft-tab a:hover { border-color: #93c5fd; color: #2563eb; }
+  .dft-tab a.aktif { background: #eff6ff; border-color: #3b82f6; color: #2563eb; }
+  .dft-tab .n { font-size: 11px; background: #f1f5f9; color: #64748b; border-radius: 20px; padding: 1px 8px; }
+  .dft-tab a.aktif .n { background: #dbeafe; color: #1d4ed8; }
+</style>

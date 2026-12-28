@@ -1,177 +1,155 @@
 {% extends 'base.html' %}
 {% block title %}LM SCADA — FASOP{% endblock %}
+{% block page_title %}LM SCADA{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+{% include 'devices/_gaya_daftar.html' %}
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h4 class="mb-0 fw-semibold">LM SCADA</h4>
-    <small class="text-muted">Lead Measure kesiapan bay SCADA gardu induk (LM BASIC) dan penelusuran end-to-end per sinyal (Corrective LM)</small>
+    <h2 class="dft-judul">LM SCADA <span class="text-muted fw-normal" style="font-size:16px;"> — {% if jenis == 'korektif' %}Corrective LM{% else %}LM BASIC{% endif %}</span></h2>
+    <p class="dft-sub">{{ halaman.paginator.count }} formulir ditemukan ·
+      {% if jenis == 'korektif' %}penelusuran end-to-end per sinyal{% else %}kesiapan bay SCADA per gardu induk{% endif %}</p>
   </div>
   {% if bisa_ubah %}
-  <a href="{% url 'lm_baru' %}" class="btn btn-warning btn-sm">
-    <i class="bi bi-plus-circle me-1"></i>LM Baru
-  </a>
+  <a href="{% url 'lm_baru' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>LM Baru</a>
   {% endif %}
 </div>
 
-<ul class="nav nav-tabs mb-0 lm-tab">
-  <li class="nav-item">
-    <a class="nav-link{% if jenis == 'basic' %} active{% endif %}" href="{% querystring jenis='basic' hal=None %}">
-      <i class="bi bi-grid-3x3-gap me-1"></i>LM BASIC <span class="badge rounded-pill text-bg-light border">{{ jumlah.basic }}</span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link{% if jenis == 'korektif' %} active{% endif %}" href="{% querystring jenis='korektif' hal=None %}">
-      <i class="bi bi-wrench-adjustable me-1"></i>Corrective LM <span class="badge rounded-pill text-bg-light border">{{ jumlah.korektif }}</span>
-    </a>
-  </li>
-</ul>
+<div class="dft-tab">
+  <a class="{% if jenis == 'basic' %}aktif{% endif %}" href="{% querystring jenis='basic' hal=None %}"><i class="bi bi-grid-3x3-gap"></i>LM BASIC <span class="n">{{ jumlah.basic }}</span></a>
+  <a class="{% if jenis == 'korektif' %}aktif{% endif %}" href="{% querystring jenis='korektif' hal=None %}"><i class="bi bi-wrench-adjustable"></i>Corrective LM <span class="n">{{ jumlah.korektif }}</span></a>
+</div>
 
-<div class="card border-0 shadow-sm mb-3 rounded-top-0">
-  <div class="card-body py-2">
-    <form method="get" class="row g-2 align-items-center">
+<div class="card mb-3{% if q %} border-primary{% endif %}">
+  <div class="card-body py-2 px-3">
+    <form method="get" class="row g-2 align-items-end">
       <input type="hidden" name="jenis" value="{{ jenis }}">
-      <div class="col-sm-8 col-md-6">
-        <input type="text" name="q" class="form-control form-control-sm" value="{{ q }}"
-               placeholder="{% if jenis == 'korektif' %}Cari nomor, gardu induk, bay, sinyal, atau nomor LM BASIC asal…{% else %}Cari nomor, gardu induk, atau area…{% endif %}">
+      <div class="col-md-5">
+        <label class="form-label mb-1" style="font-size:12px;" for="lm-cari">Cari</label>
+        <input type="text" name="q" id="lm-cari" class="form-control form-control-sm" value="{{ q }}"
+               placeholder="{% if jenis == 'korektif' %}Nomor / gardu induk / bay / sinyal / nomor LM BASIC asal{% else %}Nomor / gardu induk / area{% endif %}">
       </div>
-      <div class="col-auto">
-        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filter</button>
+        {% if q %}<a href="{% url 'lm_list' %}?jenis={{ jenis }}" class="btn btn-danger btn-sm"><i class="bi bi-x-circle me-1"></i>Reset Filter</a>{% endif %}
       </div>
-      {% if q %}
-      <div class="col-auto">
-        <a href="{% url 'lm_list' %}?jenis={{ jenis }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle"></i> Reset</a>
-      </div>
-      {% endif %}
     </form>
   </div>
 </div>
 
-{% if halaman.object_list %}
-<div class="card border-0 shadow-sm">
+<div class="table-card">
   <div class="table-responsive">
     {% if jenis == 'basic' %}
-    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
-      <thead class="table-light">
+    <table class="table dft-tabel rapat">
+      <thead>
         <tr>
-          <th style="width:130px;">Nomor</th>
-          <th>Gardu Induk</th>
-          <th style="width:110px;">Tanggal</th>
-          <th class="text-end" style="width:60px;">Bay</th>
-          <th style="width:210px;">Kesimpulan</th>
-          <th class="text-end" style="width:90px;" title="Corrective LM yang menelusuri LM BASIC ini">Corrective</th>
-          <th style="width:150px;">Tanda tangan</th>
-          <th style="width:180px;">Terakhir diubah</th>
+          <th>#</th><th>Gardu Induk</th><th>Nomor</th><th>Tanggal</th><th>Bay</th><th>Kesimpulan</th>
+          <th title="Corrective LM yang menelusuri LM BASIC ini">Corrective</th><th>Tanda Tangan</th><th>Terakhir Diubah</th><th>Aksi</th>
         </tr>
       </thead>
       <tbody>
         {% for lm in halaman.object_list %}
         <tr>
-          <td class="font-monospace text-muted" style="white-space:nowrap;">{{ lm.nomor }}</td>
-          <td>
-            <a href="{% url 'lm_detail' lm.pk %}" class="fw-semibold text-decoration-none">{{ lm.nama_gi }}</a>
-            <div class="text-muted small">Area {{ lm.area }}{% if lm.tegangan_kv %} · {{ lm.tegangan_kv }} kV{% endif %}</div>
+          <td class="no">{{ halaman.start_index|add:forloop.counter0 }}</td>
+          <td class="kiri">
+            <a href="{% url 'lm_detail' lm.pk %}" class="dft-nama">{{ lm.nama_gi }}</a>
+            <div class="dft-ket">Area {{ lm.area }}{% if lm.tegangan_kv %} · {{ lm.tegangan_kv }} kV{% endif %}</div>
           </td>
-          <td style="white-space:nowrap;">{{ lm.tanggal|date:"d M Y" }}</td>
-          <td class="text-end">{{ lm.r.bay }}</td>
+          <td class="mono text-nowrap">{{ lm.nomor }}</td>
+          <td class="redup text-nowrap">{{ lm.tanggal|date:"d M Y" }}</td>
+          <td>{{ lm.r.bay }}</td>
           <td>
-            <span class="badge lm-ks-{{ lm.r.kode }}" style="font-size:11px;">{{ lm.r.kesimpulan }}</span>
-            {% if lm.r.bay %}<div class="small text-muted">{{ lm.r.sesuai }} sesuai · {{ lm.r.tidak }} tidak{% if lm.r.kosong %} · {{ lm.r.kosong }} kosong{% endif %}</div>{% endif %}
+            <span class="dft-pil {% if lm.r.kode == 'siap' %}hijau{% elif lm.r.kode == 'tidak' %}merah{% else %}kuning{% endif %}">{{ lm.r.kesimpulan }}</span>
+            {% if lm.r.bay %}<div class="dft-ket mt-1">{{ lm.r.sesuai }} sesuai · {{ lm.r.tidak }} tidak{% if lm.r.kosong %} · {{ lm.r.kosong }} kosong{% endif %}</div>{% endif %}
           </td>
-          <td class="text-end">{{ lm.n_korektif|default:"—" }}</td>
+          <td>{% if lm.n_korektif %}{{ lm.n_korektif }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
           <td>{% include 'lm_scada/_status_ttd.html' with dok=lm %}</td>
-          <td class="text-muted small" style="white-space:nowrap;">
-            {{ lm.updated_at|date:"d M Y H:i" }}<br>
-            {% if lm.updated_by %}{{ lm.updated_by.get_full_name|default:lm.updated_by.username }}{% endif %}
+          <td class="redup text-nowrap">{{ lm.updated_at|date:"d M Y H:i" }}<div class="dft-ket">{% if lm.updated_by %}{{ lm.updated_by.get_full_name|default:lm.updated_by.username }}{% endif %}</div></td>
+          <td>
+            <div class="d-flex gap-1 justify-content-center">
+              <a href="{% url 'lm_detail' lm.pk %}" class="btn btn-sm btn-outline-primary" title="Detail" aria-label="Detail"><i class="bi bi-eye"></i></a>
+              {% if not lm.terkunci %}
+              {% if bisa_ubah %}<a href="{% url 'lm_isian' lm.pk %}" class="btn btn-sm btn-outline-warning" title="Isi formulir" aria-label="Isi formulir"><i class="bi bi-pencil"></i></a>{% endif %}
+              {% if bisa_hapus %}
+              <form method="post" action="{% url 'lm_hapus' lm.pk %}" class="d-inline"
+                    onsubmit="return confirmSubmit(this, 'Hapus {{ lm.nomor }}? Corrective LM yang menelusurinya tidak ikut terhapus. Administrator masih bisa memulihkannya dari Admin.')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus" aria-label="Hapus"><i class="bi bi-trash"></i></button>
+              </form>
+              {% endif %}
+              {% endif %}
+            </div>
           </td>
         </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-muted py-5">
+          <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+          {% if q %}Tidak ada LM BASIC yang cocok dengan "{{ q }}"
+          {% else %}Belum ada LM BASIC{% if bisa_ubah %}<div class="mt-2"><a href="{% url 'lm_baru_basic' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Buat LM BASIC</a></div>{% endif %}{% endif %}
+        </td></tr>
         {% endfor %}
       </tbody>
     </table>
     {% else %}
-    <table class="table table-sm table-hover mb-0 align-middle" style="font-size:13px;">
-      <thead class="table-light">
+    <table class="table dft-tabel rapat">
+      <thead>
         <tr>
-          <th style="width:140px;">Nomor</th>
-          <th>Gardu Induk</th>
-          <th style="width:110px;">Tanggal</th>
-          <th>Sinyal</th>
-          <th style="width:190px;">Capaian</th>
-          <th style="width:150px;">Tanda tangan</th>
-          <th style="width:180px;">Terakhir diubah</th>
+          <th>#</th><th>Gardu Induk</th><th>Nomor</th><th>Tanggal</th><th>Jenis</th><th>Bay / Sinyal</th>
+          <th>Capaian</th><th>Tanda Tangan</th><th>Terakhir Diubah</th><th>Aksi</th>
         </tr>
       </thead>
       <tbody>
         {% for k in halaman.object_list %}
         <tr>
-          <td class="font-monospace text-muted" style="white-space:nowrap;">{{ k.nomor }}</td>
-          <td>
-            <a href="{% url 'lm_korektif_detail' k.pk %}" class="fw-semibold text-decoration-none">{{ k.nama_gi }}</a>
-            <div class="text-muted small">Area {{ k.area }}{% if k.lm_asal %} · dari {{ k.lm_asal.nomor }}{% endif %}</div>
+          <td class="no">{{ halaman.start_index|add:forloop.counter0 }}</td>
+          <td class="kiri">
+            <a href="{% url 'lm_korektif_detail' k.pk %}" class="dft-nama">{{ k.nama_gi }}</a>
+            <div class="dft-ket">Area {{ k.area }}{% if k.lm_asal %} · dari {{ k.lm_asal.nomor }}{% endif %}</div>
           </td>
-          <td style="white-space:nowrap;">{{ k.tanggal|date:"d M Y" }}</td>
+          <td class="mono text-nowrap">{{ k.nomor }}</td>
+          <td class="redup text-nowrap">{{ k.tanggal|date:"d M Y" }}</td>
+          <td><span class="dft-pil {% if k.jenis_sinyal == 'TSD' %}oranye{% elif k.jenis_sinyal == 'RC' %}hijau{% else %}biru{% endif %}">{{ k.jenis_sinyal }}</span></td>
           <td>
-            <span class="badge clm-jenis clm-jenis-{{ k.jenis_sinyal }}">{{ k.jenis_sinyal }}</span>
-            <b>{{ k.bay|default:"(tanpa bay)" }}</b>
-            <div class="text-muted small">{{ k.nama_sinyal|default:"—" }}</div>
+            <div style="font-size:13px;font-weight:500;">{{ k.bay|default:"(tanpa bay)" }}</div>
+            <div class="dft-ket">{{ k.nama_sinyal|default:"—" }}</div>
           </td>
-          <td>
+          <td style="min-width:170px;">
             <div class="progress" style="height:6px;" title="{{ k.r.ok }} OK, {{ k.r.nok }} NOK, {{ k.r.belum }} belum">
               <div class="progress-bar bg-success" style="width:{% widthratio k.r.ok k.r.item 100 %}%"></div>
               <div class="progress-bar bg-danger" style="width:{% widthratio k.r.nok k.r.item 100 %}%"></div>
               <div class="progress-bar bg-secondary" style="width:{% widthratio k.r.na k.r.item 100 %}%"></div>
             </div>
-            <div class="small text-muted mt-1">{{ k.r.capaian }}% · {{ k.r.ok }} OK · {{ k.r.nok }} NOK · {{ k.r.belum }} belum</div>
+            <div class="dft-ket mt-1">{{ k.r.capaian }}% · {{ k.r.ok }} OK · {{ k.r.nok }} NOK · {{ k.r.belum }} belum</div>
           </td>
           <td>{% include 'lm_scada/_status_ttd.html' with dok=k %}</td>
-          <td class="text-muted small" style="white-space:nowrap;">
-            {{ k.updated_at|date:"d M Y H:i" }}<br>
-            {% if k.updated_by %}{{ k.updated_by.get_full_name|default:k.updated_by.username }}{% endif %}
+          <td class="redup text-nowrap">{{ k.updated_at|date:"d M Y H:i" }}<div class="dft-ket">{% if k.updated_by %}{{ k.updated_by.get_full_name|default:k.updated_by.username }}{% endif %}</div></td>
+          <td>
+            <div class="d-flex gap-1 justify-content-center">
+              <a href="{% url 'lm_korektif_detail' k.pk %}" class="btn btn-sm btn-outline-primary" title="Detail" aria-label="Detail"><i class="bi bi-eye"></i></a>
+              {% if not k.terkunci %}
+              {% if bisa_ubah %}<a href="{% url 'lm_korektif_ubah' k.pk %}" class="btn btn-sm btn-outline-warning" title="Isi formulir" aria-label="Isi formulir"><i class="bi bi-pencil"></i></a>{% endif %}
+              {% if bisa_hapus %}
+              <form method="post" action="{% url 'lm_korektif_hapus' k.pk %}" class="d-inline"
+                    onsubmit="return confirmSubmit(this, 'Hapus {{ k.nomor }}? Administrator masih bisa memulihkannya dari Admin.')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus" aria-label="Hapus"><i class="bi bi-trash"></i></button>
+              </form>
+              {% endif %}
+              {% endif %}
+            </div>
           </td>
         </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-muted py-5">
+          <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+          {% if q %}Tidak ada Corrective LM yang cocok dengan "{{ q }}"
+          {% else %}Belum ada Corrective LM<div class="small mt-1">Buat langsung, atau dari tombol <b>Telusuri</b> pada isian "Tidak" di LM BASIC.</div>{% if bisa_ubah %}<div class="mt-2"><a href="{% url 'lm_korektif_baru' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Buat Corrective LM</a></div>{% endif %}{% endif %}
+        </td></tr>
         {% endfor %}
       </tbody>
     </table>
     {% endif %}
   </div>
+  {% include 'devices/_halaman_daftar.html' with satuan='formulir' %}
 </div>
-
-{% if halaman.has_other_pages %}
-<nav class="mt-3">
-  <ul class="pagination pagination-sm justify-content-center">
-    {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}">&laquo;</a></li>{% endif %}
-    <li class="page-item disabled"><span class="page-link">{{ halaman.number }} / {{ halaman.paginator.num_pages }}</span></li>
-    {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}">&raquo;</a></li>{% endif %}
-  </ul>
-</nav>
-{% endif %}
-
-{% else %}
-<div class="card border-0 shadow-sm">
-  <div class="card-body text-center py-5 text-muted">
-    <i class="bi bi-clipboard2-check" style="font-size:40px;opacity:.4;"></i>
-    {% if q %}
-    <p class="mt-2 mb-0">Tidak ada {% if jenis == 'korektif' %}Corrective LM{% else %}LM BASIC{% endif %} yang cocok dengan "{{ q }}".</p>
-    {% elif jenis == 'korektif' %}
-    <p class="mt-2 mb-1 fw-semibold">Belum ada Corrective LM</p>
-    <p class="small mb-3">Corrective LM menelusuri satu sinyal end-to-end. Buat langsung, atau dari tombol <b>Telusuri</b> pada isian "Tidak" di LM BASIC.</p>
-    {% if bisa_ubah %}
-    <a href="{% url 'lm_korektif_baru' %}" class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat Corrective LM</a>
-    {% endif %}
-    {% else %}
-    <p class="mt-2 mb-1 fw-semibold">Belum ada LM BASIC</p>
-    <p class="small mb-3">Buat LM BASIC untuk sebuah gardu induk, lalu isi Validitas TSD, Akurasi TM, dan Rekaman Kontrol per bay.</p>
-    {% if bisa_ubah %}
-    <a href="{% url 'lm_baru_basic' %}" class="btn btn-warning btn-sm"><i class="bi bi-plus-circle me-1"></i>Buat LM BASIC</a>
-    {% endif %}
-    {% endif %}
-  </div>
-</div>
-{% endif %}
-<style>
-  .lm-tab .nav-link { font-size: 13.5px; font-weight: 600; color: #475569; }
-  .lm-tab .nav-link.active { color: #0f172a; }
-  .lm-tab .badge { font-size: 10.5px; font-weight: 600; }
-</style>
-{% include 'lm_scada/_gaya.html' %}
 {% endblock %}

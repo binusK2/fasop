@@ -1,0 +1,19 @@
+{% comment %}
+Penomoran halaman daftar, bentuknya sama dengan Inventory Peralatan. Letakkan di dalam .table-card.
+Butuh: halaman (Page) dan satuan ("perangkat"). Nomor halaman dibaca view dari ?hal=.
+{% endcomment %}{% if halaman.has_other_pages %}
+<div style="padding:12px 16px;border-top:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+  <span style="font-size:12px;color:#64748b;">Halaman {{ halaman.number }} dari {{ halaman.paginator.num_pages }} &nbsp;·&nbsp; {{ halaman.paginator.count }} {{ satuan }} total</span>
+  <nav aria-label="Halaman">
+    <ul class="pagination pagination-sm mb-0" style="gap:3px;">
+      {% if halaman.has_previous %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.previous_page_number %}" aria-label="Sebelumnya"><i class="bi bi-chevron-left"></i></a></li>{% endif %}
+      {% for num in halaman.paginator.page_range %}
+      {% if num == halaman.number %}<li class="page-item active"><span class="page-link">{{ num }}</span></li>
+      {% elif num == 1 or num == halaman.paginator.num_pages or num >= halaman.number|add:"-2" and num <= halaman.number|add:"2" %}<li class="page-item"><a class="page-link" href="{% querystring hal=num %}">{{ num }}</a></li>
+      {% elif num == halaman.number|add:"-3" or num == halaman.number|add:"3" %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+      {% endfor %}
+      {% if halaman.has_next %}<li class="page-item"><a class="page-link" href="{% querystring hal=halaman.next_page_number %}" aria-label="Berikutnya"><i class="bi bi-chevron-right"></i></a></li>{% endif %}
+    </ul>
+  </nav>
+</div>
+{% endif %}
