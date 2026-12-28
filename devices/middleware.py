@@ -10,6 +10,13 @@ from django.contrib.auth import logout
 # terbatas, jadi kalau POST penutupnya ikut dipantulkan ke dashboard
 # masing-masing, pengumumannya tidak akan pernah bisa ditutup — dan karena
 # fetch() mengikuti redirect, JS-nya menyangka penutupan itu berhasil.
+# Halaman hasil scan QR label. Siapa pun tanpa akun bisa membukanya, jadi login
+# (role apa pun) tidak boleh membuatnya jadi tertutup.
+PREFIX_HALAMAN_PUBLIK = (
+    '/public/',
+    '/fo/public/',
+)
+
 PREFIX_UMUM = (
     '/static/',
     '/media/',
@@ -17,7 +24,7 @@ PREFIX_UMUM = (
     '/login/',
     '/ganti-password/',
     '/pengumuman/',
-)
+) + PREFIX_HALAMAN_PUBLIK
 
 
 class OpsisMaintenanceMiddleware:
@@ -508,6 +515,10 @@ class SingleSessionMiddleware:
 
                     if stored_key and current_key and stored_key != current_key:
                         logout(request)
+                        # Halaman publik tetap tampil, sebagai pengunjung biasa
+                        # (dengan tombol login), bukan dilempar ke form login.
+                        if path.startswith(PREFIX_HALAMAN_PUBLIK):
+                            return self.get_response(request)
                         return redirect(f"{login_url}?session_expired=1")
                 except Exception:
                     pass
