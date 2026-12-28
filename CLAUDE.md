@@ -2400,6 +2400,14 @@ menambah instansi atau mengubah rute ini:
   kenyamanan pembuatan objek, **bukan** aturan runtime — dashboard tetap
   memfilter host berdasarkan `instance` yang sungguhan.
 
+- **Riwayat log di halaman admin Host Zabbix & RTU adalah tabel bacaan
+  (`device_mon.admin.tabel_log`), jangan dikembalikan jadi inline.** Inline
+  mengirim isian tersembunyi untuk setiap baris log, dan `max_num` tidak
+  membatasi baris yang sudah ada; mulai ±325 log, Save dijawab Bad Request 400
+  (`TooManyFieldsSent`). Lokasi & Perangkat FASOP diisi langsung dari daftar
+  host; pilihannya berlabel "nama — lokasi" karena nama perangkat kembar di
+  banyak lokasi. Dijaga `device_mon/tests_admin.py`.
+
 Dari Admin, aksi **"Uji koneksi Zabbix API sekarang"** (Instansi Zabbix)
 menjawab "kenapa host instansi ini tidak muncul" tanpa membuka log server —
 sama seperti aksi "Uji baca sumber KIT sekarang" di OPSIS.
