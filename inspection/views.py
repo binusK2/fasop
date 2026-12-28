@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.db.models import Count, Q
 from .models import (Inspection, InspectionCatuDaya, InspectionDefenseScheme,
@@ -1701,15 +1701,29 @@ def pengujian_telecom_delete(request, pk):
 
 KESIAPAN_MANUAL_SEKSI = ('master_station', 'telekomunikasi', 'catu_daya')
 
-# Tombol "Muat Data" tiap tabel: endpoint + jenis perangkat yang dimuatnya.
+# Tombol "Muat dari Aset" tiap tabel: endpoint + jenis perangkat yang dimuatnya.
 # Satu sumber untuk view-nya dan teks penjelas tombolnya, supaya keduanya
-# tidak bisa berbeda.
+# tidak bisa berbeda. Pelengkap tombol Snapshot, untuk perangkat yang belum
+# dipantau Device Monitor. Telekomunikasi sengaja tidak ada di sini: seluruh
+# VoIP diambil dari Device Monitor (kesiapan_monitor.SEKSI_PENUH_MONITOR).
 KESIAPAN_MUAT = {
     'master_station':  ('kesiapan_muat_master_station',
                         ['Master Station', 'VM SCADA', 'Workstation SCADA']),
-    'telekomunikasi':  ('kesiapan_muat_telekomunikasi', ['VoIP']),
     'catu_daya':       ('kesiapan_muat_catu_daya', ['GENSET', 'UPS']),
     'proteksi_sistem': ('kesiapan_muat_dfr', ['DFR']),
+}
+
+# Tombol Snapshot Device Monitor tiap tabel: (label, penjelas).
+KESIAPAN_SNAPSHOT = {
+    'master_station':  ('Snapshot Monitoring',
+                        'Ambil status terkini host Master Station dari Device Monitor.'),
+    'telekomunikasi':  ('Snapshot VoIP',
+                        'Ambil status terkini semua VoIP dari Device Monitor.'),
+    'catu_daya':       ('Snapshot Monitoring',
+                        'Ambil status terkini rectifier (DC Monitoring) serta host '
+                        'UPS/Genset dari Device Monitor.'),
+    'proteksi_sistem': ('Snapshot Monitoring',
+                        'Ambil status terkini host DFR dari Device Monitor.'),
 }
 
 # Hasil tombol per tabel, dibaca sekali oleh kesiapan_detail.
@@ -1717,25 +1731,35 @@ KUNCI_HASIL_SEKSI = 'kesiapan_hasil_seksi'
 
 
 def _aksi_seksi(report, seksi):
-    """Tombol isi-otomatis milik satu tabel, atau None.
+    """Daftar tombol isi-otomatis milik satu tabel (boleh kosong).
 
     Digambar di kepala tabelnya sendiri (bukan dikumpulkan di kepala
     laporan), dan endpoint-nya hanya menyentuh seksi itu.
     """
     if seksi == 'remote_station':
-        return {
+        return [{
             'url': reverse('kesiapan_snapshot_rtu', kwargs={'pk': report.pk}),
             'label': 'Snapshot RTU', 'ikon': 'bi-hdd-network', 'warna': '#059669',
             'keterangan': 'Ambil status UP/DOWN terkini semua RTU aktif dari Device Monitor.',
-        }
+        }]
+    aksi = []
+    if seksi in KESIAPAN_SNAPSHOT:
+        label, keterangan = KESIAPAN_SNAPSHOT[seksi]
+        aksi.append({
+            'url': reverse('kesiapan_snapshot_monitor',
+                           kwargs={'pk': report.pk, 'seksi': seksi}),
+            'label': label, 'ikon': 'bi-hdd-network', 'warna': '#059669',
+            'keterangan': keterangan,
+        })
     if seksi in KESIAPAN_MUAT:
         url_name, jenis = KESIAPAN_MUAT[seksi]
-        return {
+        aksi.append({
             'url': reverse(url_name, kwargs={'pk': report.pk}),
-            'label': 'Muat Data', 'ikon': 'bi-download', 'warna': '#1d4ed8',
-            'keterangan': f'Muat {", ".join(jenis)} yang beroperasi dari inventori Peralatan.',
-        }
-    return None
+            'label': 'Muat dari Aset', 'ikon': 'bi-download', 'warna': '#64748b',
+            'keterangan': f'Muat {", ".join(jenis)} yang beroperasi dari inventori Peralatan, '
+                          'untuk yang belum dipantau Device Monitor.',
+        })
+    return aksi
 
 
 def _ke_tabel(request, report, seksi, level, teks):
@@ -1816,10 +1840,11 @@ def _muat_perangkat_kesiapan(report, seksi, jenis_list, include_vm=False):
             is_deleted=False, host__isnull=True,
         ).filter(jenis_filter)
     devices = devices.select_related('jenis').order_by('lokasi', 'nama')
-    ada_ids = set(
-        report.items.filter(seksi=seksi, device__isnull=False)
-        .values_list('device_id', flat=True)
-    )
+    ada = list(report.items.filter(seksi=seksi).values_list('device_id', 'nama'))
+    ada_ids = {device_id for device_id, _ in ada if device_id}
+    # Host Device Monitor jarang tertaut ke asetnya, jadi yang sudah masuk lewat
+    # snapshot juga dikenali dari namanya.
+    ada_nama = {nama.strip().casefold() for _, nama in ada}
     items = [
         KesiapanItem(
             kesiapan=report,
@@ -1829,7 +1854,8 @@ def _muat_perangkat_kesiapan(report, seksi, jenis_list, include_vm=False):
             status='normal',
             device=device,
         )
-        for device in devices if device.pk not in ada_ids
+        for device in devices
+        if device.pk not in ada_ids and device.nama.strip().casefold() not in ada_nama
     ]
     KesiapanItem.objects.bulk_create(items)
     return len(items)
@@ -2064,7 +2090,15 @@ def kesiapan_muat_master_station(request, pk):
 
 @login_required
 @require_kesiapan_editor
-def kesiapan_muat_telekomunikasi(request, pk):
+def kesiapan_snapshot_monitor(request, pk, seksi):
+    """Snapshot status terkini host Device Monitor ke satu seksi.
+
+    Padanan kesiapan_snapshot_rtu untuk tabel lain; aturannya di
+    inspection/kesiapan_monitor.py.
+    """
+    from . import kesiapan_monitor
+    if seksi not in kesiapan_monitor.SEKSI_MONITOR:
+        raise Http404
     report = get_object_or_404(KesiapanFasilitas, pk=pk)
     if request.method != 'POST':
         return render(request, '403.html', {'message': 'Method tidak diizinkan.'}, status=405)
@@ -2073,14 +2107,8 @@ def kesiapan_muat_telekomunikasi(request, pk):
         _m.error(request, 'Laporan sudah Selesai dan tidak dapat diubah.')
         return redirect('kesiapan_detail', pk=report.pk)
 
-    dibuat = _muat_perangkat_kesiapan(
-        report, 'telekomunikasi', KESIAPAN_MUAT['telekomunikasi'][1],
-    )
-    if dibuat:
-        return _ke_tabel(request, report, 'telekomunikasi', 'success',
-                         f'{dibuat} perangkat Telekomunikasi dimuat dari inventori.')
-    return _ke_tabel(request, report, 'telekomunikasi', 'info',
-                     'Semua perangkat Telekomunikasi sudah terpasang di laporan ini.')
+    level, teks = kesiapan_monitor.snapshot(report, seksi, dict(SEKSI_CHOICES)[seksi])
+    return _ke_tabel(request, report, seksi, level, teks)
 
 
 @login_required

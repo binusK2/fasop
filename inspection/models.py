@@ -658,6 +658,16 @@ class KesiapanItem(models.Model):
                                    null=True, blank=True, related_name='kesiapan_items')
     source_rtu = models.ForeignKey('device_mon.RTU', on_delete=models.SET_NULL,
                                    null=True, blank=True, related_name='kesiapan_items')
+    # ── Snapshot Device Monitor (inspection/kesiapan_monitor.py) ──
+    source_zabbix  = models.ForeignKey('device_mon.ZabbixHost', on_delete=models.SET_NULL,
+                                       null=True, blank=True, related_name='kesiapan_items')
+    titik_dc       = models.CharField(max_length=80, blank=True, default='',
+                                      verbose_name='Rectifier DC Monitoring')
+    sumber_monitor = models.CharField(max_length=200, blank=True, default='',
+                                      verbose_name='Grup / Sumber Monitoring')
+    # Terpisah dari `keterangan`: ditimpa tiap snapshot, isian orang tidak.
+    info_monitor   = models.CharField(max_length=300, blank=True, default='',
+                                      verbose_name='Info Monitoring')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

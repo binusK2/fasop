@@ -232,10 +232,10 @@ class ZabbixWebhookLogAdmin(admin.ModelAdmin):
 
 @admin.register(ZabbixGroup)
 class ZabbixGroupAdmin(admin.ModelAdmin):
-    list_display = ('nama', 'instance', 'jumlah_host', 'urutan', 'aktif')
-    list_editable = ('urutan', 'aktif')
+    list_display = ('nama', 'instance', 'jumlah_host', 'seksi_kesiapan', 'urutan', 'aktif')
+    list_editable = ('seksi_kesiapan', 'urutan', 'aktif')
     list_display_links = ('nama',)
-    list_filter = ('instance', 'aktif')
+    list_filter = ('instance', 'aktif', 'seksi_kesiapan')
     search_fields = ('nama', 'keterangan')
     # Widget dua-kolom "available / chosen" dengan kotak pencarian — pola yang
     # sama dengan ULTGAdmin.lokasi di devices/admin.py.
