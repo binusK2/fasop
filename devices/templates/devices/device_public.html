@@ -320,6 +320,7 @@
     </div>
 
     {# ── Tombol Aksi ── #}
+    {% if not request.user.is_authenticated or bisa_buka_detail or can_inspect %}
     <div class="sec-card">
         <div class="sec-body">
             <div class="action-row">
@@ -328,40 +329,35 @@
                     <i class="bi bi-box-arrow-in-right"></i>
                     <div>
                         <div>Login FASOP</div>
-                        <div class="btn-act-sub">Edit data & tambah maintenance</div>
+                        <div class="btn-act-sub">Buka detail perangkat</div>
+                    </div>
+                </a>
+                {% elif bisa_buka_detail %}
+                <a href="{% url 'device_view' device.pk %}" class="btn-act btn-login">
+                    <i class="bi bi-hdd-network"></i>
+                    <div>
+                        <div>Detail Perangkat</div>
+                        <div class="btn-act-sub">Buka di FASOP</div>
                     </div>
                 </a>
                 {% endif %}
 
                 {% if can_inspect %}
-                {% if request.user.is_authenticated %}
-                    {% with role=request.user.profile.role %}
-                    {% if role == 'operator' or request.user.is_superuser or role in 'technician asisten_manager' %}
-                    <a href="{{ inspection_url }}" class="btn-act btn-inspect">
-                        <i class="bi bi-clipboard2-plus-fill"></i>
-                        <div>
-                            <div>Inservice Inspection</div>
-                            <div class="btn-act-sub">Mulai inspeksi perangkat</div>
-                        </div>
-                    </a>
-                    {% endif %}
-                    {% endwith %}
-                {% else %}
-                <a href="/login/?next={{ inspection_url }}" class="btn-act btn-inspect">
+                <a href="{% if not request.user.is_authenticated %}{% url 'login' %}?next={% endif %}{{ inspection_url }}" class="btn-act btn-inspect">
                     <i class="bi bi-clipboard2-plus-fill"></i>
                     <div>
                         <div>Inservice Inspection</div>
-                        <div class="btn-act-sub">Login untuk inspeksi</div>
+                        <div class="btn-act-sub">{% if request.user.is_authenticated %}Mulai inspeksi perangkat{% else %}Login untuk inspeksi{% endif %}</div>
                     </div>
                 </a>
-                {% endif %}
                 {% endif %}
             </div>
         </div>
     </div>
+    {% endif %}
 
     {# ── Inspeksi Terakhir ── #}
-    {% if can_inspect and last_inspection %}
+    {% if last_inspection %}
     <div class="sec-card">
         <div class="sec-head">
             <i class="bi bi-clipboard2-check-fill" style="color:#6366f1;"></i>Inspeksi Terakhir

@@ -43,6 +43,14 @@ def can_edit(user):
     return p.can_edit if p else False
 
 
+def can_lihat_peralatan(user):
+    """Boleh membuka Detail Perangkat (role yang tidak dibatasi middleware)."""
+    if not user.is_authenticated:
+        return False
+    p = get_profile(user)
+    return p.bisa_lihat_peralatan if p else True
+
+
 def can_isi_asesmen(user):
     """Boleh mengisi Asesmen Optik — vendor, teknisi, AM, superuser."""
     if user.is_superuser:

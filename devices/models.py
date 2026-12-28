@@ -429,6 +429,16 @@ class UserProfile(models.Model):
     def is_opsis_view(self):
         return self.role == 'opsis_view'
 
+    # ── Peralatan ─────────────────────────────────────────────────
+    # Role yang tidak dipantulkan middleware pembatas role dari Detail
+    # Perangkat. Dipakai tombol di halaman publik QR; tesnya membuka halaman
+    # detail dengan setiap role, jadi tuple ini tidak bisa berbeda diam-diam.
+    PERALATAN_ROLE_LIHAT = ('viewer', 'technician', 'asisten_manager') + LIHAT_SEMUA_ROLE
+
+    @property
+    def bisa_lihat_peralatan(self):
+        return self.user.is_superuser or self.role in self.PERALATAN_ROLE_LIHAT
+
     # ── OPSIS ─────────────────────────────────────────────────────
     # Tiga tingkat akses OPSIS, didefinisikan SEKALI di sini lalu dipakai
     # ulang oleh view (lewat devices.permissions) dan template. Sebelumnya

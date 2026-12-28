@@ -47,6 +47,27 @@ def require_operator(view_func):
     return wrapper
 
 
+def bisa_diinspeksi(device, user):
+    """Tombol Inservice Inspection untuk perangkat ini digambar atau tidak.
+
+    Aturannya sama dengan inspection_form. Pengunjung yang belum login
+    mendapat tombolnya (menuju login), kecuali Radio/VoIP yang diuji Dispatcher
+    lewat Pengujian Telekomunikasi, bukan form ini.
+    """
+    from devices.permissions import get_profile
+    jenis = device.jenis.name.strip() if device.jenis else ''
+    if jenis not in INSPECTABLE_JENIS or not device.masuk_har:
+        return False
+    telecom = jenis in TELECOM_JENIS
+    if not user.is_authenticated:
+        return not telecom
+    if user.is_superuser:
+        return True
+    profil = get_profile(user)
+    role = profil.role if profil else ''
+    return role == 'asisten_manager' or (role in ('operator', 'technician') and not telecom)
+
+
 def require_inspeksi_lihat(view_func):
     """
     Halaman BACA inspeksi (pilih lokasi, daftar perangkat, riwayat, hasil
