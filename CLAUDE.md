@@ -3026,6 +3026,21 @@ di `.table-card`, lencana pil, kolom **Aksi** (mata / pensil / tempat sampah).
 
 ---
 
+## Label QR — Pita 24 mm (`devices/_label_qr.html`)
+
+Label QR Peralatan dan Fiber Optic memakai satu kerangka: QR 18 mm di kiri, teks di
+kanan, ukuran TETAP 50 × 24 mm (permintaan pengguna, Des 2026: label panjang susah
+dipasang). Dijaga `devices/tests_label_qr.py`.
+
+- **Teks panjang mengecilkan huruf, tidak memanjangkan label.** Baris yang tetap tidak
+  muat dipotong "…". Halaman baru cukup mengisi blok `jenis`/`nama`/`rinci`.
+- **`@page` 24 × 50 mm tegak dan labelnya diputar 90°**, supaya arah kertas di driver
+  Epson LW-1000P sama dengan label lama. `size: 24mm auto` (dulu dipakai) bukan CSS yang
+  sah dan diabaikan browser.
+- Isi dibatasi 18 mm di tengah pita; hitam putih saja karena printernya satu warna.
+
+---
+
 ## Pengumuman Pemeliharaan — Pop-up Saat Login (`devices.PengumumanPemeliharaan`)
 
 Baris tunggal (pk=1) di **Admin → Devices → Pengumuman Pemeliharaan**: sakelar

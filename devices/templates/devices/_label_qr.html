@@ -1,0 +1,188 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+Kerangka label QR pita 24 mm, dipakai device_qr.html dan fiber_optic_qr.html.
+
+Ukuran label TETAP (50 x 24 mm): nama yang panjang mengecilkan hurufnya, bukan
+memanjangkan labelnya. Semua ukuran memakai satuan --m; di layar 1 mm = 7 px
+(pratinjau), saat dicetak 1 mm = 1 mm, jadi pratinjau dan hasil cetak sama.
+
+Halaman cetaknya 24 x 50 mm TEGAK dan labelnya diputar 90 derajat, supaya arah
+kertas di driver printer label (Epson LW-1000P) sama dengan label lama.
+Isi dibatasi 18 mm di tengah pita karena tepi pita tidak bisa dicetak.
+{% endcomment %}
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Label QR — {% block judul %}{% endblock %}</title>
+    <link href="{% static 'fonts/fasop-fonts.css' %}" rel="stylesheet">
+    <style>
+        @page { size: 24mm 50mm; margin: 0; }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: #f1f5f9;
+            margin: 0;
+        }
+        .kartu {
+            background: #fff;
+            border-radius: 16px;
+            padding: 28px;
+            text-align: center;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+        .kartu h1 { font-size: 16px; font-weight: 700; color: #0f172a; margin: 0 0 16px; }
+        .petunjuk { font-size: 12px; color: #64748b; line-height: 1.6; margin: 14px 0 0; }
+        .aksi { margin-top: 18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+        .aksi a, .aksi button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font: 600 13px 'DM Sans', sans-serif;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .aksi a { background: #f1f5f9; color: #475569; }
+        .aksi button { background: #2563eb; color: #fff; }
+
+        /* ── Label 50 x 24 mm: hitam putih, printernya satu warna ── */
+        .label {
+            --m: 7px;
+            width: calc(50 * var(--m));
+            height: calc(24 * var(--m));
+            padding: calc(3 * var(--m)) calc(2 * var(--m));
+            box-sizing: border-box;
+            display: flex;
+            gap: calc(1.5 * var(--m));
+            background: #fff;
+            color: #000;
+            font-family: Arial, sans-serif;
+            line-height: 1.15;
+            text-align: left;
+            text-rendering: geometricPrecision;
+            overflow: hidden;
+            outline: 1px dashed #cbd5e1;
+        }
+        .l-qr { flex: none; width: calc(18 * var(--m)); height: calc(18 * var(--m)); }
+        .l-qr svg { display: block; width: 100%; height: 100%; }
+        .l-teks { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .l-atas {
+            flex: none;
+            display: flex;
+            justify-content: space-between;
+            gap: calc(1 * var(--m));
+            font-size: calc(var(--huruf, 1.75) * var(--m));
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .l-atas span:last-child { overflow: hidden; text-overflow: ellipsis; }
+        .l-nama {
+            flex: 1;
+            min-height: 0;
+            margin: calc(.6 * var(--m)) 0;
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            font-weight: 700;
+            line-height: 1.1;
+            overflow-wrap: anywhere;
+        }
+        /* Cadangan 3%: lebar huruf di printer bisa sedikit berbeda dari layar */
+        .l-nama span { max-width: 97%; font-size: calc(var(--huruf, 2.4) * var(--m)); }
+        .l-rinci { flex: none; border-top: calc(.2 * var(--m)) solid #000; padding-top: calc(.4 * var(--m)); }
+        .l-rinci div {
+            font-size: calc(var(--huruf, 1.95) * var(--m));
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .l-rinci b { display: inline-block; margin-right: calc(1 * var(--m)); }
+
+        @media print {
+            html, body { width: 24mm; height: 49.9mm; min-height: 0; overflow: hidden; }
+            body { display: block; background: #fff; }
+            .kartu { padding: 0; box-shadow: none; border-radius: 0; }
+            .kartu > :not(.label) { display: none; }
+            .label {
+                --m: 1mm;
+                position: absolute;
+                top: 0;
+                left: 0;
+                outline: none;
+                transform-origin: 0 0;
+                transform: translateX(24mm) rotate(90deg);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="kartu">
+    <h1>Label QR 50 × 24 mm</h1>
+
+    <div class="label">
+        <div class="l-qr" id="qr-label" data-url="{{ public_url }}"></div>
+        <div class="l-teks">
+            <div class="l-atas"><span>FASOP UP2B</span><span>{% block jenis %}{% endblock %}</span></div>
+            <div class="l-nama"><span>{% block nama %}{% endblock %}</span></div>
+            <div class="l-rinci">{% block rinci %}{% endblock %}</div>
+        </div>
+    </div>
+
+    <p class="petunjuk">Pita 24 mm, panjang label 50 mm.<br>Di dialog print: Margin <b>None</b>, Skala <b>100%</b>.</p>
+    <div class="aksi">
+        {% block kembali %}{% endblock %}
+        <button type="button" onclick="window.print()">Print Label</button>
+    </div>
+</div>
+
+<script src="{% static 'vendor/qrcodejs@1.0.0/qrcode.min.js' %}"></script>
+<script>
+    // QR digambar sebagai vektor, bukan gambar 64 px yang ditarik ke 18 mm,
+    // supaya tepi kotaknya tajam di printer 360 dpi. Koreksi level M: kotaknya
+    // lebih besar daripada level H untuk ukuran cetak yang sama.
+    (function () {
+        const wadah = document.getElementById('qr-label');
+        const qr = new QRCode(document.createElement('div'), {
+            text: wadah.dataset.url, correctLevel: QRCode.CorrectLevel.M
+        })._oQRCode;
+        const n = qr.getModuleCount();
+        let d = '';
+        for (let r = 0; r < n; r++)
+            for (let c = 0; c < n; c++)
+                if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+        wadah.innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+    })();
+
+    // Baris satu-baris (jenis, lokasi, IP, SN) mengecil dulu sebelum dipotong "…".
+    // Turun satu langkah lagi setelah muat, cadangan untuk lebar huruf printer.
+    function muatkanBaris(baris, isi, awal, akhir) {
+        let mm = awal;
+        const atur = () => baris.style.setProperty('--huruf', mm / 100);
+        atur();
+        if (isi.scrollWidth <= isi.clientWidth) return;
+        while (mm > akhir && isi.scrollWidth > isi.clientWidth) { mm -= 5; atur(); }
+        mm -= 3; atur();
+    }
+    const atas = document.querySelector('.l-atas');
+    muatkanBaris(atas, atas.lastElementChild, 175, 130);
+    document.querySelectorAll('.l-rinci div').forEach(b => muatkanBaris(b, b, 195, 145));
+
+    // Huruf nama: sebesar mungkin yang masih muat (3,4 mm turun sampai 1,4 mm).
+    (function () {
+        const kotak = document.querySelector('.l-nama');
+        const teks = kotak.firstElementChild;
+        // Jangan memecah "TRAFO-1" jadi "TRAFO-" / "1" (U+2060 = tanpa ganti baris).
+        teks.textContent = teks.textContent.replace(/(\S)-(?=\S)/g, '$1\u2060-\u2060');
+        for (let mm = 34; mm >= 14; mm--) {
+            teks.style.setProperty('--huruf', mm / 10);
+            if (teks.offsetHeight <= kotak.clientHeight && teks.scrollWidth <= teks.clientWidth + 1) break;
+        }
+    })();
+</script>
+</body>
+</html>
