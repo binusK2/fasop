@@ -673,10 +673,17 @@ Yang perlu diketahui saat mengubahnya:
     `test_berkas_vendor_yang_dirujuk_ada` menangkap salah ketik path vendor.
     Skrip yang dimuat dinamis dari JS tidak terpindai — periksa console.
 - **`img-src` hanya `'self' data: blob:` + tile peta Leaflet
-  (`*.basemaps.cartocdn.com`).** Semua foto FASOP adalah `ImageField` di
+  (`tile.openstreetmap.org`).** Semua foto FASOP adalah `ImageField` di
   `/media/`. Halaman Ezviz mendapat `img-src https:` lewat `CSP_TAMBAHAN_EZVIZ`
   karena gambar tema EZUIKit ikut konfigurasi dari cloud. Sumber peta/gambar
   luar baru harus ditambahkan di sana.
+- **Peta dasar hanya didefinisikan di `devices/_peta_dasar_js.html`**
+  (`petaDasar()`, dipakai Daftar Site & Peta Jaringan). Dulu CARTO, yang sejak
+  Des 2026 mewajibkan API key dan mengirim gambar "API KEY REQUIRED" (HTTP 200,
+  tanpa error). OpenStreetMap tanpa key tapi menolak permintaan tanpa Referer,
+  sedangkan `SECURE_REFERRER_POLICY` FASOP `same-origin`; karena itu
+  `referrerPolicy` di tile-nya wajib dipertahankan. Dijaga
+  `devices/tests_peta_dasar.py`.
 - **Host Cloudflare Web Analytics ikut diizinkan**
   (`static.cloudflareinsights.com` + `cloudflareinsights.com`) — skripnya
   disisipkan Cloudflare di edge, tidak ada di template, jadi tidak akan pernah

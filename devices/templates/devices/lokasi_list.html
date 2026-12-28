@@ -352,10 +352,10 @@ const ICON_ORANGE = makeIcon('#f97316');
 const ICON_GREEN  = makeIcon('#10b981', 32);
 
 // ── Map init ─────────────────────────────────────────────────────
+{% include 'devices/_peta_dasar_js.html' %}
 document.addEventListener('DOMContentLoaded', () => {
   map = L.map('site-map').setView([-2.2, 120.8], 7);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    { attribution:'© OpenStreetMap © CARTO', subdomains:'abcd', maxZoom:19 }).addTo(map);
+  petaDasar().addTo(map);
 
   SITE_DATA.forEach(site => {
     const icon   = site.maint_open > 0 ? ICON_AMBER : ICON_BLUE;

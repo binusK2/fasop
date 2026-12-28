@@ -478,9 +478,9 @@ _CSP_KEBIJAKAN = {
     'style-src':   [CSP.SELF, CSP.UNSAFE_INLINE],
     'font-src':    [CSP.SELF, 'data:'],
     # Semua foto (ImageField) ada di /media/ — 'self'. data:/blob: untuk tanda
-    # tangan digital, QR code, dan pratinjau upload foto; cartocdn untuk tile
-    # peta Leaflet (lokasi & peta jaringan).
-    'img-src':     [CSP.SELF, 'data:', 'blob:', 'https://*.basemaps.cartocdn.com'],
+    # tangan digital, QR code, dan pratinjau upload foto; openstreetmap
+    # untuk tile peta Leaflet (devices/_peta_dasar_js.html).
+    'img-src':     [CSP.SELF, 'data:', 'blob:', 'https://tile.openstreetmap.org'],
     'media-src':   [CSP.SELF, 'data:', 'blob:'],
     'connect-src': [CSP.SELF, *_CSP_MEDIAMTX, 'https://cloudflareinsights.com'],
     'frame-src':   [CSP.SELF, 'blob:'],
